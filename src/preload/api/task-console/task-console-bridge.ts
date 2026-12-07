@@ -1,0 +1,15 @@
+import { ipcRenderer } from 'electron'
+import type { TaskConsolePreloadApi } from './task-console-api'
+
+export const taskConsoleApi: TaskConsolePreloadApi = {
+  listGroups: (args) => ipcRenderer.invoke('taskConsole:listGroups', args),
+  getGroupDetail: (args) => ipcRenderer.invoke('taskConsole:getGroupDetail', args),
+  createGroup: (input) => ipcRenderer.invoke('taskConsole:createGroup', input),
+  updateGroup: (args) => ipcRenderer.invoke('taskConsole:updateGroup', args),
+  deleteGroup: (args) => ipcRenderer.invoke('taskConsole:deleteGroup', args),
+  createTask: (input) => ipcRenderer.invoke('taskConsole:createTask', input),
+  updateTask: (args) => ipcRenderer.invoke('taskConsole:updateTask', args),
+  appendMessage: (input) => ipcRenderer.invoke('taskConsole:appendMessage', input),
+  saveAttachment: (input) => ipcRenderer.invoke('taskConsole:saveAttachment', input),
+  prepareMerge: (input) => ipcRenderer.invoke('taskConsole:prepareMerge', input)
+}

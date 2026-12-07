@@ -15,6 +15,7 @@ import { wslDriveUncConversionApi } from './api/wsl/wsl-drive-unc-conversion-bri
 import { pwshApi } from './api/terminal/pwsh-bridge'
 import { gitBashApi } from './api/terminal/git-bash-bridge'
 import { pluginsApi } from './api/plugins/plugins-bridge'
+import { taskConsoleApi } from './api/task-console/task-console-bridge'
 import { reposApi } from './api/projects/repos-bridge'
 import { projectsApi } from './api/projects/projects-bridge'
 import { projectGroupsApi } from './api/projects/project-groups-bridge'
@@ -199,6 +200,7 @@ const api = {
   ui: uiApi,
   stats: statsApi,
   memory: memoryApi,
+  taskConsole: taskConsoleApi,
   claudeUsage: claudeUsageApi,
   codexUsage: codexUsageApi,
   openCodeUsage: openCodeUsageApi,

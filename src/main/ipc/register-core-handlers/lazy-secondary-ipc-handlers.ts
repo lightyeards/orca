@@ -51,6 +51,19 @@ export const MEMORY_IPC_CHANNELS = [
   'memory:resourceWindowVisible'
 ] as const
 
+export const TASK_CONSOLE_IPC_CHANNELS = [
+  'taskConsole:listGroups',
+  'taskConsole:getGroupDetail',
+  'taskConsole:createGroup',
+  'taskConsole:updateGroup',
+  'taskConsole:deleteGroup',
+  'taskConsole:createTask',
+  'taskConsole:updateTask',
+  'taskConsole:appendMessage',
+  'taskConsole:saveAttachment',
+  'taskConsole:prepareMerge'
+] as const
+
 export function registerLazySecondaryIpcHandlers(
   store: Store,
   stats: StatsCollector,
@@ -87,5 +100,9 @@ export function registerLazySecondaryIpcHandlers(
   registerLazyIpcHandleGroup(MEMORY_IPC_CHANNELS, async (ipc) => {
     const { registerMemoryHandlers } = await import('../memory')
     registerMemoryHandlers(store, ipc)
+  })
+  registerLazyIpcHandleGroup(TASK_CONSOLE_IPC_CHANNELS, async (ipc) => {
+    const { registerTaskConsoleHandlers } = await import('../task-console')
+    registerTaskConsoleHandlers(ipc)
   })
 }

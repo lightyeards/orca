@@ -6,6 +6,7 @@ import {
   Files,
   Layers,
   List,
+  Network,
   PanelLeftDashed,
   Smartphone
 } from 'lucide-react'
@@ -243,6 +244,8 @@ export function AppRail({
         return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
       case 'plugins':
         return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
+      case 'task-console':
+        return t('auto.components.taskConsole.title', '任务总控')
       case 'mobile':
         return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
     }
@@ -265,6 +268,8 @@ export function AppRail({
         return <BookOpen {...props} />
       case 'plugins':
         return <Blocks {...props} />
+      case 'task-console':
+        return <Network {...props} />
       case 'mobile':
         return <Smartphone {...props} />
     }
