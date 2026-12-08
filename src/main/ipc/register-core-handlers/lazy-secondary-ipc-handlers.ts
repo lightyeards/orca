@@ -52,6 +52,8 @@ export const MEMORY_IPC_CHANNELS = [
 ] as const
 
 export const TASK_CONSOLE_IPC_CHANNELS = [
+  'taskConsole:getRoutingConfig',
+  'taskConsole:saveRoutingConfig',
   'taskConsole:getGlobalPrompt',
   'taskConsole:saveGlobalPrompt',
   'taskConsole:resolvePromptLayers',

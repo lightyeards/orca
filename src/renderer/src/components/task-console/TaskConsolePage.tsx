@@ -12,6 +12,7 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 export function TaskConsolePage(): React.JSX.Element {
   const loadProfiles = useTaskConsoleStore((s) => s.loadProfiles)
+  const loadRoutingConfig = useTaskConsoleStore((s) => s.loadRoutingConfig)
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
   const detail = useTaskConsoleStore((s) => s.detail)
   const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
@@ -21,8 +22,9 @@ export function TaskConsolePage(): React.JSX.Element {
 
   useEffect(() => {
     void loadProfiles()
+    void loadRoutingConfig()
     void loadGroups()
-  }, [loadProfiles, loadGroups])
+  }, [loadProfiles, loadRoutingConfig, loadGroups])
 
   const openTabIds = activeGroupId ? (openTabIdsByGroup[activeGroupId] ?? []) : []
   const openTasks = detail

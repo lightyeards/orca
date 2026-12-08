@@ -12,6 +12,7 @@ import type {
   CreateTaskConsoleTaskInput,
   PrepareGroupMergeInput,
   SaveTaskConsoleAttachmentInput,
+  TaskConsoleRoutingConfig,
   UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../shared/task-console/task-console-types'
@@ -30,6 +31,12 @@ function getTaskConsoleDb(): TaskConsoleDatabase {
 }
 
 export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle('taskConsole:getRoutingConfig', () => getTaskConsoleDb().getRoutingConfig())
+
+  ipc.handle('taskConsole:saveRoutingConfig', (_event, patch: Partial<TaskConsoleRoutingConfig>) =>
+    getTaskConsoleDb().saveRoutingConfig(patch)
+  )
+
   ipc.handle('taskConsole:getGlobalPrompt', () => readGlobalPromptConfig(getTaskConsoleBaseDir()))
 
   ipc.handle('taskConsole:saveGlobalPrompt', (_event, args: { content: string }) =>

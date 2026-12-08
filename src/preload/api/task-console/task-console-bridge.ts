@@ -2,6 +2,8 @@ import { ipcRenderer } from 'electron'
 import type { TaskConsolePreloadApi } from './task-console-api'
 
 export const taskConsoleApi: TaskConsolePreloadApi = {
+  getRoutingConfig: () => ipcRenderer.invoke('taskConsole:getRoutingConfig'),
+  saveRoutingConfig: (patch) => ipcRenderer.invoke('taskConsole:saveRoutingConfig', patch),
   getGlobalPrompt: () => ipcRenderer.invoke('taskConsole:getGlobalPrompt'),
   saveGlobalPrompt: (args) => ipcRenderer.invoke('taskConsole:saveGlobalPrompt', args),
   resolvePromptLayers: (args) => ipcRenderer.invoke('taskConsole:resolvePromptLayers', args),

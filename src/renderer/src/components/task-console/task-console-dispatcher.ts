@@ -211,7 +211,7 @@ export async function dispatchTaskConsoleMessage(params: {
       id: promptId,
       groupId: detail.group.id,
       sourceAlias: 'master',
-      sourceLabel: '主控智能路由建议',
+      sourceLabel: `智能建议 (${store.routingConfig.suggestModel || store.routingConfig.suggestAgent || detail.group.masterAgent})`, 
       sessionId: detail.group.masterSessionId ?? 'master-router',
       itemId: promptId,
       revision: 1,
@@ -232,7 +232,7 @@ export async function dispatchTaskConsoleMessage(params: {
         senderKind: 'system',
         senderAlias: 'system',
         targetAlias: picked.handle,
-        content: `已由全自动路由指派给 @${picked.handle}（${picked.reason}）。`
+        content: `已由全自动路由 [${store.routingConfig.autoModel || store.routingConfig.autoAgent}] 指派给 @${picked.handle}（${picked.reason}）。`
       })
       store.appendMessageLocal(sysMsg)
       await dispatchTaskConsoleMessage({

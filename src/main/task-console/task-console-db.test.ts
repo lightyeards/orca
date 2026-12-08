@@ -108,10 +108,23 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
       lastSummary: '切旗舰模型后已完成登录校验并补充测试'
     })
 
+    db.saveRoutingConfig({
+      suggestAgent: 'claude',
+      suggestModel: 'claude-opus-4-6',
+      autoAgent: 'claude1',
+      autoModel: 'deepseek-v4.1-flash[1m]'
+    })
+
     // Simulate Orca restart
     db.close()
     db = new TaskConsoleDatabase(tempDir)
 
+    expect(db.getRoutingConfig()).toEqual({
+      suggestAgent: 'claude',
+      suggestModel: 'claude-opus-4-6',
+      autoAgent: 'claude1',
+      autoModel: 'deepseek-v4.1-flash[1m]'
+    })
     expect(db.listProfiles()).toHaveLength(2)
     expect(db.listProfiles()[0].envOverrides.ANTHROPIC_MODEL).toBe('deepseek-v4.1-flash[1m]')
 

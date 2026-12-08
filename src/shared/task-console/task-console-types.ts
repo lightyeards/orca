@@ -246,3 +246,14 @@ export type TaskConsoleRouteCandidate = {
   reason: string
   recommended: boolean
 }
+
+export type TaskConsoleRoutingConfig = {
+  /** Agent/profile handle for @suggest (e.g. flagship profile or 'master' to follow group master) */
+  suggestAgent: string
+  /** Optional explicit model override for @suggest (e.g. 'claude-opus-4-6') */
+  suggestModel: string
+  /** Agent/profile handle for @auto ('local-rules' for zero-token instant classifier, or fast profile like 'claude1') */
+  autoAgent: string
+  /** Optional explicit model override for @auto (e.g. 'deepseek-v4.1-flash[1m]') */
+  autoModel: string
+}

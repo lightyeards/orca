@@ -12,12 +12,14 @@ import type {
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
+  TaskConsoleRoutingConfig,
   TaskConsoleTask,
   UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../shared/task-console/task-console-types'
 
 type PersistedSnapshot = {
+  routingConfig?: TaskConsoleRoutingConfig
   profiles: TaskConsoleAgentProfile[]
   groups: TaskConsoleGroup[]
   tasks: TaskConsoleTask[]
@@ -90,6 +92,12 @@ type MessageRow = {
 }
 
 const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS task_console_settings (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS task_console_agent_profiles (
   id TEXT PRIMARY KEY,
   handle TEXT NOT NULL UNIQUE,
@@ -292,6 +300,7 @@ export class TaskConsoleDatabase {
     try {
       const parsed = JSON.parse(readFileSync(this.jsonFallbackPath, 'utf8')) as Partial<PersistedSnapshot>
       this.memorySnapshot = {
+        routingConfig: parsed.routingConfig,
         profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
         groups: Array.isArray(parsed.groups) ? parsed.groups : [],
         tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
@@ -307,6 +316,52 @@ export class TaskConsoleDatabase {
       return
     }
     writeFileSync(this.jsonFallbackPath, JSON.stringify(this.memorySnapshot, null, 2), 'utf8')
+  }
+
+  // --- Routing Model Config (@suggest vs @auto) ---
+
+  getRoutingConfig(): TaskConsoleRoutingConfig {
+    const defaults: TaskConsoleRoutingConfig = {
+      suggestAgent: 'master',
+      suggestModel: '',
+      autoAgent: 'local-rules',
+      autoModel: ''
+    }
+    if (this.db) {
+      const row = this.db
+        .prepare("SELECT value_json FROM task_console_settings WHERE key = 'routing_config'")
+        .get() as { value_json: string } | undefined
+      if (!row) {
+        return defaults
+      }
+      try {
+        return { ...defaults, ...(JSON.parse(row.value_json) as Partial<TaskConsoleRoutingConfig>) }
+      } catch {
+        return defaults
+      }
+    }
+    return { ...defaults, ...(this.memorySnapshot.routingConfig ?? {}) }
+  }
+
+  saveRoutingConfig(patch: Partial<TaskConsoleRoutingConfig>): TaskConsoleRoutingConfig {
+    const next: TaskConsoleRoutingConfig = {
+      ...this.getRoutingConfig(),
+      ...patch
+    }
+    const now = Date.now()
+    if (this.db) {
+      this.db
+        .prepare(
+          `INSERT INTO task_console_settings (key, value_json, updated_at)
+           VALUES ('routing_config', ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+        )
+        .run(JSON.stringify(next), now)
+    } else {
+      this.memorySnapshot.routingConfig = next
+      this.persistJsonFallback()
+    }
+    return next
   }
 
   // --- Bot-style Agent Profiles ---

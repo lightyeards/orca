@@ -13,12 +13,15 @@ import type {
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
+  TaskConsoleRoutingConfig,
   TaskConsoleTask,
   UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../../shared/task-console/task-console-types'
 
 export type TaskConsolePreloadApi = {
+  getRoutingConfig: () => Promise<TaskConsoleRoutingConfig>
+  saveRoutingConfig: (patch: Partial<TaskConsoleRoutingConfig>) => Promise<TaskConsoleRoutingConfig>
   getGlobalPrompt: () => Promise<TaskConsoleGlobalPromptConfig>
   saveGlobalPrompt: (args: { content: string }) => Promise<TaskConsoleGlobalPromptConfig>
   resolvePromptLayers: (args: {

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
+  TaskConsoleRoutingConfig,
   TaskConsoleRoutingMode,
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
@@ -30,6 +31,7 @@ type TaskConsoleState = {
   activeTabId: string
   previewTaskId: string | null
   routingMode: TaskConsoleRoutingMode
+  routingConfig: TaskConsoleRoutingConfig
   pendingPrompts: TaskConsolePendingPrompt[]
   pendingRouteContexts: Record<string, PendingRouteContext>
   loading: boolean
@@ -40,6 +42,8 @@ type TaskConsoleState = {
   registerPendingRouteContext: (promptId: string, ctx: PendingRouteContext) => void
   consumePendingRouteContext: (promptId: string) => PendingRouteContext | null
   loadProfiles: () => Promise<void>
+  loadRoutingConfig: () => Promise<void>
+  saveRoutingConfig: (patch: Partial<TaskConsoleRoutingConfig>) => Promise<void>
   loadGroups: (query?: string) => Promise<void>
   selectGroup: (groupId: string) => Promise<void>
   setActiveTabId: (tabId: string) => void
@@ -65,6 +69,12 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   activeTabId: MASTER_TAB_ID,
   previewTaskId: null,
   routingMode: 'master',
+  routingConfig: {
+    suggestAgent: 'master',
+    suggestModel: '',
+    autoAgent: 'local-rules',
+    autoModel: ''
+  },
   pendingPrompts: [],
   pendingRouteContexts: {},
   loading: false,
@@ -92,6 +102,28 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   setSearchQuery: (query) => {
     set({ searchQuery: query })
     void get().loadGroups(query)
+  },
+
+  loadRoutingConfig: async () => {
+    const api = window.api?.taskConsole
+    if (!api) {
+      return
+    }
+    try {
+      const cfg = await api.getRoutingConfig()
+      set({ routingConfig: cfg })
+    } catch {
+      // keep defaults
+    }
+  },
+
+  saveRoutingConfig: async (patch) => {
+    const api = window.api?.taskConsole
+    if (!api) {
+      return
+    }
+    const saved = await api.saveRoutingConfig(patch)
+    set({ routingConfig: saved })
   },
 
   loadProfiles: async () => {
