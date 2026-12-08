@@ -53,17 +53,17 @@ export function TaskConsoleAvatarPicker({
   )
 
   return (
-    <fieldset className="min-w-0 space-y-2" disabled={disabled}>
-      <legend className="mb-1 text-sm">{t('settings.taskConsole.avatar', 'Avatar')}</legend>
+    <fieldset className="min-w-0" disabled={disabled}>
+      <legend className="mb-1.5 text-sm">{t('settings.taskConsole.avatar', 'Avatar')}</legend>
       <Popover open={open && !disabled} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
             type="button"
             variant="outline"
             disabled={disabled}
-            className="group/avatar h-auto w-full justify-start gap-2 px-2 py-1.5 text-xs"
+            className="group/avatar w-full min-w-0 justify-start"
           >
-            <TaskConsoleAgentAvatar avatar={value} className="size-8" />
+            <TaskConsoleAgentAvatar avatar={value} />
             <span className="truncate">{changeLabel}</span>
             <ChevronDown
               aria-hidden="true"
@@ -122,12 +122,12 @@ export function TaskConsoleAvatarPicker({
         </PopoverContent>
       </Popover>
       {readingAvatar ? (
-        <span role="status" className="block text-xs text-muted-foreground">
+        <span role="status" className="mt-2 block text-xs text-muted-foreground">
           {t('settings.taskConsole.avatarReading', 'Reading image…')}
         </span>
       ) : null}
       {avatarError ? (
-        <span role="alert" className="block text-xs text-destructive">
+        <span role="alert" className="mt-2 block text-xs text-destructive">
           {t(
             'settings.taskConsole.avatarInvalid',
             'Choose a supported image under 10 MB and at least 128 × 128 pixels.'
