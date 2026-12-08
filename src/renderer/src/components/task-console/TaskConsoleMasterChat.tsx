@@ -55,6 +55,7 @@ export function TaskConsoleMasterChat({
   detail: TaskConsoleGroupDetail
 }): React.JSX.Element {
   const openAndFocusTaskTab = useTaskConsoleStore((s) => s.openAndFocusTaskTab)
+  const profiles = useTaskConsoleStore((s) => s.profiles)
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
   const [sending, setSending] = useState(false)
@@ -71,8 +72,8 @@ export function TaskConsoleMasterChat({
     if (!mentionMatch) {
       return []
     }
-    return buildTaskConsoleAutocomplete(mentionMatch[1], DEFAULT_CONSOLE_AGENTS, tasks)
-  }, [mentionMatch, tasks])
+    return buildTaskConsoleAutocomplete(mentionMatch[1], DEFAULT_CONSOLE_AGENTS, tasks, profiles)
+  }, [mentionMatch, tasks, profiles])
 
   const persistImageFiles = async (files: FileList | File[]): Promise<void> => {
     const api = window.api?.taskConsole

@@ -114,6 +114,13 @@ pnpm playwright test tests/e2e/task-console.spec.ts
 
 ---
 
+### 场景 9：仿「新建 bot」多配置预设与标签页中途切旗舰模型
+- [ ] 点击左侧栏「新建 / 管理」，分别创建 `@claude1`（默认模型 `deepseek-v4.1-flash[1m]` + 对应网关 env）和 `@claude2`（默认模型 `glm-4.7` + 对应网关 env）。
+- [ ] 在总控面板同时派发 `@claude1 任务A` 与 `@claude2 任务B`，确认分别生成 `claude1-0001` 与 `claude2-0001` 标签页和独立 worktree，并行执行互不串台。
+- [ ] 进入 `claude1-0001` 标签页，在顶部模型切换栏将模型改为旗舰模型（如 `claude-opus-4-6`）或切换到其他预设并点击「切换模型」，确认同 worktree 代码改动保留、总控面板记录切换日志，且新模型可继续处理该任务。
+
+---
+
 ## 给 `dsh` 的快捷启动提示词
 
 可直接将下面这段话复制给 `dsh` 桌面版执行第一层验证：

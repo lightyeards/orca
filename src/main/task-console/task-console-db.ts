@@ -5,19 +5,38 @@ import SyncDatabase, { isSqliteAvailable } from '../sqlite/sync-database'
 import type {
   AppendTaskConsoleMessageInput,
   CreateTaskConsoleGroupInput,
+  CreateTaskConsoleProfileInput,
   CreateTaskConsoleTaskInput,
+  TaskConsoleAgentProfile,
   TaskConsoleAttachment,
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
   TaskConsoleTask,
+  UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../shared/task-console/task-console-types'
 
 type PersistedSnapshot = {
+  profiles: TaskConsoleAgentProfile[]
   groups: TaskConsoleGroup[]
   tasks: TaskConsoleTask[]
   messages: TaskConsoleMessage[]
+}
+
+type ProfileRow = {
+  id: string
+  handle: string
+  display_name: string
+  avatar: string
+  system_prompt: string
+  base_agent: string
+  default_model: string
+  effort: TaskConsoleAgentProfile['effort']
+  permission_mode: TaskConsoleAgentProfile['permissionMode']
+  env_overrides_json: string
+  created_at: number
+  updated_at: number
 }
 
 type GroupRow = {
@@ -38,6 +57,9 @@ type TaskRow = {
   group_id: string
   alias: string
   agent: string
+  profile_id: string | null
+  model: string | null
+  effort: TaskConsoleTask['effort']
   title: string
   prompt: string
   status: TaskConsoleTask['status']
@@ -66,6 +88,21 @@ type MessageRow = {
 }
 
 const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS task_console_agent_profiles (
+  id TEXT PRIMARY KEY,
+  handle TEXT NOT NULL UNIQUE,
+  display_name TEXT NOT NULL,
+  avatar TEXT NOT NULL DEFAULT '🤖',
+  system_prompt TEXT NOT NULL DEFAULT '',
+  base_agent TEXT NOT NULL,
+  default_model TEXT NOT NULL,
+  effort TEXT NOT NULL DEFAULT 'high',
+  permission_mode TEXT NOT NULL DEFAULT 'default',
+  env_overrides_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS task_console_groups (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -84,6 +121,9 @@ CREATE TABLE IF NOT EXISTS task_console_tasks (
   group_id TEXT NOT NULL,
   alias TEXT NOT NULL,
   agent TEXT NOT NULL,
+  profile_id TEXT,
+  model TEXT,
+  effort TEXT NOT NULL DEFAULT 'high',
   title TEXT NOT NULL,
   prompt TEXT NOT NULL,
   status TEXT NOT NULL,
@@ -118,6 +158,35 @@ CREATE INDEX IF NOT EXISTS idx_tc_tasks_group ON task_console_tasks(group_id, cr
 CREATE INDEX IF NOT EXISTS idx_tc_messages_group ON task_console_messages(group_id, created_at);
 `
 
+function parseJsonObject(raw: string): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, string>
+    }
+    return {}
+  } catch {
+    return {}
+  }
+}
+
+function mapProfile(row: ProfileRow): TaskConsoleAgentProfile {
+  return {
+    id: row.id,
+    handle: row.handle,
+    displayName: row.display_name,
+    avatar: row.avatar,
+    systemPrompt: row.system_prompt,
+    baseAgent: row.base_agent,
+    defaultModel: row.default_model,
+    effort: row.effort,
+    permissionMode: row.permission_mode,
+    envOverrides: parseJsonObject(row.env_overrides_json),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  }
+}
+
 function mapGroup(row: GroupRow): TaskConsoleGroup {
   return {
     id: row.id,
@@ -139,6 +208,9 @@ function mapTask(row: TaskRow): TaskConsoleTask {
     groupId: row.group_id,
     alias: row.alias,
     agent: row.agent,
+    profileId: row.profile_id,
+    model: row.model,
+    effort: row.effort ?? 'high',
     title: row.title,
     prompt: row.prompt,
     status: row.status,
@@ -192,7 +264,7 @@ export class TaskConsoleDatabase {
     mkdirSync(baseDir, { recursive: true })
     const dbPath = join(baseDir, 'task-console.db')
     this.jsonFallbackPath = join(baseDir, 'task-console.json')
-    this.memorySnapshot = { groups: [], tasks: [], messages: [] }
+    this.memorySnapshot = { profiles: [], groups: [], tasks: [], messages: [] }
 
     if (isSqliteAvailable()) {
       mkdirSync(dirname(dbPath), { recursive: true })
@@ -212,14 +284,15 @@ export class TaskConsoleDatabase {
       return
     }
     try {
-      const parsed = JSON.parse(readFileSync(this.jsonFallbackPath, 'utf8')) as PersistedSnapshot
+      const parsed = JSON.parse(readFileSync(this.jsonFallbackPath, 'utf8')) as Partial<PersistedSnapshot>
       this.memorySnapshot = {
+        profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
         groups: Array.isArray(parsed.groups) ? parsed.groups : [],
         tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
         messages: Array.isArray(parsed.messages) ? parsed.messages : []
       }
     } catch {
-      this.memorySnapshot = { groups: [], tasks: [], messages: [] }
+      this.memorySnapshot = { profiles: [], groups: [], tasks: [], messages: [] }
     }
   }
 
@@ -229,6 +302,143 @@ export class TaskConsoleDatabase {
     }
     writeFileSync(this.jsonFallbackPath, JSON.stringify(this.memorySnapshot, null, 2), 'utf8')
   }
+
+  // --- Bot-style Agent Profiles ---
+
+  listProfiles(): TaskConsoleAgentProfile[] {
+    if (this.db) {
+      const rows = this.db
+        .prepare('SELECT * FROM task_console_agent_profiles ORDER BY created_at ASC')
+        .all() as ProfileRow[]
+      return rows.map(mapProfile)
+    }
+    return [...this.memorySnapshot.profiles].sort((a, b) => a.createdAt - b.createdAt)
+  }
+
+  createProfile(input: CreateTaskConsoleProfileInput): TaskConsoleAgentProfile {
+    const now = Date.now()
+    const profile: TaskConsoleAgentProfile = {
+      id: `tcp_${randomUUID().slice(0, 8)}`,
+      handle: input.handle.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''),
+      displayName: input.displayName.trim() || input.handle.trim(),
+      avatar: input.avatar?.trim() || '🤖',
+      systemPrompt: input.systemPrompt?.trim() ?? '',
+      baseAgent: input.baseAgent.trim().toLowerCase() || 'claude',
+      defaultModel: input.defaultModel.trim(),
+      effort: input.effort ?? 'high',
+      permissionMode: input.permissionMode ?? 'default',
+      envOverrides: input.envOverrides ?? {},
+      createdAt: now,
+      updatedAt: now
+    }
+
+    if (this.db) {
+      this.db
+        .prepare(
+          `INSERT INTO task_console_agent_profiles
+           (id, handle, display_name, avatar, system_prompt, base_agent, default_model, effort, permission_mode, env_overrides_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          profile.id,
+          profile.handle,
+          profile.displayName,
+          profile.avatar,
+          profile.systemPrompt,
+          profile.baseAgent,
+          profile.defaultModel,
+          profile.effort,
+          profile.permissionMode,
+          JSON.stringify(profile.envOverrides),
+          profile.createdAt,
+          profile.updatedAt
+        )
+    } else {
+      this.memorySnapshot.profiles = this.memorySnapshot.profiles.filter(
+        (p) => p.handle !== profile.handle
+      )
+      this.memorySnapshot.profiles.push(profile)
+      this.persistJsonFallback()
+    }
+    return profile
+  }
+
+  updateProfile(
+    profileId: string,
+    patch: UpdateTaskConsoleProfilePatch
+  ): TaskConsoleAgentProfile | null {
+    const now = Date.now()
+    if (this.db) {
+      const existing = this.db
+        .prepare('SELECT * FROM task_console_agent_profiles WHERE id = ?')
+        .get(profileId) as ProfileRow | undefined
+      if (!existing) {
+        return null
+      }
+      const prev = mapProfile(existing)
+      const next: TaskConsoleAgentProfile = {
+        ...prev,
+        ...(patch.handle !== undefined ? { handle: patch.handle.trim().toLowerCase() } : {}),
+        ...(patch.displayName !== undefined ? { displayName: patch.displayName.trim() } : {}),
+        ...(patch.avatar !== undefined ? { avatar: patch.avatar } : {}),
+        ...(patch.systemPrompt !== undefined ? { systemPrompt: patch.systemPrompt } : {}),
+        ...(patch.baseAgent !== undefined ? { baseAgent: patch.baseAgent.trim().toLowerCase() } : {}),
+        ...(patch.defaultModel !== undefined ? { defaultModel: patch.defaultModel.trim() } : {}),
+        ...(patch.effort !== undefined ? { effort: patch.effort } : {}),
+        ...(patch.permissionMode !== undefined ? { permissionMode: patch.permissionMode } : {}),
+        ...(patch.envOverrides !== undefined ? { envOverrides: patch.envOverrides } : {}),
+        updatedAt: now
+      }
+      this.db
+        .prepare(
+          `UPDATE task_console_agent_profiles
+           SET handle = ?, display_name = ?, avatar = ?, system_prompt = ?, base_agent = ?, default_model = ?, effort = ?, permission_mode = ?, env_overrides_json = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .run(
+          next.handle,
+          next.displayName,
+          next.avatar,
+          next.systemPrompt,
+          next.baseAgent,
+          next.defaultModel,
+          next.effort,
+          next.permissionMode,
+          JSON.stringify(next.envOverrides),
+          next.updatedAt,
+          profileId
+        )
+      return next
+    }
+
+    const idx = this.memorySnapshot.profiles.findIndex((p) => p.id === profileId)
+    if (idx < 0) {
+      return null
+    }
+    const next: TaskConsoleAgentProfile = {
+      ...this.memorySnapshot.profiles[idx],
+      ...patch,
+      updatedAt: now
+    }
+    this.memorySnapshot.profiles[idx] = next
+    this.persistJsonFallback()
+    return next
+  }
+
+  deleteProfile(profileId: string): boolean {
+    if (this.db) {
+      const res = this.db
+        .prepare('DELETE FROM task_console_agent_profiles WHERE id = ?')
+        .run(profileId)
+      return Number(res.changes) > 0
+    }
+    const before = this.memorySnapshot.profiles.length
+    this.memorySnapshot.profiles = this.memorySnapshot.profiles.filter((p) => p.id !== profileId)
+    this.persistJsonFallback()
+    return this.memorySnapshot.profiles.length < before
+  }
+
+  // --- Task Collections (Groups) ---
 
   listGroups(searchQuery?: string): TaskConsoleGroup[] {
     const q = searchQuery?.trim().toLowerCase() ?? ''
@@ -399,6 +609,8 @@ export class TaskConsoleDatabase {
     }
   }
 
+  // --- Dispatched Tasks ---
+
   createTask(input: CreateTaskConsoleTaskInput): TaskConsoleTask {
     const now = Date.now()
     const task: TaskConsoleTask = {
@@ -406,6 +618,9 @@ export class TaskConsoleDatabase {
       groupId: input.groupId,
       alias: input.alias,
       agent: input.agent,
+      profileId: input.profileId ?? null,
+      model: input.model ?? null,
+      effort: input.effort ?? 'high',
       title: input.title,
       prompt: input.prompt,
       status: 'running',
@@ -425,14 +640,17 @@ export class TaskConsoleDatabase {
       this.db
         .prepare(
           `INSERT INTO task_console_tasks
-           (id, group_id, alias, agent, title, prompt, status, worktree_id, worktree_path, branch_name, session_id, tab_id, surface, last_summary, error_message, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, group_id, alias, agent, profile_id, model, effort, title, prompt, status, worktree_id, worktree_path, branch_name, session_id, tab_id, surface, last_summary, error_message, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           task.id,
           task.groupId,
           task.alias,
           task.agent,
+          task.profileId,
+          task.model,
+          task.effort,
           task.title,
           task.prompt,
           task.status,
@@ -478,11 +696,14 @@ export class TaskConsoleDatabase {
       this.db
         .prepare(
           `UPDATE task_console_tasks
-           SET status = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, updated_at = ?
+           SET status = ?, profile_id = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, updated_at = ?
            WHERE id = ?`
         )
         .run(
           next.status,
+          next.profileId,
+          next.model,
+          next.effort,
           next.worktreeId,
           next.worktreePath,
           next.branchName,

@@ -7,9 +7,11 @@ import { prepareGroupWorktreeMerge } from '../task-console/task-console-worktree
 import type {
   AppendTaskConsoleMessageInput,
   CreateTaskConsoleGroupInput,
+  CreateTaskConsoleProfileInput,
   CreateTaskConsoleTaskInput,
   PrepareGroupMergeInput,
   SaveTaskConsoleAttachmentInput,
+  UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../shared/task-console/task-console-types'
 
@@ -27,6 +29,22 @@ function getTaskConsoleDb(): TaskConsoleDatabase {
 }
 
 export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle('taskConsole:listProfiles', () => getTaskConsoleDb().listProfiles())
+
+  ipc.handle('taskConsole:createProfile', (_event, input: CreateTaskConsoleProfileInput) =>
+    getTaskConsoleDb().createProfile(input)
+  )
+
+  ipc.handle(
+    'taskConsole:updateProfile',
+    (_event, args: { profileId: string; patch: UpdateTaskConsoleProfilePatch }) =>
+      getTaskConsoleDb().updateProfile(args.profileId, args.patch)
+  )
+
+  ipc.handle('taskConsole:deleteProfile', (_event, args: { profileId: string }) =>
+    getTaskConsoleDb().deleteProfile(args.profileId)
+  )
+
   ipc.handle('taskConsole:listGroups', (_event, args?: { query?: string }) =>
     getTaskConsoleDb().listGroups(args?.query)
   )

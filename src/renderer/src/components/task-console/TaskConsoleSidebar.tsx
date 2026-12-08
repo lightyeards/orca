@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react'
-import { FolderGit2, Plus, Search, Trash2 } from 'lucide-react'
+import { Bot, FolderGit2, Plus, Search, Trash2 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
+import { TaskConsoleProfileModal } from './TaskConsoleProfileModal'
 import { useTaskConsoleStore } from './task-console-store'
 
 type WorkspaceOption = {
@@ -13,6 +14,7 @@ type WorkspaceOption = {
 }
 
 export function TaskConsoleSidebar(): React.JSX.Element {
+  const profiles = useTaskConsoleStore((s) => s.profiles)
   const groups = useTaskConsoleStore((s) => s.groups)
   const searchQuery = useTaskConsoleStore((s) => s.searchQuery)
   const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
@@ -22,6 +24,7 @@ export function TaskConsoleSidebar(): React.JSX.Element {
 
   const repos = useAppStore((s) => s.repos)
   const [creating, setCreating] = useState(false)
+  const [profileModalOpen, setProfileModalOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [selectedRepoId, setSelectedRepoId] = useState('')
   const [masterAgent, setMasterAgent] = useState<string>('claude')
@@ -97,6 +100,22 @@ export function TaskConsoleSidebar(): React.JSX.Element {
         </button>
       </div>
 
+      {/* Bot-style Custom Agent Profiles bar */}
+      <div className="flex items-center justify-between border-b border-border px-3 py-2 text-xs">
+        <span className="text-[11px] font-medium text-muted-foreground">
+          自定义智能体 ({profiles.length})
+        </span>
+        <button
+          data-testid="task-console-open-profiles-btn"
+          type="button"
+          onClick={() => setProfileModalOpen(true)}
+          className="flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
+        >
+          <Bot className="size-3.5 text-primary" />
+          <span>新建 / 管理</span>
+        </button>
+      </div>
+
       {creating ? (
         <form
           data-testid="task-console-create-group-form"
@@ -134,6 +153,11 @@ export function TaskConsoleSidebar(): React.JSX.Element {
             onChange={(e) => setMasterAgent(e.target.value)}
             className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none"
           >
+            {profiles.map((p) => (
+              <option key={p.id} value={p.handle}>
+                主控预设：{p.avatar} @{p.handle} ({p.defaultModel})
+              </option>
+            ))}
             {DEFAULT_CONSOLE_AGENTS.map((agent) => (
               <option key={agent} value={agent}>
                 主控模型：{agent}
@@ -214,6 +238,11 @@ export function TaskConsoleSidebar(): React.JSX.Element {
           </ul>
         )}
       </div>
+
+      <TaskConsoleProfileModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+      />
     </aside>
   )
 }

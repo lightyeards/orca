@@ -8,7 +8,9 @@ import {
 } from '../../../../shared/task-console/task-console-mention-parser'
 import { buildGroupMergePrompt } from '../../../../shared/task-console/task-console-merge-prompt'
 import type {
+  TaskConsoleAgentProfile,
   TaskConsoleAttachment,
+  TaskConsoleEffortLevel,
   TaskConsoleGroup,
   TaskConsolePendingPrompt,
   TaskConsoleTask
@@ -31,11 +33,22 @@ function buildAttachmentBody(attachments: TaskConsoleAttachment[]): Array<{
   }))
 }
 
+function resolveProfileByHandle(
+  handle: string,
+  profiles: readonly TaskConsoleAgentProfile[]
+): TaskConsoleAgentProfile | null {
+  const lower = handle.trim().toLowerCase()
+  return profiles.find((p) => p.handle.toLowerCase() === lower) ?? null
+}
+
 async function createStructuredSessionSafe(params: {
   agent: string
   cwd: string
   worktreeId?: string | null
   title: string
+  model?: string | null
+  effort?: TaskConsoleEffortLevel
+  envOverrides?: Record<string, string>
 }): Promise<{ sessionId: string | null; surface: 'native-chat' | 'terminal' }> {
   try {
     const result = await callStructuredAgentSession<{
@@ -46,7 +59,12 @@ async function createStructuredSessionSafe(params: {
       agent: params.agent,
       cwd: params.cwd,
       ...(params.worktreeId ? { worktreeId: params.worktreeId } : {}),
-      title: params.title
+      title: params.title,
+      ...(params.model ? { model: params.model } : {}),
+      ...(params.effort ? { effort: params.effort } : {}),
+      ...(params.envOverrides && Object.keys(params.envOverrides).length > 0
+        ? { env: params.envOverrides }
+        : {})
     })
     const sessionId = result?.value?.sessionId ?? result?.sessionId ?? null
     if (sessionId) {
@@ -62,12 +80,22 @@ async function sendTurnToSessionSafe(params: {
   sessionId: string
   text: string
   attachments: TaskConsoleAttachment[]
+  model?: string | null
+  effort?: TaskConsoleEffortLevel
 }): Promise<boolean> {
   try {
     const clientOperationId = `tc_op_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     await callStructuredAgentSession(LOCAL_RUNTIME_TARGET, 'agentSession.send', {
       sessionId: params.sessionId,
       clientOperationId,
+      ...(params.model || params.effort
+        ? {
+            options: {
+              ...(params.model ? { model: params.model } : {}),
+              ...(params.effort ? { effort: params.effort } : {})
+            }
+          }
+        : {}),
       body: {
         text: params.text,
         ...(params.attachments.length > 0
@@ -81,15 +109,22 @@ async function sendTurnToSessionSafe(params: {
   }
 }
 
-async function ensureMasterSession(group: TaskConsoleGroup): Promise<string | null> {
+async function ensureMasterSession(
+  group: TaskConsoleGroup,
+  profiles: readonly TaskConsoleAgentProfile[]
+): Promise<string | null> {
   if (group.masterSessionId) {
     return group.masterSessionId
   }
+  const profile = resolveProfileByHandle(group.masterAgent, profiles)
   const created = await createStructuredSessionSafe({
-    agent: group.masterAgent,
+    agent: profile?.baseAgent ?? group.masterAgent,
     cwd: group.repoPath,
     worktreeId: group.workspaceId,
-    title: `总控 · ${group.title}`
+    title: `总控 · ${group.title}`,
+    model: profile?.defaultModel ?? null,
+    effort: profile?.effort ?? 'high',
+    envOverrides: profile?.envOverrides
   })
   if (created.sessionId && window.api?.taskConsole) {
     await window.api.taskConsole.updateGroup({
@@ -102,8 +137,8 @@ async function ensureMasterSession(group: TaskConsoleGroup): Promise<string | nu
 
 /**
  * Main entry point for submitting text + multimodal images from the Master Console composer:
- * - `@claude 任务A` -> create isolated child worktree + new top tab + numbered alias `claude0001`
- * - `@claude0001 补充...` -> route follow-up + images into existing `claude0001` session
+ * - `@claude 任务A` / `@claude1 任务A` -> create isolated child worktree + new top tab + numbered alias
+ * - `@claude0001 补充...` / `@claude1-0001 补充...` -> route follow-up + images into existing session
  * - plain text/images without `@` -> send directly to the Master Console's own model
  */
 export async function dispatchTaskConsoleMessage(params: {
@@ -118,8 +153,10 @@ export async function dispatchTaskConsoleMessage(params: {
     return
   }
 
+  const profiles = store.profiles
   const existingAliases = detail.tasks.map((t) => t.alias)
-  const parsed = parseTaskConsoleInput(params.rawInput, existingAliases, DEFAULT_CONSOLE_AGENTS)
+  const knownHandles = [...DEFAULT_CONSOLE_AGENTS, ...profiles.map((p) => p.handle)]
+  const parsed = parseTaskConsoleInput(params.rawInput, existingAliases, knownHandles)
 
   if (!parsed.prompt && params.attachments.length === 0) {
     return
@@ -127,6 +164,8 @@ export async function dispatchTaskConsoleMessage(params: {
 
   // 1. Spawn a brand-new task in an isolated child worktree + top tab
   if (parsed.kind === 'spawn') {
+    const profile = resolveProfileByHandle(parsed.agent, profiles)
+    const underlyingAgent = profile?.baseAgent ?? parsed.agent
     const alias = allocateNextAgentAlias(parsed.agent, existingAliases)
     const tabId = `tc_tab_${detail.group.id}_${alias}`
     const branchName = `tc/${detail.group.id.replace(/^tcg_/, '')}/${alias}`
@@ -135,7 +174,6 @@ export async function dispatchTaskConsoleMessage(params: {
     let worktreeId: string | null = detail.group.workspaceId
     let worktreePath: string | null = detail.group.repoPath
 
-    // Attempt to create an isolated child git worktree via Orca's native worktree IPC
     try {
       const worktreeResult = (await window.api?.worktrees?.create({
         repoId: detail.group.repoId,
@@ -148,20 +186,26 @@ export async function dispatchTaskConsoleMessage(params: {
       worktreeId = worktreeResult?.worktree?.id ?? worktreeResult?.id ?? worktreeId
       worktreePath = worktreeResult?.worktree?.path ?? worktreeResult?.path ?? worktreePath
     } catch {
-      // If worktree creation fails in offline/dev mock mode, keep base path and surface warning in task card.
+      // Offline/dev mock fallback
     }
 
     const session = await createStructuredSessionSafe({
-      agent: parsed.agent,
+      agent: underlyingAgent,
       cwd: worktreePath ?? detail.group.repoPath,
       worktreeId,
-      title
+      title,
+      model: profile?.defaultModel ?? null,
+      effort: profile?.effort ?? 'high',
+      envOverrides: profile?.envOverrides
     })
 
     const task = await api.createTask({
       groupId: detail.group.id,
       alias,
-      agent: parsed.agent,
+      agent: underlyingAgent,
+      profileId: profile?.id ?? null,
+      model: profile?.defaultModel ?? null,
+      effort: profile?.effort ?? 'high',
       title,
       prompt: parsed.prompt,
       worktreeId,
@@ -184,11 +228,17 @@ export async function dispatchTaskConsoleMessage(params: {
     })
     store.appendMessageLocal(userMsg)
 
+    const fullPrompt = profile?.systemPrompt
+      ? `[角色指令]\n${profile.systemPrompt}\n\n[任务]\n${parsed.prompt || '请结合附带图片完成任务。'}`
+      : parsed.prompt || '请结合附带图片完成任务。'
+
     if (session.sessionId) {
       const sent = await sendTurnToSessionSafe({
         sessionId: session.sessionId,
-        text: parsed.prompt || '请结合附带图片完成任务。',
-        attachments: params.attachments
+        text: fullPrompt,
+        attachments: params.attachments,
+        model: profile?.defaultModel ?? null,
+        effort: profile?.effort ?? 'high'
       })
       if (!sent) {
         const updated = await api.updateTask({
@@ -203,7 +253,7 @@ export async function dispatchTaskConsoleMessage(params: {
     return
   }
 
-  // 2. Follow up on an existing numbered task (`@claude0001 ...`)
+  // 2. Follow up on an existing numbered task (`@claude0001 ...` or `@claude1-0001 ...`)
   if (parsed.kind === 'followup') {
     const targetTask: TaskConsoleTask | undefined = detail.tasks.find(
       (t) => t.alias.toLowerCase() === parsed.alias.toLowerCase()
@@ -243,7 +293,9 @@ export async function dispatchTaskConsoleMessage(params: {
       await sendTurnToSessionSafe({
         sessionId: targetTask.sessionId,
         text: parsed.prompt || '请查看补充图片并继续。',
-        attachments: params.attachments
+        attachments: params.attachments,
+        model: targetTask.model,
+        effort: targetTask.effort
       })
     }
     return
@@ -260,7 +312,7 @@ export async function dispatchTaskConsoleMessage(params: {
   })
   store.appendMessageLocal(userMsg)
 
-  const masterSessionId = await ensureMasterSession(detail.group)
+  const masterSessionId = await ensureMasterSession(detail.group, profiles)
   if (masterSessionId) {
     await sendTurnToSessionSafe({
       sessionId: masterSessionId,
@@ -268,6 +320,98 @@ export async function dispatchTaskConsoleMessage(params: {
       attachments: params.attachments
     })
   }
+}
+
+/**
+ * Switch model or Bot Profile inside an active task tab (e.g. escalating from a fast model
+ * to a flagship model). If the target profile requires different process env overrides (like
+ * switching CC Switch gateways), starts a handoff session inside the exact same worktree so
+ * all existing code changes are preserved.
+ */
+export async function switchTaskModelOrProfile(params: {
+  task: TaskConsoleTask
+  profileId: string | null
+  model: string | null
+  effort: TaskConsoleEffortLevel
+}): Promise<void> {
+  const api = window.api?.taskConsole
+  const store = useTaskConsoleStore.getState()
+  if (!api) {
+    return
+  }
+
+  const prevProfile = params.task.profileId
+    ? store.profiles.find((p) => p.id === params.task.profileId) ?? null
+    : null
+  const nextProfile = params.profileId
+    ? store.profiles.find((p) => p.id === params.profileId) ?? null
+    : null
+
+  const needsProcessRestart =
+    Boolean(nextProfile && nextProfile.id !== prevProfile?.id) &&
+    JSON.stringify(nextProfile?.envOverrides ?? {}) !==
+      JSON.stringify(prevProfile?.envOverrides ?? {})
+
+  let nextSessionId = params.task.sessionId
+  let nextSurface = params.task.surface
+
+  if (needsProcessRestart && nextProfile) {
+    const handoffSession = await createStructuredSessionSafe({
+      agent: nextProfile.baseAgent,
+      cwd: params.task.worktreePath ?? store.detail?.group.repoPath ?? '',
+      worktreeId: params.task.worktreeId,
+      title: params.task.title,
+      model: params.model ?? nextProfile.defaultModel,
+      effort: params.effort,
+      envOverrides: nextProfile.envOverrides
+    })
+    if (handoffSession.sessionId) {
+      nextSessionId = handoffSession.sessionId
+      nextSurface = handoffSession.surface
+      await sendTurnToSessionSafe({
+        sessionId: handoffSession.sessionId,
+        text: `你已接手任务 @${params.task.alias}（当前目录与分支 \`${params.task.branchName ?? ''}\` 中已有之前模型的全部改动）。请先检查 \`git status\` 与 \`git diff\`，然后继续完成原任务：\n${params.task.prompt}`,
+        attachments: [],
+        model: params.model ?? nextProfile.defaultModel,
+        effort: params.effort
+      })
+    }
+  } else if (params.task.sessionId && (params.model || params.effort)) {
+    // In-place model/effort switch preserving full conversation context
+    try {
+      await callStructuredAgentSession(LOCAL_RUNTIME_TARGET, 'agentSession.options', {
+        sessionId: params.task.sessionId,
+        ...(params.model ? { model: params.model } : {}),
+        effort: params.effort
+      })
+    } catch {
+      // Model/effort will also be applied on the next `agentSession.send` turn.
+    }
+  }
+
+  const updated = await api.updateTask({
+    taskId: params.task.id,
+    patch: {
+      profileId: params.profileId,
+      model: params.model,
+      effort: params.effort,
+      sessionId: nextSessionId,
+      surface: nextSurface
+    }
+  })
+  if (updated) {
+    store.upsertTask(updated)
+  }
+
+  const sysMsg = await api.appendMessage({
+    groupId: params.task.groupId,
+    senderKind: 'system',
+    senderAlias: 'system',
+    targetAlias: params.task.alias,
+    taskId: params.task.id,
+    content: `@${params.task.alias} 已切换模型为 ${params.model || nextProfile?.defaultModel || '默认模型'}（档位：${params.effort}${needsProcessRestart ? '，已在原 worktree 无缝接力新会话' : '，保留原会话上下文'}）。`
+  })
+  store.appendMessageLocal(sysMsg)
 }
 
 /**
@@ -310,7 +454,7 @@ export async function triggerGroupWorktreeMerge(params: {
   })
   store.appendMessageLocal(sysMsg)
 
-  const masterSessionId = await ensureMasterSession(detail.group)
+  const masterSessionId = await ensureMasterSession(detail.group, store.profiles)
   if (masterSessionId) {
     await sendTurnToSessionSafe({
       sessionId: masterSessionId,

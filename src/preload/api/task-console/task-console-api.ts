@@ -1,19 +1,29 @@
 import type {
   AppendTaskConsoleMessageInput,
   CreateTaskConsoleGroupInput,
+  CreateTaskConsoleProfileInput,
   CreateTaskConsoleTaskInput,
   PrepareGroupMergeInput,
   PrepareGroupMergeResult,
   SaveTaskConsoleAttachmentInput,
+  TaskConsoleAgentProfile,
   TaskConsoleAttachment,
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
   TaskConsoleTask,
+  UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../../shared/task-console/task-console-types'
 
 export type TaskConsolePreloadApi = {
+  listProfiles: () => Promise<TaskConsoleAgentProfile[]>
+  createProfile: (input: CreateTaskConsoleProfileInput) => Promise<TaskConsoleAgentProfile>
+  updateProfile: (args: {
+    profileId: string
+    patch: UpdateTaskConsoleProfilePatch
+  }) => Promise<TaskConsoleAgentProfile | null>
+  deleteProfile: (args: { profileId: string }) => Promise<boolean>
   listGroups: (args?: { query?: string }) => Promise<TaskConsoleGroup[]>
   getGroupDetail: (args: { groupId: string }) => Promise<TaskConsoleGroupDetail | null>
   createGroup: (input: CreateTaskConsoleGroupInput) => Promise<TaskConsoleGroup>

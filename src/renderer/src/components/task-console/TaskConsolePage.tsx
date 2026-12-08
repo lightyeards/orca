@@ -4,12 +4,14 @@ import type { AgentType } from '../../../../shared/agent-status/contracts/agent-
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { TaskConsoleMasterChat } from './TaskConsoleMasterChat'
 import { TaskConsoleSidebar } from './TaskConsoleSidebar'
+import { TaskConsoleTaskModelBar } from './TaskConsoleTaskModelBar'
 import { TaskConsoleTopTabs } from './TaskConsoleTopTabs'
 import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 export function TaskConsolePage(): React.JSX.Element {
+  const loadProfiles = useTaskConsoleStore((s) => s.loadProfiles)
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
   const detail = useTaskConsoleStore((s) => s.detail)
   const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
@@ -18,8 +20,9 @@ export function TaskConsolePage(): React.JSX.Element {
   const error = useTaskConsoleStore((s) => s.error)
 
   useEffect(() => {
+    void loadProfiles()
     void loadGroups()
-  }, [loadGroups])
+  }, [loadProfiles, loadGroups])
 
   const openTabIds = activeGroupId ? (openTabIdsByGroup[activeGroupId] ?? []) : []
   const openTasks = detail
@@ -62,7 +65,7 @@ export function TaskConsolePage(): React.JSX.Element {
                 <TaskConsoleMasterChat detail={detail} />
               </div>
 
-              {/* Dispatched Agent Task Tabs */}
+              {/* Dispatched Agent Task Tabs (each includes live model/profile switcher bar) */}
               {openTasks.map((task) => {
                 const isVisible = activeTabId === task.tabId
                 return (
@@ -71,21 +74,25 @@ export function TaskConsolePage(): React.JSX.Element {
                     data-testid={`task-console-pane-${task.alias}`}
                     className={isVisible ? 'flex h-full min-h-0 flex-1 flex-col' : 'hidden'}
                   >
+                    <TaskConsoleTaskModelBar task={task} />
+
                     {task.sessionId && task.surface === 'native-chat' ? (
-                      <NativeChatView
-                        mode="structured"
-                        tabId={task.tabId}
-                        groupId={detail.group.id}
-                        sessionId={task.sessionId}
-                        target={LOCAL_TARGET}
-                        agent={task.agent as AgentType}
-                        isVisible={isVisible}
-                        isFocusedGroup={isVisible}
-                      />
+                      <div className="min-h-0 flex-1">
+                        <NativeChatView
+                          mode="structured"
+                          tabId={task.tabId}
+                          groupId={detail.group.id}
+                          sessionId={task.sessionId}
+                          target={LOCAL_TARGET}
+                          agent={task.agent as AgentType}
+                          isVisible={isVisible}
+                          isFocusedGroup={isVisible}
+                        />
+                      </div>
                     ) : (
                       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-xs text-muted-foreground">
                         <p className="font-medium text-foreground">
-                          @{task.alias}（{task.agent}）
+                          @{task.alias}（{task.agent} · {task.model || '默认模型'}）
                         </p>
                         <p>Worktree 路径：{task.worktreePath || '未分配'}</p>
                         <p>分支：{task.branchName || '未分配'}</p>

@@ -52,6 +52,10 @@ export const MEMORY_IPC_CHANNELS = [
 ] as const
 
 export const TASK_CONSOLE_IPC_CHANNELS = [
+  'taskConsole:listProfiles',
+  'taskConsole:createProfile',
+  'taskConsole:updateProfile',
+  'taskConsole:deleteProfile',
   'taskConsole:listGroups',
   'taskConsole:getGroupDetail',
   'taskConsole:createGroup',

@@ -1,6 +1,7 @@
 export type ParsedTaskConsoleInput =
   | {
       kind: 'spawn'
+      /** Base agent id or custom profile handle (e.g. `claude`, `claude1`, `claude2`) */
       agent: string
       prompt: string
     }
@@ -24,13 +25,14 @@ export type TaskConsoleAutocompleteItem = {
 }
 
 const LEADING_MENTION_RE = /^\s*@([a-zA-Z][a-zA-Z0-9_-]*)(?:\s+([\s\S]*))?$/
-const NUMBERED_ALIAS_RE = /^([a-zA-Z][a-zA-Z0-9_-]*?)(\d{4,})$/
+/** Matches both `claude0001` and `claude1-0001` (for handles ending with a digit like `claude1`). */
+const NUMBERED_ALIAS_RE = /^([a-zA-Z][a-zA-Z0-9_-]*?)(?:-)?(\d{4,})$/
 
 /**
  * Parse a composer message in the Master Console:
- * - `@claude 任务A` -> spawn a new agent instance (e.g. claude0001)
- * - `@claude0001 补充要求` -> route follow-up to existing numbered instance
- * - `没有@的内容` -> send directly to the Master Console's own model
+ * - `@claude 任务A` or `@claude1 任务A` -> spawn a new numbered agent instance
+ * - `@claude0001 补充要求` or `@claude1-0001 补充要求` -> follow-up to existing instance
+ * - plain text without `@` -> send directly to the Master Console's own model
  */
 export function parseTaskConsoleInput(
   rawInput: string,
@@ -61,6 +63,11 @@ export function parseTaskConsoleInput(
     }
   }
 
+  const normalizedKnown = knownAgents.map((a) => a.toLowerCase())
+  if (normalizedKnown.includes(token)) {
+    return { kind: 'spawn', agent: token, prompt }
+  }
+
   const numberedMatch = NUMBERED_ALIAS_RE.exec(token)
   if (numberedMatch) {
     return {
@@ -71,27 +78,20 @@ export function parseTaskConsoleInput(
     }
   }
 
-  const normalizedKnown = knownAgents.map((a) => a.toLowerCase())
-  if (normalizedKnown.length > 0 && !normalizedKnown.includes(token)) {
-    // Unknown @mention falls through to spawn only if it looks like an agent id;
-    // keep behavior predictable by spawning with normalized token when explicitly prefixed with @.
-    return { kind: 'spawn', agent: token, prompt }
-  }
-
   return { kind: 'spawn', agent: token, prompt }
 }
 
 /**
- * Allocate the next group-scoped 4-digit alias for an agent, e.g.:
- * allocateNextAgentAlias('claude', []) -> 'claude0001'
- * allocateNextAgentAlias('claude', ['claude0001', 'codex0001']) -> 'claude0002'
+ * Allocate the next group-scoped 4-digit alias for an agent or custom profile handle:
+ * - `claude` -> `claude0001`, `claude0002`
+ * - `claude1` (ends with digit) -> `claude1-0001`, `claude1-0002`
  */
-export function allocateNextAgentAlias(agent: string, existingAliases: readonly string[]): string {
-  const normalizedAgent = agent.trim().toLowerCase()
+export function allocateNextAgentAlias(handle: string, existingAliases: readonly string[]): string {
+  const normalized = handle.trim().toLowerCase()
   let maxNumber = 0
   for (const alias of existingAliases) {
     const match = NUMBERED_ALIAS_RE.exec(alias.trim().toLowerCase())
-    if (match && match[1] === normalizedAgent) {
+    if (match && match[1] === normalized) {
       const num = Number.parseInt(match[2], 10)
       if (!Number.isNaN(num) && num > maxNumber) {
         maxNumber = num
@@ -99,7 +99,8 @@ export function allocateNextAgentAlias(agent: string, existingAliases: readonly 
     }
   }
   const nextNumber = String(maxNumber + 1).padStart(4, '0')
-  return `${normalizedAgent}${nextNumber}`
+  const separator = /\d$/.test(normalized) ? '-' : ''
+  return `${normalized}${separator}${nextNumber}`
 }
 
 /**
@@ -125,31 +126,67 @@ export function deriveTaskTitle(alias: string, prompt: string, maxChars = 24): s
 export function buildTaskConsoleAutocomplete(
   query: string,
   availableAgents: readonly string[],
-  existingTasks: readonly { alias: string; agent: string; title: string; status: string }[]
+  existingTasks: readonly { alias: string; agent: string; title: string; status: string }[],
+  customProfiles: readonly {
+    handle: string
+    displayName: string
+    baseAgent: string
+    defaultModel: string
+  }[] = []
 ): TaskConsoleAutocompleteItem[] {
   const q = query.trim().toLowerCase()
   const items: TaskConsoleAutocompleteItem[] = []
+  const seenMentions = new Set<string>()
 
+  // 1. Active numbered task instances (follow-up)
   for (const task of existingTasks) {
     if (!q || task.alias.toLowerCase().includes(q) || task.title.toLowerCase().includes(q)) {
+      const mention = `@${task.alias}`
+      seenMentions.add(mention.toLowerCase())
       items.push({
-        mention: `@${task.alias}`,
+        mention,
         kind: 'followup',
         agent: task.agent,
-        label: `@${task.alias}`,
+        label: mention,
         description: `继续引导 · ${task.title} (${task.status})`
       })
     }
   }
 
+  // 2. Custom Bot-style Agent Profiles (e.g. @claude1 DeepSeek, @claude2 GLM)
+  for (const profile of customProfiles) {
+    const handle = profile.handle.toLowerCase()
+    if (
+      !q ||
+      handle.includes(q) ||
+      profile.displayName.toLowerCase().includes(q) ||
+      profile.defaultModel.toLowerCase().includes(q)
+    ) {
+      const mention = `@${handle}`
+      if (!seenMentions.has(mention)) {
+        seenMentions.add(mention)
+        items.push({
+          mention,
+          kind: 'spawn',
+          agent: handle,
+          label: mention,
+          description: `${profile.displayName} · ${profile.defaultModel}`
+        })
+      }
+    }
+  }
+
+  // 3. Built-in base agents
   for (const agent of availableAgents) {
     const normalized = agent.toLowerCase()
-    if (!q || normalized.includes(q)) {
+    const mention = `@${normalized}`
+    if (!seenMentions.has(mention) && (!q || normalized.includes(q))) {
+      seenMentions.add(mention)
       items.push({
-        mention: `@${normalized}`,
+        mention,
         kind: 'spawn',
         agent: normalized,
-        label: `@${normalized}`,
+        label: mention,
         description: `新建独立 Worktree 与任务标签页`
       })
     }

@@ -4,6 +4,50 @@ export type TaskConsoleTaskStatus = 'pending' | 'running' | 'waiting_input' | 'c
 
 export type TaskConsoleTaskSurface = 'native-chat' | 'terminal'
 
+export type TaskConsoleEffortLevel = 'low' | 'medium' | 'high' | 'max'
+
+export type TaskConsolePermissionMode = 'default' | 'auto' | 'full'
+
+/**
+ * Bot-style reusable Agent Profile (supports multiple configs for the same underlying CLI,
+ * e.g. `claude1` -> DeepSeek via CC Switch env, `claude2` -> GLM via CC Switch env).
+ */
+export type TaskConsoleAgentProfile = {
+  id: string
+  /** Mention handle used after `@`, e.g. `claude1`, `claude2`, `pr-review` */
+  handle: string
+  /** Display name, e.g. `Claude1 (DeepSeek)` */
+  displayName: string
+  /** Avatar emoji or icon key */
+  avatar: string
+  /** Optional system prompt / role instructions (like Orca's New Bot dialog) */
+  systemPrompt: string
+  /** Underlying Orca agent runtime, e.g. `claude`, `codex`, `dsh`, `opencode`, `gemini` */
+  baseAgent: string
+  /** Default model id, e.g. `deepseek-v4.1-flash[1m]`, `glm-4.7`, `claude-opus-4-6` */
+  defaultModel: string
+  effort: TaskConsoleEffortLevel
+  permissionMode: TaskConsolePermissionMode
+  /** Process-scoped env overrides (e.g. ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, ANTHROPIC_MODEL, CLAUDE_CONFIG_DIR) */
+  envOverrides: Record<string, string>
+  createdAt: number
+  updatedAt: number
+}
+
+export type CreateTaskConsoleProfileInput = {
+  handle: string
+  displayName: string
+  avatar?: string
+  systemPrompt?: string
+  baseAgent: string
+  defaultModel: string
+  effort?: TaskConsoleEffortLevel
+  permissionMode?: TaskConsolePermissionMode
+  envOverrides?: Record<string, string>
+}
+
+export type UpdateTaskConsoleProfilePatch = Partial<CreateTaskConsoleProfileInput>
+
 export type TaskConsoleAttachment = {
   id: string
   fileName: string
@@ -22,6 +66,7 @@ export type TaskConsoleGroup = {
   repoId: string
   repoPath: string
   baseBranch: string
+  /** Can be a base agent (`claude`) or a custom profile handle (`claude1`) */
   masterAgent: string
   masterSessionId: string | null
   createdAt: number
@@ -31,10 +76,15 @@ export type TaskConsoleGroup = {
 export type TaskConsoleTask = {
   id: string
   groupId: string
-  /** Group-scoped numbered alias, e.g. claude0001, codex0001, dsh0001 */
+  /** Group-scoped numbered alias, e.g. `claude0001` or `claude1-0001` */
   alias: string
-  /** Base agent identifier, e.g. claude, codex, dsh, opencode */
+  /** Underlying agent identifier, e.g. `claude`, `codex`, `dsh` */
   agent: string
+  /** Optional custom Bot-style profile id */
+  profileId: string | null
+  /** Active model id (editable mid-task in the task tab to escalate to flagship models) */
+  model: string | null
+  effort: TaskConsoleEffortLevel
   title: string
   prompt: string
   status: TaskConsoleTaskStatus
@@ -56,9 +106,9 @@ export type TaskConsoleMessage = {
   id: string
   groupId: string
   senderKind: TaskConsoleMessageSenderKind
-  /** e.g. 'user', 'master', 'claude0001' */
+  /** e.g. 'user', 'master', 'claude0001', 'claude1-0001' */
   senderAlias: string
-  /** e.g. 'claude0001' or 'master' */
+  /** e.g. 'claude0001', 'claude1-0001', or 'master' */
   targetAlias: string | null
   content: string
   attachments: TaskConsoleAttachment[]
@@ -99,6 +149,9 @@ export type CreateTaskConsoleTaskInput = {
   groupId: string
   alias: string
   agent: string
+  profileId?: string | null
+  model?: string | null
+  effort?: TaskConsoleEffortLevel
   title: string
   prompt: string
   worktreeId?: string | null
@@ -111,6 +164,9 @@ export type CreateTaskConsoleTaskInput = {
 
 export type UpdateTaskConsoleTaskPatch = {
   status?: TaskConsoleTaskStatus
+  profileId?: string | null
+  model?: string | null
+  effort?: TaskConsoleEffortLevel
   worktreeId?: string | null
   worktreePath?: string | null
   branchName?: string | null

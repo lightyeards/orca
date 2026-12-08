@@ -2,6 +2,10 @@ import { ipcRenderer } from 'electron'
 import type { TaskConsolePreloadApi } from './task-console-api'
 
 export const taskConsoleApi: TaskConsolePreloadApi = {
+  listProfiles: () => ipcRenderer.invoke('taskConsole:listProfiles'),
+  createProfile: (input) => ipcRenderer.invoke('taskConsole:createProfile', input),
+  updateProfile: (args) => ipcRenderer.invoke('taskConsole:updateProfile', args),
+  deleteProfile: (args) => ipcRenderer.invoke('taskConsole:deleteProfile', args),
   listGroups: (args) => ipcRenderer.invoke('taskConsole:listGroups', args),
   getGroupDetail: (args) => ipcRenderer.invoke('taskConsole:getGroupDetail', args),
   createGroup: (input) => ipcRenderer.invoke('taskConsole:createGroup', input),

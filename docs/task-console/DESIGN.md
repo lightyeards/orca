@@ -71,3 +71,15 @@
 5. `src/renderer/src/app-shell/AppWorkspaceShell.tsx`：挂载 `{activeView === 'task-console' ? <TaskConsolePage /> : null}`。
 6. `src/main/ipc/register-core-handlers/lazy-secondary-ipc-handlers.ts`：懒加载注册 `TASK_CONSOLE_IPC_CHANNELS`。
 7. `src/preload/api-types.ts` & `src/preload/index.ts`：暴露 `window.api.taskConsole`。
+
+---
+
+## 4. 仿「新建 bot」自定义智能体预设与标签页实时切模型
+
+1. **自定义智能体预设（`task_console_agent_profiles`）**
+   - 左侧栏提供「新建 / 管理」入口，弹窗仿照 Orca 原生「新建 bot」体验：支持配置头像、`@` 呼出标识（如 `claude1`、`claude2`）、显示名称、角色系统提示词、底层智能体、默认模型 ID、推理档位、权限模式，以及**进程级环境变量覆盖**（`ANTHROPIC_BASE_URL`、`ANTHROPIC_API_KEY`、`ANTHROPIC_MODEL`、`CLAUDE_CONFIG_DIR`）。
+   - 进程级注入不改动全局 `~/.claude/settings.json`，因此 `@claude1`（DeepSeek）与 `@claude2`（GLM）可在同一窗口并行运行且互不串台；编号自动按 `claude1-0001`、`claude2-0001` 隔离递增。
+2. **标签页内实时切换旗舰模型（`TaskConsoleTaskModelBar`）**
+   - 每个已分发任务标签页顶部均挂载模型/预设切换栏：
+     - **同网关切模型**：直接通过 `agentSession.options` + 下次 `agentSession.send` 更新模型与推理档位，**完整保留原会话上下文**；
+     - **跨网关/跨 CC Switch 预设切模型**：自动在**原任务 worktree 目录与分支**内启动新配置接力会话，完整保留已修改代码，并在总控群聊流记录切换日志。

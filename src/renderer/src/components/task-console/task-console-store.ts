@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type {
+  TaskConsoleAgentProfile,
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
@@ -11,6 +12,7 @@ import type {
 export const MASTER_TAB_ID = 'master' as const
 
 type TaskConsoleState = {
+  profiles: TaskConsoleAgentProfile[]
   groups: TaskConsoleGroup[]
   searchQuery: string
   activeGroupId: string | null
@@ -23,6 +25,7 @@ type TaskConsoleState = {
   error: string | null
 
   setSearchQuery: (query: string) => void
+  loadProfiles: () => Promise<void>
   loadGroups: (query?: string) => Promise<void>
   selectGroup: (groupId: string) => Promise<void>
   setActiveTabId: (tabId: string) => void
@@ -37,6 +40,7 @@ type TaskConsoleState = {
 }
 
 export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
+  profiles: [],
   groups: [],
   searchQuery: '',
   activeGroupId: null,
@@ -50,6 +54,19 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   setSearchQuery: (query) => {
     set({ searchQuery: query })
     void get().loadGroups(query)
+  },
+
+  loadProfiles: async () => {
+    const api = window.api?.taskConsole
+    if (!api) {
+      return
+    }
+    try {
+      const profiles = await api.listProfiles()
+      set({ profiles })
+    } catch {
+      // Ignore profile load error when offline
+    }
   },
 
   loadGroups: async (query) => {
