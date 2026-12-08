@@ -12,27 +12,47 @@ export type ParsedTaskConsoleInput =
       prompt: string
     }
   | {
+      kind: 'route_suggest'
+      prompt: string
+    }
+  | {
+      kind: 'route_auto'
+      prompt: string
+    }
+  | {
+      kind: 'conflict'
+      message: string
+    }
+  | {
       kind: 'master'
       prompt: string
     }
 
 export type TaskConsoleAutocompleteItem = {
   mention: string
-  kind: 'spawn' | 'followup'
+  kind: 'spawn' | 'followup' | 'route'
   agent: string
   label: string
   description: string
 }
 
-const LEADING_MENTION_RE = /^\s*@([a-zA-Z][a-zA-Z0-9_-]*)(?:\s+([\s\S]*))?$/
+const LEADING_MENTION_RE = /^\s*@([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-\u4e00-\u9fa5]*)(?:\s+([\s\S]*))?$/
 /** Matches both `claude0001` and `claude1-0001` (for handles ending with a digit like `claude1`). */
 const NUMBERED_ALIAS_RE = /^([a-zA-Z][a-zA-Z0-9_-]*?)(?:-)?(\d{4,})$/
 
+const SUGGEST_TOKENS = new Set(['suggest', '智能建议'])
+const AUTO_TOKENS = new Set(['auto', '全自动', '自动路由'])
+const ANY_SUGGEST_RE = /(?:^|\s)@(?:suggest|智能建议)(?=\s|$)/i
+const ANY_AUTO_RE = /(?:^|\s)@(?:auto|全自动|自动路由)(?=\s|$)/i
+
 /**
  * Parse a composer message in the Master Console:
- * - `@claude 任务A` or `@claude1 任务A` -> spawn a new numbered agent instance
- * - `@claude0001 补充要求` or `@claude1-0001 补充要求` -> follow-up to existing instance
- * - plain text without `@` -> send directly to the Master Console's own model
+ * - `@suggest 任务A` / `@智能建议 任务A` -> suggest candidate agents via native Question Card
+ * - `@auto 任务A` / `@全自动 任务A` -> automatically route & spawn the top candidate agent
+ * - `@suggest` and `@auto` are mutually exclusive and rejected if both appear in one message
+ * - `@claude 任务A` / `@claude1 任务A` -> spawn a new numbered agent instance
+ * - `@claude0001 补充要求` / `@claude1-0001 补充要求` -> follow-up to existing instance
+ * - plain text without `@` -> defaults to Master Console chat (or active routing mode switch)
  */
 export function parseTaskConsoleInput(
   rawInput: string,
@@ -44,6 +64,14 @@ export function parseTaskConsoleInput(
     return { kind: 'master', prompt: '' }
   }
 
+  // Enforce mutual exclusion: @suggest and @auto cannot coexist in the same command
+  if (ANY_SUGGEST_RE.test(trimmed) && ANY_AUTO_RE.test(trimmed)) {
+    return {
+      kind: 'conflict',
+      message: '「@suggest / @智能建议」与「@auto / @全自动」互斥，不能同时使用，请只保留一个指令。'
+    }
+  }
+
   const match = LEADING_MENTION_RE.exec(trimmed)
   if (!match) {
     return { kind: 'master', prompt: trimmed }
@@ -51,6 +79,13 @@ export function parseTaskConsoleInput(
 
   const token = match[1].toLowerCase()
   const prompt = (match[2] ?? '').trim()
+
+  if (SUGGEST_TOKENS.has(token)) {
+    return { kind: 'route_suggest', prompt }
+  }
+  if (AUTO_TOKENS.has(token)) {
+    return { kind: 'route_auto', prompt }
+  }
 
   const existingExact = existingAliases.find((alias) => alias.toLowerCase() === token)
   if (existingExact) {
@@ -137,6 +172,30 @@ export function buildTaskConsoleAutocomplete(
   const q = query.trim().toLowerCase()
   const items: TaskConsoleAutocompleteItem[] = []
   const seenMentions = new Set<string>()
+
+  // 0. Smart routing directives (mutually exclusive: @suggest vs @auto)
+  const routeCommands: TaskConsoleAutocompleteItem[] = [
+    {
+      mention: '@suggest',
+      kind: 'route',
+      agent: 'suggest',
+      label: '@suggest / @智能建议',
+      description: '智能分析任务并弹出推荐智能体卡片供你确认'
+    },
+    {
+      mention: '@auto',
+      kind: 'route',
+      agent: 'auto',
+      label: '@auto / @全自动',
+      description: '自动选定最优智能体并立即创建 Worktree 派发'
+    }
+  ]
+  for (const cmd of routeCommands) {
+    if (!q || cmd.mention.includes(q) || cmd.label.toLowerCase().includes(q)) {
+      seenMentions.add(cmd.mention)
+      items.push(cmd)
+    }
+  }
 
   // 1. Active numbered task instances (follow-up)
   for (const task of existingTasks) {

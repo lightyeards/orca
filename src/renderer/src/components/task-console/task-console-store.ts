@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type {
   TaskConsoleAgentProfile,
+  TaskConsoleAttachment,
+  TaskConsoleRoutingMode,
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
@@ -11,6 +13,12 @@ import type {
 
 export const MASTER_TAB_ID = 'master' as const
 
+export type PendingRouteContext = {
+  groupId: string
+  prompt: string
+  attachments: TaskConsoleAttachment[]
+}
+
 type TaskConsoleState = {
   profiles: TaskConsoleAgentProfile[]
   groups: TaskConsoleGroup[]
@@ -20,11 +28,16 @@ type TaskConsoleState = {
   /** Task tabIds currently open in the top tab bar (Master tab is always pinned first). */
   openTabIdsByGroup: Record<string, string[]>
   activeTabId: string
+  routingMode: TaskConsoleRoutingMode
   pendingPrompts: TaskConsolePendingPrompt[]
+  pendingRouteContexts: Record<string, PendingRouteContext>
   loading: boolean
   error: string | null
 
   setSearchQuery: (query: string) => void
+  setRoutingMode: (mode: TaskConsoleRoutingMode) => void
+  registerPendingRouteContext: (promptId: string, ctx: PendingRouteContext) => void
+  consumePendingRouteContext: (promptId: string) => PendingRouteContext | null
   loadProfiles: () => Promise<void>
   loadGroups: (query?: string) => Promise<void>
   selectGroup: (groupId: string) => Promise<void>
@@ -47,9 +60,30 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   detail: null,
   openTabIdsByGroup: {},
   activeTabId: MASTER_TAB_ID,
+  routingMode: 'master',
   pendingPrompts: [],
+  pendingRouteContexts: {},
   loading: false,
   error: null,
+
+  setRoutingMode: (mode) => set({ routingMode: mode }),
+
+  registerPendingRouteContext: (promptId, ctx) =>
+    set((state) => ({
+      pendingRouteContexts: { ...state.pendingRouteContexts, [promptId]: ctx }
+    })),
+
+  consumePendingRouteContext: (promptId) => {
+    const existing = get().pendingRouteContexts[promptId] ?? null
+    if (existing) {
+      set((state) => {
+        const next = { ...state.pendingRouteContexts }
+        delete next[promptId]
+        return { pendingRouteContexts: next }
+      })
+    }
+    return existing
+  },
 
   setSearchQuery: (query) => {
     set({ searchQuery: query })

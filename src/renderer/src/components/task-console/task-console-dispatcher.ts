@@ -7,6 +7,7 @@ import {
   parseTaskConsoleInput
 } from '../../../../shared/task-console/task-console-mention-parser'
 import { buildGroupMergePrompt } from '../../../../shared/task-console/task-console-merge-prompt'
+import { buildRouteSuggestionQuestion, rankAgentsForTask } from '../../../../shared/task-console/task-console-auto-router'
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
@@ -158,8 +159,86 @@ export async function dispatchTaskConsoleMessage(params: {
   const knownHandles = [...DEFAULT_CONSOLE_AGENTS, ...profiles.map((p) => p.handle)]
   const parsed = parseTaskConsoleInput(params.rawInput, existingAliases, knownHandles)
 
+  if (parsed.kind === 'conflict') {
+    const sysMsg = await api.appendMessage({
+      groupId: detail.group.id,
+      senderKind: 'system',
+      senderAlias: 'system',
+      content: parsed.message
+    })
+    store.appendMessageLocal(sysMsg)
+    return
+  }
+
   if (!parsed.prompt && params.attachments.length === 0) {
     return
+  }
+
+  // Determine effective route kind when user omits @mention based on the 3-state mutually exclusive switch
+  const effectiveKind =
+    parsed.kind === 'master'
+      ? store.routingMode === 'suggest'
+        ? 'route_suggest'
+        : store.routingMode === 'auto'
+          ? 'route_auto'
+          : 'master'
+      : parsed.kind
+
+  // 0a. Smart Suggest Mode (@suggest / @智能建议 or switch = 'suggest') -> pop up native Question Card
+  if (effectiveKind === 'route_suggest') {
+    const userMsg = await api.appendMessage({
+      groupId: detail.group.id,
+      senderKind: 'user',
+      senderAlias: 'user',
+      targetAlias: 'master',
+      content: params.rawInput.trim() || '[图片]',
+      attachments: params.attachments
+    })
+    store.appendMessageLocal(userMsg)
+
+    const candidates = rankAgentsForTask(parsed.prompt, profiles, DEFAULT_CONSOLE_AGENTS)
+    const question = buildRouteSuggestionQuestion(parsed.prompt, candidates)
+    const promptId = `tc_route_prompt_${Date.now()}`
+    store.registerPendingRouteContext(promptId, {
+      groupId: detail.group.id,
+      prompt: parsed.prompt,
+      attachments: params.attachments
+    })
+    store.pushPendingPrompt({
+      id: promptId,
+      groupId: detail.group.id,
+      sourceAlias: 'master',
+      sourceLabel: '主控智能路由建议',
+      sessionId: detail.group.masterSessionId ?? 'master-router',
+      itemId: promptId,
+      revision: 1,
+      kind: 'question',
+      questions: [question],
+      createdAt: Date.now()
+    })
+    return
+  }
+
+  // 0b. Full Auto Routing Mode (@auto / @全自动 or switch = 'auto') -> pick best agent & immediately spawn
+  if (effectiveKind === 'route_auto') {
+    const candidates = rankAgentsForTask(parsed.prompt, profiles, DEFAULT_CONSOLE_AGENTS)
+    const picked = candidates[0]
+    if (picked) {
+      const sysMsg = await api.appendMessage({
+        groupId: detail.group.id,
+        senderKind: 'system',
+        senderAlias: 'system',
+        targetAlias: picked.handle,
+        content: `已由全自动路由指派给 @${picked.handle}（${picked.reason}）。`
+      })
+      store.appendMessageLocal(sysMsg)
+      await dispatchTaskConsoleMessage({
+        groupId: detail.group.id,
+        rawInput: `@${picked.handle} ${parsed.prompt}`,
+        attachments: params.attachments
+      })
+      return
+    }
   }
 
   // 1. Spawn a brand-new task in an isolated child worktree + top tab
@@ -486,6 +565,26 @@ export async function submitMirroredPromptAnswer(
   prompt: TaskConsolePendingPrompt,
   response: AgentSessionPromptResponse
 ): Promise<void> {
+  const store = useTaskConsoleStore.getState()
+  const routeCtx = store.consumePendingRouteContext(prompt.id)
+  if (routeCtx) {
+    store.removePendingPrompt(prompt.id)
+    const selectedHandle =
+      response.kind === 'option'
+        ? response.optionId
+        : (response.answers?.[0]?.selectedOptionIds?.[0] ??
+          response.answers?.[0]?.text?.trim().replace(/^@/, '') ??
+          '')
+    if (selectedHandle) {
+      await dispatchTaskConsoleMessage({
+        groupId: routeCtx.groupId,
+        rawInput: `@${selectedHandle} ${routeCtx.prompt}`,
+        attachments: routeCtx.attachments
+      })
+    }
+    return
+  }
+
   const method =
     prompt.kind === 'approval' ? 'agentSession.respondToApproval' : 'agentSession.respondToQuestion'
   const fields: Record<string, unknown> = {
@@ -504,7 +603,6 @@ export async function submitMirroredPromptAnswer(
     ...fields
   })
 
-  const store = useTaskConsoleStore.getState()
   store.removePendingPrompt(prompt.id)
 
   const matchingTask = store.detail?.tasks.find((t) => t.sessionId === prompt.sessionId)

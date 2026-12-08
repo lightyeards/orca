@@ -229,3 +229,16 @@ export type ResolvedTaskConsolePromptLayers = {
   globalMd: { path: string; content: string } | null
   composedSystemBlock: string
 }
+
+/** Mutually exclusive default routing mode for messages without an explicit @mention. */
+export type TaskConsoleRoutingMode = 'master' | 'suggest' | 'auto'
+
+export type TaskConsoleRouteCandidate = {
+  handle: string
+  displayName: string
+  baseAgent: string
+  model: string
+  score: number
+  reason: string
+  recommended: boolean
+}

@@ -56,6 +56,8 @@ export function TaskConsoleMasterChat({
 }): React.JSX.Element {
   const openAndFocusTaskTab = useTaskConsoleStore((s) => s.openAndFocusTaskTab)
   const profiles = useTaskConsoleStore((s) => s.profiles)
+  const routingMode = useTaskConsoleStore((s) => s.routingMode)
+  const setRoutingMode = useTaskConsoleStore((s) => s.setRoutingMode)
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
   const [sending, setSending] = useState(false)
@@ -67,7 +69,7 @@ export function TaskConsoleMasterChat({
 
   const { group, tasks, messages } = detail
 
-  const mentionMatch = /(?:^|\s)@([a-zA-Z0-9_-]*)$/.exec(input)
+  const mentionMatch = /(?:^|\s)@([a-zA-Z0-9_\-\u4e00-\u9fa5]*)$/.exec(input)
   const autocompleteItems = useMemo(() => {
     if (!mentionMatch) {
       return []
@@ -129,7 +131,7 @@ export function TaskConsoleMasterChat({
   }
 
   const applyAutocomplete = (mention: string): void => {
-    const next = input.replace(/(?:^|\s)@[a-zA-Z0-9_-]*$/, (whole) =>
+    const next = input.replace(/(?:^|\s)@[a-zA-Z0-9_\-\u4e00-\u9fa5]*$/, (whole) =>
       whole.startsWith(' ') ? ` ${mention} ` : `${mention} `
     )
     setInput(next)
@@ -463,6 +465,34 @@ export function TaskConsoleMasterChat({
                 <ImagePlus className="size-4" />
                 <span>图片</span>
               </button>
+
+              {/* 3-state mutually exclusive default routing mode switch */}
+              <div
+                data-testid="task-console-routing-mode-switch"
+                className="ml-2 inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-[11px]"
+              >
+                {(
+                  [
+                    { id: 'master', label: '主控聊天' },
+                    { id: 'suggest', label: '智能建议' },
+                    { id: 'auto', label: '全自动路由' }
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    data-testid={`routing-mode-${mode.id}`}
+                    type="button"
+                    onClick={() => setRoutingMode(mode.id)}
+                    className={`rounded px-2 py-0.5 transition-colors ${
+                      routingMode === mode.id
+                        ? 'bg-background font-medium text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <button

@@ -30,6 +30,7 @@ pnpm run tc
 ```bash
 pnpm vitest run --config config/vitest.config.ts \
   src/shared/task-console/task-console-mention-parser.test.ts \
+  src/shared/task-console/task-console-auto-router.test.ts \
   src/main/task-console/task-console-db.test.ts \
   src/main/task-console/task-console-prompt-resolver.test.ts
 ```
@@ -126,6 +127,14 @@ pnpm playwright test tests/e2e/task-console.spec.ts
 - [ ] 在「新建 / 管理」弹窗底部编辑并保存全局通用 `GLOBAL_AGENTS.md`（例如写「默认用英文回复」）。
 - [ ] 在 `@claude1` 预设里配置控制台 `.md` 路径或角色指令（例如写「默认用中文回复并加单测」），在测试项目根目录放置 `AGENTS.md`（例如写「必须执行 pnpm run tc」）。
 - [ ] 派发 `@claude1` 新任务，确认系统按 `项目下 AGENTS.md > 控制台设置 .md > 全局通用 GLOBAL_AGENTS.md` 顺序叠加注入，冲突项严格以更高优先级为准。
+
+---
+
+### 场景 11：智能路由（`@suggest` / `@auto` 互斥指令与三态开关）
+- [ ] 默认开关为「主控聊天」，输入纯文本直接与主控模型对话。
+- [ ] 输入 `@suggest 优化后端 SQLite 查询性能`（或切换开关至「智能建议」），确认主控面板弹出原生 Question Card 推荐 `@claude1` 等方案，选择提交后自动建 worktree 与顶栏标签页。
+- [ ] 输入 `@auto 调整前端弹窗样式`（或切换开关至「全自动路由」），确认直接路由至最匹配的智能体并自动派发。
+- [ ] 同时输入 `@suggest @auto 测试互斥`，确认被拦截并提示两者不能同时使用。
 
 ---
 
