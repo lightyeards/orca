@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { ChevronLeft, ChevronRight, MessageSquareWarning } from 'lucide-react'
 import { NativeChatStructuredQuestionCard } from '@/components/native-chat/prompts/NativeChatStructuredQuestionCard'
-import { submitMirroredPromptAnswer } from './task-console-dispatcher'
+import { submitMirroredPromptAnswer } from './task-console-answer-route'
 import { useTaskConsoleStore } from './task-console-store'
 
 /**
@@ -9,7 +9,11 @@ import { useTaskConsoleStore } from './task-console-store'
  * or the Master Console merge model directly inside the Master Console panel,
  * reusing Orca's native `NativeChatStructuredQuestionCard`.
  */
-export function TaskConsolePromptOverlay({ groupId }: { groupId: string }): React.JSX.Element | null {
+export function TaskConsolePromptOverlay({
+  groupId
+}: {
+  groupId: string
+}): React.JSX.Element | null {
   const pendingPrompts = useTaskConsoleStore((s) => s.pendingPrompts)
   const removePendingPrompt = useTaskConsoleStore((s) => s.removePendingPrompt)
 

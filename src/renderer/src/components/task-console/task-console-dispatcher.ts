@@ -1,6 +1,3 @@
-import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import {
   allocateNextAgentAlias,
   buildCrossAgentReferenceContext,
@@ -9,135 +6,25 @@ import {
   isReadOnlyReferenceIntent,
   parseTaskConsoleInput
 } from '../../../../shared/task-console/task-console-mention-parser'
-import { buildGroupMergePrompt } from '../../../../shared/task-console/task-console-merge-prompt'
-import { buildRouteSuggestionQuestion, rankAgentsForTask } from '../../../../shared/task-console/task-console-auto-router'
+import {
+  buildRouteSuggestionQuestion,
+  rankAgentsForTask
+} from '../../../../shared/task-console/task-console-auto-router'
 import type {
-  TaskConsoleAgentProfile,
   TaskConsoleAttachment,
-  TaskConsoleEffortLevel,
-  TaskConsoleGroup,
-  TaskConsolePendingPrompt,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
+import {
+  createStructuredSessionSafe,
+  ensureMasterSession,
+  resolveProfileByHandle,
+  sendTurnToSessionSafe
+} from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
-
-const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 export const DEFAULT_CONSOLE_AGENTS = ['claude', 'codex', 'dsh', 'opencode', 'gemini'] as const
 
-function buildAttachmentBody(attachments: TaskConsoleAttachment[]): Array<{
-  path: string
-  mimeType: string
-  name: string
-}> {
-  return attachments.map((att) => ({
-    path: att.localPath,
-    mimeType: att.mimeType,
-    name: att.fileName
-  }))
-}
-
-function resolveProfileByHandle(
-  handle: string,
-  profiles: readonly TaskConsoleAgentProfile[]
-): TaskConsoleAgentProfile | null {
-  const lower = handle.trim().toLowerCase()
-  return profiles.find((p) => p.handle.toLowerCase() === lower) ?? null
-}
-
-async function createStructuredSessionSafe(params: {
-  agent: string
-  cwd: string
-  worktreeId?: string | null
-  title: string
-  model?: string | null
-  effort?: TaskConsoleEffortLevel
-  envOverrides?: Record<string, string>
-}): Promise<{ sessionId: string | null; surface: 'native-chat' | 'terminal' }> {
-  try {
-    const result = await callStructuredAgentSession<{
-      ok?: boolean
-      value?: { sessionId?: string }
-      sessionId?: string
-    }>(LOCAL_RUNTIME_TARGET, 'agentSession.create', {
-      agent: params.agent,
-      cwd: params.cwd,
-      ...(params.worktreeId ? { worktreeId: params.worktreeId } : {}),
-      title: params.title,
-      ...(params.model ? { model: params.model } : {}),
-      ...(params.effort ? { effort: params.effort } : {}),
-      ...(params.envOverrides && Object.keys(params.envOverrides).length > 0
-        ? { env: params.envOverrides }
-        : {})
-    })
-    const sessionId = result?.value?.sessionId ?? result?.sessionId ?? null
-    if (sessionId) {
-      return { sessionId, surface: 'native-chat' }
-    }
-  } catch {
-    // Fallback to terminal surface when the selected agent does not support native structured chat.
-  }
-  return { sessionId: null, surface: 'terminal' }
-}
-
-async function sendTurnToSessionSafe(params: {
-  sessionId: string
-  text: string
-  attachments: TaskConsoleAttachment[]
-  model?: string | null
-  effort?: TaskConsoleEffortLevel
-}): Promise<boolean> {
-  try {
-    const clientOperationId = `tc_op_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-    await callStructuredAgentSession(LOCAL_RUNTIME_TARGET, 'agentSession.send', {
-      sessionId: params.sessionId,
-      clientOperationId,
-      ...(params.model || params.effort
-        ? {
-            options: {
-              ...(params.model ? { model: params.model } : {}),
-              ...(params.effort ? { effort: params.effort } : {})
-            }
-          }
-        : {}),
-      body: {
-        text: params.text,
-        ...(params.attachments.length > 0
-          ? { attachments: buildAttachmentBody(params.attachments) }
-          : {})
-      }
-    })
-    return true
-  } catch {
-    return false
-  }
-}
-
-async function ensureMasterSession(
-  group: TaskConsoleGroup,
-  profiles: readonly TaskConsoleAgentProfile[]
-): Promise<string | null> {
-  if (group.masterSessionId) {
-    return group.masterSessionId
-  }
-  const profile = resolveProfileByHandle(group.masterAgent, profiles)
-  const created = await createStructuredSessionSafe({
-    agent: profile?.baseAgent ?? group.masterAgent,
-    cwd: group.repoPath,
-    worktreeId: group.workspaceId,
-    title: `总控 · ${group.title}`,
-    model: profile?.defaultModel ?? null,
-    effort: profile?.effort ?? 'high',
-    envOverrides: profile?.envOverrides
-  })
-  if (created.sessionId && window.api?.taskConsole) {
-    await window.api.taskConsole.updateGroup({
-      groupId: group.id,
-      patch: { masterSessionId: created.sessionId }
-    })
-  }
-  return created.sessionId
-}
+export { switchTaskModelOrProfile, triggerGroupWorktreeMerge } from './task-console-task-actions'
 
 /**
  * Main entry point for submitting text + multimodal images from the Master Console composer:
@@ -211,7 +98,7 @@ export async function dispatchTaskConsoleMessage(params: {
       id: promptId,
       groupId: detail.group.id,
       sourceAlias: 'master',
-      sourceLabel: `智能建议 (${store.routingConfig.suggestModel || store.routingConfig.suggestAgent || detail.group.masterAgent})`, 
+      sourceLabel: `智能建议 (${store.routingConfig.suggestModel || store.routingConfig.suggestAgent || detail.group.masterAgent})`,
       sessionId: detail.group.masterSessionId ?? 'master-router',
       itemId: promptId,
       revision: 1,
@@ -443,207 +330,5 @@ export async function dispatchTaskConsoleMessage(params: {
       text: parsed.prompt || '请查看图片并协助处理。',
       attachments: params.attachments
     })
-  }
-}
-
-/**
- * Switch model or Bot Profile inside an active task tab (e.g. escalating from a fast model
- * to a flagship model). If the target profile requires different process env overrides (like
- * switching CC Switch gateways), starts a handoff session inside the exact same worktree so
- * all existing code changes are preserved.
- */
-export async function switchTaskModelOrProfile(params: {
-  task: TaskConsoleTask
-  profileId: string | null
-  model: string | null
-  effort: TaskConsoleEffortLevel
-}): Promise<void> {
-  const api = window.api?.taskConsole
-  const store = useTaskConsoleStore.getState()
-  if (!api) {
-    return
-  }
-
-  const prevProfile = params.task.profileId
-    ? store.profiles.find((p) => p.id === params.task.profileId) ?? null
-    : null
-  const nextProfile = params.profileId
-    ? store.profiles.find((p) => p.id === params.profileId) ?? null
-    : null
-
-  const needsProcessRestart =
-    Boolean(nextProfile && nextProfile.id !== prevProfile?.id) &&
-    JSON.stringify(nextProfile?.envOverrides ?? {}) !==
-      JSON.stringify(prevProfile?.envOverrides ?? {})
-
-  let nextSessionId = params.task.sessionId
-  let nextSurface = params.task.surface
-
-  if (needsProcessRestart && nextProfile) {
-    const handoffSession = await createStructuredSessionSafe({
-      agent: nextProfile.baseAgent,
-      cwd: params.task.worktreePath ?? store.detail?.group.repoPath ?? '',
-      worktreeId: params.task.worktreeId,
-      title: params.task.title,
-      model: params.model ?? nextProfile.defaultModel,
-      effort: params.effort,
-      envOverrides: nextProfile.envOverrides
-    })
-    if (handoffSession.sessionId) {
-      nextSessionId = handoffSession.sessionId
-      nextSurface = handoffSession.surface
-      await sendTurnToSessionSafe({
-        sessionId: handoffSession.sessionId,
-        text: `你已接手任务 @${params.task.alias}（当前目录与分支 \`${params.task.branchName ?? ''}\` 中已有之前模型的全部改动）。请先检查 \`git status\` 与 \`git diff\`，然后继续完成原任务：\n${params.task.prompt}`,
-        attachments: [],
-        model: params.model ?? nextProfile.defaultModel,
-        effort: params.effort
-      })
-    }
-  } else if (params.task.sessionId && (params.model || params.effort)) {
-    // In-place model/effort switch preserving full conversation context
-    try {
-      await callStructuredAgentSession(LOCAL_RUNTIME_TARGET, 'agentSession.options', {
-        sessionId: params.task.sessionId,
-        ...(params.model ? { model: params.model } : {}),
-        effort: params.effort
-      })
-    } catch {
-      // Model/effort will also be applied on the next `agentSession.send` turn.
-    }
-  }
-
-  const updated = await api.updateTask({
-    taskId: params.task.id,
-    patch: {
-      profileId: params.profileId,
-      model: params.model,
-      effort: params.effort,
-      sessionId: nextSessionId,
-      surface: nextSurface
-    }
-  })
-  if (updated) {
-    store.upsertTask(updated)
-  }
-
-  const sysMsg = await api.appendMessage({
-    groupId: params.task.groupId,
-    senderKind: 'system',
-    senderAlias: 'system',
-    targetAlias: params.task.alias,
-    taskId: params.task.id,
-    content: `@${params.task.alias} 已切换模型为 ${params.model || nextProfile?.defaultModel || '默认模型'}（档位：${params.effort}${needsProcessRestart ? '，已在原 worktree 无缝接力新会话' : '，保留原会话上下文'}）。`
-  })
-  store.appendMessageLocal(sysMsg)
-}
-
-/**
- * Trigger one-click merge of all completed child worktree branches via the Master Console model.
- */
-export async function triggerGroupWorktreeMerge(params: {
-  groupId: string
-  useIntegrationBranch: boolean
-}): Promise<void> {
-  const api = window.api?.taskConsole
-  const store = useTaskConsoleStore.getState()
-  const detail = store.detail
-  if (!api || !detail || detail.group.id !== params.groupId) {
-    return
-  }
-
-  const mergePlan = await api.prepareMerge({
-    groupId: params.groupId,
-    useIntegrationBranch: params.useIntegrationBranch
-  })
-
-  if (mergePlan.branchesToMerge.length === 0) {
-    const sysMsg = await api.appendMessage({
-      groupId: params.groupId,
-      senderKind: 'system',
-      senderAlias: 'system',
-      content: '当前集合体没有可合并的子 worktree 分支。'
-    })
-    store.appendMessageLocal(sysMsg)
-    return
-  }
-
-  const mergePrompt = buildGroupMergePrompt(detail.group.title, mergePlan)
-  const sysMsg = await api.appendMessage({
-    groupId: params.groupId,
-    senderKind: 'system',
-    senderAlias: 'system',
-    targetAlias: 'master',
-    content: `已发起一键合并（目标分支：${mergePlan.targetBranch}，共 ${mergePlan.branchesToMerge.length} 个子分支），交由主控模型 ${detail.group.masterAgent} 执行；若遇冲突将弹出提问卡片征求你的意见。`
-  })
-  store.appendMessageLocal(sysMsg)
-
-  const masterSessionId = await ensureMasterSession(detail.group, store.profiles)
-  if (masterSessionId) {
-    await sendTurnToSessionSafe({
-      sessionId: masterSessionId,
-      text: mergePrompt,
-      attachments: []
-    })
-  }
-}
-
-/**
- * Route an answer submitted from the Master Console's mirrored Question Card
- * directly back to the child agent (or master model) session.
- */
-export async function submitMirroredPromptAnswer(
-  prompt: TaskConsolePendingPrompt,
-  response: AgentSessionPromptResponse
-): Promise<void> {
-  const store = useTaskConsoleStore.getState()
-  const routeCtx = store.consumePendingRouteContext(prompt.id)
-  if (routeCtx) {
-    store.removePendingPrompt(prompt.id)
-    const selectedHandle =
-      response.kind === 'option'
-        ? response.optionId
-        : (response.answers?.[0]?.selectedOptionIds?.[0] ??
-          response.answers?.[0]?.text?.trim().replace(/^@/, '') ??
-          '')
-    if (selectedHandle) {
-      await dispatchTaskConsoleMessage({
-        groupId: routeCtx.groupId,
-        rawInput: `@${selectedHandle} ${routeCtx.prompt}`,
-        attachments: routeCtx.attachments
-      })
-    }
-    return
-  }
-
-  const method =
-    prompt.kind === 'approval' ? 'agentSession.respondToApproval' : 'agentSession.respondToQuestion'
-  const fields: Record<string, unknown> = {
-    itemId: prompt.itemId,
-    expectedRevision: prompt.revision,
-    ...(response.kind === 'option'
-      ? {
-          optionId: response.optionId,
-          ...(response.feedback !== undefined ? { feedback: response.feedback } : {})
-        }
-      : { answers: response.answers })
-  }
-
-  await callStructuredAgentSession(LOCAL_RUNTIME_TARGET, method, {
-    sessionId: prompt.sessionId,
-    ...fields
-  })
-
-  store.removePendingPrompt(prompt.id)
-
-  const matchingTask = store.detail?.tasks.find((t) => t.sessionId === prompt.sessionId)
-  if (matchingTask && window.api?.taskConsole) {
-    const updated = await window.api.taskConsole.updateTask({
-      taskId: matchingTask.id,
-      patch: { status: 'running' }
-    })
-    if (updated) {
-      store.upsertTask(updated)
-    }
   }
 }

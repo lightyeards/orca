@@ -1,10 +1,7 @@
 import type { AgentJournalQuestion } from '../agent-session/journal/agent-session-journal-types'
-import type {
-  TaskConsoleAgentProfile,
-  TaskConsoleRouteCandidate
-} from './task-console-types'
+import type { TaskConsoleAgentProfile, TaskConsoleRouteCandidate } from './task-console-types'
 
-const DOMAIN_HINTS: Array<{ keywords: RegExp; profileHints: RegExp; reason: string }> = [
+const DOMAIN_HINTS: { keywords: RegExp; profileHints: RegExp; reason: string }[] = [
   {
     keywords: /(前端|ui|css|样式|页面|组件|react|vue|布局|按钮|弹窗|截图|设计)/i,
     profileHints: /(前端|ui|glm|page|react|web|css|design)/i,
@@ -118,6 +115,7 @@ export function buildRouteSuggestionQuestion(
     id: `tc_route_q_${Date.now()}`,
     header: '智能路由建议',
     question: `为任务「${shortPrompt || '新任务'}」选择要派发的智能体：`,
+    multiSelect: false,
     options: candidates.map((c) => ({
       id: c.handle,
       label: c.recommended ? `${c.displayName}（推荐）` : c.displayName,
