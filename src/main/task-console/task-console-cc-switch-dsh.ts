@@ -225,7 +225,7 @@ export function resolveTaskConsoleDshProvider(
   }
   const api = field(settings, 'api')
   const options = objectField(settings.options)
-  const endpoint = field(options, 'baseURL')
+  const endpoint = field(options, 'baseURL') || field(settings, 'baseURL')
   if (!api || !APIS.has(api) || !endpoint || !isAllowedEndpoint(endpoint)) {
     throw new Error('DeepSeek Harness 提供商需要受支持的直连协议和 HTTPS（或本机回环）端点。')
   }
@@ -259,12 +259,10 @@ export function resolveTaskConsoleDshProvider(
     env: { [KEY_ENV]: key },
     patch: [
       {
-        insert: [
-          {
-            id: 'orca-task-console-provider',
-            name: '@deepseek-ai/dsh-llm-pi-ai/provider',
-            config: {
-              provider: ROUTE,
+        id: 'llm-pi-ai',
+        config: {
+          providers: {
+            [ROUTE]: {
               displayName: 'CC Switch',
               api,
               baseURL: endpoint,
@@ -273,7 +271,7 @@ export function resolveTaskConsoleDshProvider(
               ...(Object.keys(compatibility).length ? { compat: compatibility } : {})
             }
           }
-        ]
+        }
       },
       { id: 'acp', config: { provider: ROUTE, model: selected.id } }
     ]

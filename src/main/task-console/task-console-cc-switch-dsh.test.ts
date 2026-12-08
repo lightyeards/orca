@@ -86,6 +86,28 @@ describe('Task Console CC Switch – DeepSeek Harness', () => {
           taskConsoleDshModelId(model)
         )
         expect(env).toEqual({ ORCA_DSH_CC_SWITCH_API_KEY: rows.options.apiKey })
+        expect(patch[0]).toEqual({
+          id: 'llm-pi-ai',
+          config: {
+            providers: {
+              'orca-task-console': {
+                displayName: 'CC Switch',
+                api: 'openai-completions',
+                baseURL: 'https://dsh.example/v1',
+                apiKeyEnv: 'ORCA_DSH_CC_SWITCH_API_KEY',
+                models: [
+                  {
+                    id: model,
+                    contextWindow: 131072,
+                    maxTokens: 8192,
+                    reasoningEfforts: { off: null, high: 'high', max: 'max' },
+                    compat: { thinkingFormat: 'deepseek' }
+                  }
+                ]
+              }
+            }
+          }
+        })
         expect(patch[1]).toEqual({ id: 'acp', config: { provider: 'orca-task-console', model } })
         const serialized = JSON.stringify(patch)
         expect(serialized).toContain('https://dsh.example/v1')
