@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readTaskConsoleAvatar, saveWithTaskConsoleAvatar } from './task-console-avatar-files'
 import { openTaskConsoleDatabase, type TaskConsoleDatabase } from './task-console-db'
+import { prepareGroupWorktreeMerge } from './task-console-worktree-merge'
 import {
   loadTaskConsoleAttachmentPreview,
   saveTaskConsoleAttachment
@@ -21,6 +22,48 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
   afterEach(() => {
     db.close()
     rmSync(tempDir, { recursive: true, force: true })
+  })
+
+  it('restores the folder project binding without a Git base and never prepares a merge', async () => {
+    const group = db.createGroup({
+      title: 'Folder project',
+      workspaceId: 'folder::project',
+      repoId: 'folder',
+      repoPath: tempDir,
+      baseBranch: '',
+      masterAgent: 'claude'
+    })
+    const task = db.createTask({
+      groupId: group.id,
+      alias: 'claude0001',
+      agent: 'claude',
+      title: 'Folder task',
+      prompt: 'Read the project',
+      tabId: 'tab-1',
+      worktreePath: tempDir,
+      branchName: 'unrelated-nested-branch'
+    })
+    db.updateTask(task.id, { status: 'completed' })
+    db.close()
+    db = openTaskConsoleDatabase(tempDir)
+    const detail = db.getGroupDetail(group.id)
+    if (!detail) {
+      throw new Error('Missing restored project binding')
+    }
+    expect(detail.group).toMatchObject({
+      repoId: 'folder',
+      workspaceId: 'folder::project',
+      repoPath: tempDir,
+      baseBranch: ''
+    })
+    expect(
+      await prepareGroupWorktreeMerge(detail, { groupId: group.id, useIntegrationBranch: true })
+    ).toEqual({
+      targetBranch: '',
+      createdIntegrationBranch: false,
+      worktreePath: tempDir,
+      branchesToMerge: []
+    })
   })
 
   it('persists Bot-style agent profiles (e.g. claude1 DeepSeek, claude2 GLM), groups, tasks, model switches, and attachments across restart', async () => {

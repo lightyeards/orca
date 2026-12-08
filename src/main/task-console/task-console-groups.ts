@@ -62,7 +62,7 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
       workspaceId: input.workspaceId,
       repoId: input.repoId,
       repoPath: input.repoPath,
-      baseBranch: input.baseBranch || 'main',
+      baseBranch: input.baseBranch ?? 'main',
       masterAgent: input.masterAgent || 'claude',
       masterSessionId: null,
       createdAt: now,

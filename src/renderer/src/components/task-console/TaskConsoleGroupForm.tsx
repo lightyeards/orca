@@ -1,7 +1,13 @@
 import { useState } from 'react'
-import { FolderGit2, Plus } from 'lucide-react'
+import { Folder, FolderGit2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
+import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
   Select,
   SelectContent,
@@ -13,21 +19,24 @@ import {
 } from '@/components/ui/select'
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
 import { useTaskConsoleStore } from './task-console-store'
-import { useTaskConsoleWorkspaces } from './use-task-console-workspaces'
+import { resolveTaskConsoleProjectBinding } from './task-console-projects'
+import { useTaskConsoleProjects } from './use-task-console-projects'
 
 export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const t = useTranslate()
   const profiles = useTaskConsoleStore((state) => state.profiles)
-  const { options, activeWorktreeId, refreshState, refresh, openComposer } =
-    useTaskConsoleWorkspaces(true)
+  const openModal = useAppStore((state) => state.openModal)
+  const { projects, activeRepoId, refreshState, refresh } = useTaskConsoleProjects()
   const [title, setTitle] = useState('')
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
+  const [selectedProjectId, setSelectedProjectId] = useState('')
   const [masterAgent, setMasterAgent] = useState<string>('claude')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const picked = selectedWorkspaceId
-    ? options.find((workspace) => workspace.workspaceId === selectedWorkspaceId)
-    : (options.find((workspace) => workspace.workspaceId === activeWorktreeId) ?? options[0])
+  const localProjects = projects.filter(isRepoOnCatalogHost)
+  const picked = selectedProjectId
+    ? localProjects.find((repo) => getRepoHostIdentity(repo) === selectedProjectId)
+    : (localProjects.find((repo) => repo.id === activeRepoId) ?? localProjects[0])
 
   const create = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
@@ -36,30 +45,64 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
     }
     const api = window.api?.taskConsole
     if (!api) {
-      setError('当前窗口无法访问任务总控存储。请在 Orca 桌面端创建集合体。')
+      setError(
+        t(
+          'settings.taskConsole.groupForm.storageUnavailable',
+          'Open Orca desktop to create a collection.'
+        )
+      )
       return
     }
     setError(null)
     setSubmitting(true)
     try {
+      const folder = isFolderRepo(picked)
+      const refreshed =
+        folder ||
+        (await useAppStore.getState().fetchWorktrees(picked.id, { forceLocalOwner: true }))
+      const stateAfterRefresh = useAppStore.getState()
+      const repo = stateAfterRefresh.repos.find(
+        (candidate) => candidate.id === picked.id && isRepoOnCatalogHost(candidate)
+      )
+      const binding =
+        refreshed &&
+        repo &&
+        isFolderRepo(repo) === folder &&
+        resolveTaskConsoleProjectBinding(
+          repo,
+          folder ? [] : (selectWorktreesByRepo(stateAfterRefresh)[repo.id] ?? [])
+        )
+      if (!binding) {
+        setError(
+          t(
+            'settings.taskConsole.groupForm.checkoutUnavailable',
+            'Orca could not open this project’s checkout. Check the project and try again.'
+          )
+        )
+        setSubmitting(false)
+        return
+      }
       const state = useTaskConsoleStore.getState()
       const group = await api.createGroup({
-        title: title.trim() || `集合任务 ${state.groups.length + 1}`,
-        workspaceId: picked.workspaceId,
-        repoId: picked.repoId,
-        repoPath: picked.repoPath,
-        baseBranch: picked.baseBranch,
+        title:
+          title.trim() ||
+          t('settings.taskConsole.groupForm.defaultTitle', 'Collection {{number}}', {
+            number: state.groups.length + 1
+          }),
+        ...binding,
         masterAgent
       })
       onClose()
       await state.showCreatedGroup(group)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
-    } finally {
-      setSubmitting(false)
     }
+    setSubmitting(false)
   }
 
+  const titleLabel = t('settings.taskConsole.groupForm.title', 'Collection name')
+  const projectLabel = t('settings.taskConsole.groupForm.project', 'Project')
+  const remoteLabel = t('settings.taskConsole.groupForm.remote', 'Remote')
   return (
     <form
       data-testid="task-console-create-group-form"
@@ -71,50 +114,65 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
         type="text"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
-        aria-label="集合任务名称"
-        placeholder="集合任务名称"
-        className="h-8 text-xs"
+        aria-label={titleLabel}
+        placeholder={titleLabel}
         disabled={submitting}
         autoFocus
       />
       <Select
-        value={picked?.workspaceId ?? ''}
-        onValueChange={setSelectedWorkspaceId}
-        disabled={options.length === 0 || submitting}
+        value={picked ? getRepoHostIdentity(picked) : ''}
+        onValueChange={(value) => {
+          setSelectedProjectId(value)
+          setError(null)
+        }}
+        disabled={projects.length === 0 || submitting}
       >
         <SelectTrigger
           size="sm"
           density="compact"
-          data-testid="task-console-workspace-select"
-          aria-label="工作区"
+          data-testid="task-console-project-select"
+          aria-label={projectLabel}
           className="w-full min-w-0"
         >
           <SelectValue
             placeholder={
               refreshState === 'checking'
-                ? '正在同步工作区…'
-                : selectedWorkspaceId && !picked
-                  ? '已选工作区不可用'
-                  : '没有可选的本地 Git 工作区'
+                ? t('settings.taskConsole.groupForm.syncing', 'Syncing projects…')
+                : t('settings.taskConsole.groupForm.pickProject', 'Select a project')
             }
           >
             {picked ? (
-              <span className="flex min-w-0 items-center gap-2" title={picked.label}>
-                <FolderGit2 className="size-4 shrink-0" />
-                <span className="min-w-0 truncate">{picked.label}</span>
+              <span className="flex min-w-0 items-center gap-2" title={picked.path}>
+                {isFolderRepo(picked) ? (
+                  <Folder className="size-4 shrink-0" />
+                ) : (
+                  <FolderGit2 className="size-4 shrink-0" />
+                )}
+                <span className="min-w-0 truncate">{picked.displayName}</span>
               </span>
             ) : undefined}
           </SelectValue>
         </SelectTrigger>
         <SelectContent position="popper" align="start" className="max-w-96">
           <SelectGroup>
-            <SelectLabel>本地 Git 工作区</SelectLabel>
-            {options.map((option) => (
-              <SelectItem key={option.workspaceId} value={option.workspaceId} title={option.label}>
-                <FolderGit2 className="size-4" />
-                <span className="min-w-0 truncate">{option.label}</span>
-              </SelectItem>
-            ))}
+            <SelectLabel>{t('settings.taskConsole.groupForm.projects', 'Projects')}</SelectLabel>
+            {projects.map((repo) => {
+              const itemId = getRepoHostIdentity(repo)
+              const local = isRepoOnCatalogHost(repo)
+              return (
+                <SelectItem key={itemId} value={itemId} title={repo.path} disabled={!local}>
+                  {isFolderRepo(repo) ? (
+                    <Folder className="size-4" />
+                  ) : (
+                    <FolderGit2 className="size-4" />
+                  )}
+                  <span className="min-w-0 truncate">{repo.displayName}</span>
+                  {!local ? (
+                    <span className="text-xs text-muted-foreground">{remoteLabel}</span>
+                  ) : null}
+                </SelectItem>
+              )
+            })}
           </SelectGroup>
         </SelectContent>
       </Select>
@@ -124,10 +182,10 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           variant="ghost"
           type="button"
           disabled={submitting}
-          onClick={() => openComposer(picked)}
+          onClick={() => openModal('add-repo')}
         >
           <Plus className="size-4" />
-          新建工作区
+          {t('settings.taskConsole.groupForm.addProject', 'Add project')}
         </Button>
         <Button
           size="xs"
@@ -136,16 +194,31 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           disabled={submitting || refreshState === 'checking'}
           onClick={refresh}
         >
-          {refreshState === 'checking' ? '同步中…' : '刷新工作区'}
+          {refreshState === 'checking'
+            ? t('settings.taskConsole.groupForm.syncing', 'Syncing projects…')
+            : t('settings.taskConsole.groupForm.refresh', 'Refresh projects')}
         </Button>
       </div>
       {refreshState === 'failed' ? (
         <p role="status" className="text-muted-foreground">
-          部分工作区未能同步，请刷新后重试。
+          {t(
+            'settings.taskConsole.groupForm.refreshFailed',
+            'Could not refresh projects. Try again.'
+          )}
         </p>
-      ) : !options.length && refreshState !== 'checking' ? (
+      ) : !localProjects.length && refreshState !== 'checking' ? (
         <p className="text-muted-foreground">
-          任务需要有本地分支的 Git 工作区。普通目录、远端和分离 HEAD 暂不支持。
+          {t(
+            'settings.taskConsole.groupForm.needLocalProject',
+            'Add a local project to create a collection.'
+          )}
+        </p>
+      ) : picked && isFolderRepo(picked) ? (
+        <p className="text-muted-foreground">
+          {t(
+            'settings.taskConsole.groupForm.folderHint',
+            'Tasks in a folder project may share its files.'
+          )}
         </p>
       ) : null}
       <Select value={masterAgent} onValueChange={setMasterAgent} disabled={submitting}>
@@ -153,7 +226,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           size="sm"
           density="compact"
           data-testid="task-console-master-agent-select"
-          aria-label="主控模型或预设"
+          aria-label={t('settings.taskConsole.groupForm.masterAgent', 'Master Agent or preset')}
           className="w-full min-w-0"
         >
           <SelectValue />
@@ -161,7 +234,9 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
         <SelectContent position="popper" align="start" className="max-w-96">
           {profiles.length > 0 ? (
             <SelectGroup>
-              <SelectLabel>主控预设</SelectLabel>
+              <SelectLabel>
+                {t('settings.taskConsole.groupForm.masterPreset', 'Master preset')}
+              </SelectLabel>
               {profiles.map((profile) => (
                 <SelectItem key={profile.id} value={profile.handle}>
                   @{profile.handle} {profile.defaultModel ? `· ${profile.defaultModel}` : ''}
@@ -170,7 +245,9 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
             </SelectGroup>
           ) : null}
           <SelectGroup>
-            <SelectLabel>主控 Agent</SelectLabel>
+            <SelectLabel>
+              {t('settings.taskConsole.groupForm.masterAgentList', 'Master Agent')}
+            </SelectLabel>
             {DEFAULT_CONSOLE_AGENTS.map((agent) => (
               <SelectItem key={agent} value={agent}>
                 {agent}
@@ -186,7 +263,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
       ) : null}
       <div className="flex justify-end gap-1.5">
         <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={submitting}>
-          取消
+          {t('settings.taskConsole.groupForm.cancel', 'Cancel')}
         </Button>
         <Button
           data-testid="task-console-create-group-submit"
@@ -194,7 +271,9 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           size="sm"
           disabled={!picked || submitting}
         >
-          {submitting ? '创建中…' : '创建集合体'}
+          {submitting
+            ? t('settings.taskConsole.groupForm.creating', 'Creating…')
+            : t('settings.taskConsole.groupForm.create', 'Create collection')}
         </Button>
       </div>
     </form>

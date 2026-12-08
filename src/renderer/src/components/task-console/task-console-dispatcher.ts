@@ -180,19 +180,24 @@ async function dispatchMessage(params: {
       if (readOnlyRef) {
         throw new Error('当前会话宿主未提供只读 Worktree 挂载，暂停派发此引用任务。')
       }
+      const { group } = detail
       const { worktree } = await window.api.worktrees.create({
-        repoId: detail.group.repoId,
+        repoId: group.repoId,
         name: `${detail.group.id.slice(-4)}-${alias}`,
-        branchNameOverride: `tc/${detail.group.id.replace(/^tcg_/, '')}/${alias}`,
-        branchIntent: 'create-exact',
-        baseBranch: detail.group.baseBranch
+        ...(group.baseBranch
+          ? {
+              branchNameOverride: `tc/${group.id.replace(/^tcg_/, '')}/${alias}`,
+              branchIntent: 'create-exact',
+              baseBranch: group.baseBranch
+            }
+          : {})
       })
       const workspaceTask = await api.updateTask({
         taskId: task.id,
         patch: {
           worktreeId: worktree.id,
           worktreePath: worktree.path,
-          branchName: worktree.branch.replace(/^refs\/heads\//, '')
+          branchName: (group.baseBranch && worktree.branch.replace(/^refs\/heads\//, '')) || null
         }
       })
       if (!workspaceTask) {
@@ -208,8 +213,8 @@ async function dispatchMessage(params: {
       const refContext = buildCrossAgentReferenceContext(referencedTasks, false)
       const taskBody = parsed.prompt || '请结合附带图片完成任务。'
       const directoryInstructions =
-        '当前任务的工作目录是此 Worktree。可按任务需要读取宿主允许访问的其他目录。' +
-        '如需在 Worktree 外创建、修改、移动或删除任何文件，先通过原生审批请求说明目标路径、操作和原因，等待总控面板中的用户批准。'
+        '当前任务的工作目录是 Orca 分配的工作区目录。可按任务需要读取宿主允许访问的其他目录。' +
+        '如需在工作目录外创建、修改、移动或删除任何文件，先通过原生审批请求说明目标路径、操作和原因，等待总控面板中的用户批准。'
       const fullPrompt = [
         directoryInstructions,
         layers.composedSystemBlock,

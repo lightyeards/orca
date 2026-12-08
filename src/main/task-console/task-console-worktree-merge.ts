@@ -38,6 +38,14 @@ export async function prepareGroupWorktreeMerge(
 ): Promise<PrepareGroupMergeResult> {
   const { group, tasks } = detail
   const worktreePath = group.repoPath
+  if (!group.baseBranch) {
+    return {
+      targetBranch: '',
+      createdIntegrationBranch: false,
+      worktreePath,
+      branchesToMerge: []
+    }
+  }
   const eligibleTasks = tasks.filter(
     (task) =>
       task.taskKind !== 'reference' &&

@@ -79,9 +79,11 @@ export type TaskConsoleAttachment = {
 export type TaskConsoleGroup = {
   id: string
   title: string
+  /** Checkout or folder-workspace ID used as the master session's execution scope. */
   workspaceId: string
   repoId: string
   repoPath: string
+  /** Branch or detached commit used for Git worktrees. Empty for a folder project. */
   baseBranch: string
   /** Can be a base agent (`claude`) or a custom profile handle (`claude1`) */
   masterAgent: string
