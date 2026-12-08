@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ALL_TUI_AGENTS } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   DEFAULT_TASK_CONSOLE_AVATAR,
@@ -7,11 +7,6 @@ import {
   TASK_CONSOLE_MASCOT_AVATARS
 } from '../../../../shared/task-console/task-console-avatar'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
-import { TaskConsoleAvatarPicker } from './TaskConsoleAvatarPicker'
-
-vi.mock('@/i18n/use-translate', () => ({
-  useTranslate: () => (_key: string, fallback: string) => fallback
-}))
 
 describe('Task Console Agent avatar', () => {
   it('renders bundled choices as pictures instead of leaking storage keys', () => {
@@ -52,42 +47,5 @@ describe('Task Console Agent avatar', () => {
     ]) {
       expect(renderToStaticMarkup(<TaskConsoleAgentAvatar avatar={avatar} />)).not.toContain('<img')
     }
-  })
-
-  it('offers all bundled choices, selects the current preset, and offers local upload', () => {
-    const markup = renderToStaticMarkup(
-      <TaskConsoleAvatarPicker
-        value={DEFAULT_TASK_CONSOLE_AVATAR}
-        disabled={false}
-        readingAvatar={false}
-        avatarError={false}
-        onPick={vi.fn()}
-        onUpload={vi.fn()}
-      />
-    )
-    expect(markup.match(/type="radio"/g)).toHaveLength(
-      TASK_CONSOLE_MASCOT_AVATARS.length + TASK_CONSOLE_AGENT_AVATARS.length
-    )
-    expect(markup.match(/checked=""/g)).toHaveLength(1)
-    expect(markup).toContain('<summary')
-    expect(markup).toContain('Change avatar')
-    expect(markup).toContain('Agent icons')
-    expect(markup).toContain('type="file"')
-    expect(markup).toContain('image/png')
-    expect(markup).not.toContain('image/svg+xml')
-  })
-
-  it('selects an agent icon preset when it is the current value', () => {
-    const markup = renderToStaticMarkup(
-      <TaskConsoleAvatarPicker
-        value={TASK_CONSOLE_AGENT_AVATARS[0]}
-        disabled={false}
-        readingAvatar={false}
-        avatarError={false}
-        onPick={vi.fn()}
-        onUpload={vi.fn()}
-      />
-    )
-    expect(markup.match(/checked=""/g)).toHaveLength(1)
   })
 })

@@ -1,19 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { Bot, FolderGit2, Plus, Search, Trash2 } from 'lucide-react'
-import { useAppStore } from '@/store/index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useTaskConsoleStore } from './task-console-store'
-
-type WorkspaceOption = {
-  workspaceId: string
-  repoId: string
-  repoPath: string
-  baseBranch: string
-  label: string
-}
+import { TaskConsoleGroupForm } from './TaskConsoleGroupForm'
 
 export function TaskConsoleSidebar(): React.JSX.Element {
   const profiles = useTaskConsoleStore((s) => s.profiles)
@@ -23,65 +12,8 @@ export function TaskConsoleSidebar(): React.JSX.Element {
   const setSearchQuery = useTaskConsoleStore((s) => s.setSearchQuery)
   const selectGroup = useTaskConsoleStore((s) => s.selectGroup)
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
-  const setError = useTaskConsoleStore((s) => s.setError)
   const profileSettings = openAgentSettingsAction({ kind: 'local' })
-
-  const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const [creating, setCreating] = useState(false)
-  const [title, setTitle] = useState('')
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
-  const [masterAgent, setMasterAgent] = useState<string>('claude')
-
-  const workspaceOptions = useMemo<WorkspaceOption[]>(
-    () =>
-      repos.flatMap((repo) => {
-        if (
-          isFolderRepo(repo) ||
-          repo.connectionId ||
-          (repo.executionHostId && repo.executionHostId !== 'local')
-        ) {
-          return []
-        }
-        return (worktreesByRepo[repo.id] ?? [])
-          .filter((worktree) => worktree.branch.startsWith('refs/heads/'))
-          .map((worktree) => ({
-            workspaceId: worktree.id,
-            repoId: repo.id,
-            repoPath: worktree.path,
-            baseBranch: worktree.branch.slice('refs/heads/'.length),
-            label: `${repo.displayName} / ${worktree.displayName}`
-          }))
-      }),
-    [repos, worktreesByRepo]
-  )
-  const picked =
-    workspaceOptions.find((workspace) => workspace.workspaceId === selectedWorkspaceId) ??
-    workspaceOptions[0]
-
-  const handleCreateGroup = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault()
-    const api = window.api?.taskConsole
-    if (!api || !picked) {
-      return
-    }
-    try {
-      const group = await api.createGroup({
-        title: title.trim() || `集合任务 ${groups.length + 1}`,
-        workspaceId: picked.workspaceId,
-        repoId: picked.repoId,
-        repoPath: picked.repoPath,
-        baseBranch: picked.baseBranch,
-        masterAgent
-      })
-      setTitle('')
-      setCreating(false)
-      await loadGroups()
-      await selectGroup(group.id)
-    } catch (error) {
-      setError(error instanceof Error ? error.message : String(error))
-    }
-  }
 
   const handleDeleteGroup = async (e: React.MouseEvent, groupId: string): Promise<void> => {
     e.stopPropagation()
@@ -137,73 +69,7 @@ export function TaskConsoleSidebar(): React.JSX.Element {
         </button>
       </div>
 
-      {creating ? (
-        <form
-          data-testid="task-console-create-group-form"
-          onSubmit={(e) => void handleCreateGroup(e)}
-          className="space-y-2 border-b border-border bg-muted/40 p-3 text-xs"
-        >
-          <input
-            data-testid="task-console-group-title-input"
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="集合任务名称（如：第一次集合任务）"
-            className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
-            autoFocus
-          />
-          <select
-            data-testid="task-console-workspace-select"
-            value={picked?.workspaceId ?? ''}
-            onChange={(e) => setSelectedWorkspaceId(e.target.value)}
-            className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none"
-          >
-            {workspaceOptions.length === 0 ? (
-              <option value="">没有可用的本地 Git 工作区</option>
-            ) : (
-              workspaceOptions.map((opt) => (
-                <option key={opt.workspaceId} value={opt.workspaceId}>
-                  工作区：{opt.label}
-                </option>
-              ))
-            )}
-          </select>
-          <select
-            data-testid="task-console-master-agent-select"
-            value={masterAgent}
-            onChange={(e) => setMasterAgent(e.target.value)}
-            className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none"
-          >
-            {profiles.map((p) => (
-              <option key={p.id} value={p.handle}>
-                主控预设：@{p.handle} ({p.defaultModel})
-              </option>
-            ))}
-            {DEFAULT_CONSOLE_AGENTS.map((agent) => (
-              <option key={agent} value={agent}>
-                主控模型：{agent}
-              </option>
-            ))}
-          </select>
-          <div className="flex justify-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => setCreating(false)}
-              className="rounded px-2 py-1 text-muted-foreground hover:bg-accent"
-            >
-              取消
-            </button>
-            <button
-              data-testid="task-console-create-group-submit"
-              type="submit"
-              disabled={!picked}
-              className="rounded bg-primary px-2.5 py-1 text-primary-foreground hover:opacity-90 disabled:opacity-50"
-            >
-              创建
-            </button>
-          </div>
-        </form>
-      ) : null}
+      {creating ? <TaskConsoleGroupForm onClose={() => setCreating(false)} /> : null}
 
       <div className="scrollbar-sleek flex-1 overflow-y-auto p-2">
         {groups.length === 0 ? (

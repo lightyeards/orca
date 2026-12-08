@@ -1,5 +1,10 @@
 import { openTaskConsoleDatabase } from './task-console-db'
 import {
+  listTaskConsoleDshProviders,
+  resolveTaskConsoleDshProvider
+} from './task-console-cc-switch-dsh'
+import { TASK_CONSOLE_DSH_CC_SWITCH_SOURCE } from '../../shared/task-console/task-console-env-overrides'
+import {
   isTaskConsoleCCSwitchOpenCodeGo,
   listTaskConsoleCCSwitchProviders,
   resolveTaskConsoleClaudeProviderConfig
@@ -14,11 +19,19 @@ export function openTaskConsoleStorage(baseDir: string) {
   const database = openTaskConsoleDatabase(baseDir)
   return {
     ...database,
-    listCCSwitchProviders: () => listTaskConsoleCCSwitchProviders(),
+    listCCSwitchProviders: (agent: 'claude' | 'dsh' = 'claude') =>
+      agent === 'dsh' ? listTaskConsoleDshProviders() : listTaskConsoleCCSwitchProviders(),
+    resolveDshSessionProvider: (sessionId: string, model?: string) => {
+      const source = database.getSessionEnvOverrides(sessionId)?.[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]
+      if (!source) {
+        throw new Error('此 DeepSeek Harness 会话的 CC Switch 绑定缺失，无法安全启动。')
+      }
+      return resolveTaskConsoleDshProvider(source, model)
+    },
     isCCSwitchOpenCodeGo: (providerId: unknown) => isTaskConsoleCCSwitchOpenCodeGo(providerId),
     resolveClaudeSessionEnv: (sessionId: string, wslDistro: string | null) => {
       const overrides = database.getSessionEnvOverrides(sessionId)
-      if (!overrides) {
+      if (!overrides || overrides[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]) {
         throw new Error('此 Claude 会话的 Agent 预设绑定缺失，无法安全启动。')
       }
       return resolveTaskConsoleClaudeProviderConfig(overrides, wslDistro)

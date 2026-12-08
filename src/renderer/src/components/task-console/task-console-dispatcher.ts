@@ -157,7 +157,7 @@ async function dispatchMessage(params: {
       agent: underlyingAgent,
       profileId: profile?.id ?? null,
       model: profile?.defaultModel ?? null,
-      effort: profile?.effort ?? 'high',
+      effort: profile?.effort ?? '',
       title,
       prompt: parsed.prompt,
       tabId,
@@ -219,7 +219,7 @@ async function dispatchMessage(params: {
         .filter(Boolean)
         .join('\n\n---\n')
 
-      const sessionId = await createTaskConsoleSession({
+      const { sessionId, effort } = await createTaskConsoleSession({
         agent: underlyingAgent,
         worktreeId: worktree.id,
         model: profile?.defaultModel,
@@ -229,7 +229,7 @@ async function dispatchMessage(params: {
       })
       const sessionTask = await api.updateTask({
         taskId: task.id,
-        patch: { sessionId, surface: 'native-chat' }
+        patch: { sessionId, effort, surface: 'native-chat' }
       })
       if (!sessionTask) {
         return
@@ -237,10 +237,10 @@ async function dispatchMessage(params: {
       store.upsertTask(sessionTask)
       await sendTaskConsoleTurn({
         sessionId,
+        agent: underlyingAgent,
         text: fullPrompt,
         attachments: params.attachments,
-        model: profile?.defaultModel,
-        effort: profile?.effort
+        model: profile?.defaultModel
       })
     } catch (error) {
       const updated = await api.updateTask({

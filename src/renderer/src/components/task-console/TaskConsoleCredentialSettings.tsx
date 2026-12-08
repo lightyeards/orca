@@ -1,10 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TaskConsoleCCSwitchProvider } from '../../../../shared/task-console/task-console-types'
-import { TASK_CONSOLE_CC_SWITCH_SOURCE } from '../../../../shared/task-console/task-console-env-overrides'
+import {
+  TASK_CONSOLE_CC_SWITCH_SOURCE,
+  TASK_CONSOLE_DSH_CC_SWITCH_SOURCE
+} from '../../../../shared/task-console/task-console-env-overrides'
 import {
   TaskConsoleLocalPresetModelSelect,
   TaskConsolePresetModelSelect
@@ -22,16 +32,14 @@ export type TaskConsoleCredentialDraft = {
 export function taskConsoleCredentialDraft(
   env?: Record<string, string>
 ): TaskConsoleCredentialDraft {
+  const source = env?.[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE] ?? env?.[TASK_CONSOLE_CC_SWITCH_SOURCE]
   return {
-    credentialMode: env?.[TASK_CONSOLE_CC_SWITCH_SOURCE]
+    credentialMode: source
       ? 'cc-switch'
       : env?.ANTHROPIC_BASE_URL || env?.ANTHROPIC_API_KEY || env?.ANTHROPIC_AUTH_TOKEN
         ? 'manual'
         : 'native',
-    ccSwitchProvider:
-      env?.[TASK_CONSOLE_CC_SWITCH_SOURCE] === 'claude-live-config'
-        ? ''
-        : (env?.[TASK_CONSOLE_CC_SWITCH_SOURCE] ?? ''),
+    ccSwitchProvider: source === 'claude-live-config' ? '' : (source ?? ''),
     apiKey: env?.ANTHROPIC_API_KEY ?? '',
     authToken: env?.ANTHROPIC_AUTH_TOKEN ?? '',
     baseUrl: env?.ANTHROPIC_BASE_URL ?? '',
@@ -51,6 +59,9 @@ export function taskConsoleCredentialOverrides(
     ccSwitchProvider
   }: TaskConsoleCredentialDraft
 ): Record<string, string> {
+  if (agent === 'dsh' && credentialMode === 'cc-switch' && ccSwitchProvider.trim()) {
+    return { [TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]: ccSwitchProvider.trim() }
+  }
   if (agent !== 'claude') {
     return {}
   }
@@ -84,17 +95,11 @@ export function TaskConsoleCredentialSettings({
     value: draft.defaultModel,
     change: (defaultModel: string) => change({ defaultModel })
   }
-  if (agent !== 'claude') {
-    const hint =
-      agent === 'dsh'
-        ? t(
-            'settings.taskConsole.credentialsDsh',
-            'Uses the DSH configuration on this computer. CC Switch is not read directly.'
-          )
-        : t(
-            'settings.taskConsole.credentialsNativeHint',
-            'Uses the local CLI account or provider configuration selected by Orca. If CC Switch manages it, make sure it writes to the same CLI configuration directory.'
-          )
+  if (agent !== 'claude' && agent !== 'dsh') {
+    const hint = t(
+      'settings.taskConsole.credentialsNativeHint',
+      'Uses the local CLI account or provider configuration selected by Orca. If CC Switch manages it, make sure it writes to the same CLI configuration directory.'
+    )
     return (
       <div className="grid items-start gap-3 sm:grid-cols-2">
         <p className="text-xs text-muted-foreground">{hint}</p>
@@ -113,33 +118,43 @@ export function TaskConsoleCredentialSettings({
       </legend>
       <label className="grid min-w-0 gap-1.5 text-sm">
         {t('settings.taskConsole.credentials', 'Credential source')}
-        <select
-          className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm"
-          value={draft.credentialMode}
-          onChange={(event) => {
-            const value = event.target.value
+        <Select
+          value={
+            draft.credentialMode === 'manual' && agent === 'dsh' ? 'native' : draft.credentialMode
+          }
+          onValueChange={(value) => {
             if (value === 'native' || value === 'manual' || value === 'cc-switch') {
               change({ credentialMode: value, defaultModel: '' })
             }
           }}
         >
-          <option value="cc-switch">
-            {t('settings.taskConsole.credentialsCcSwitch', 'CC Switch (direct provider)')}
-          </option>
-          <option value="native">
-            {t('settings.taskConsole.credentialsNative', 'Orca / native CLI account')}
-          </option>
-          <option value="manual">{t('settings.taskConsole.gateway', 'Claude gateway')}</option>
-        </select>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="start">
+            <SelectItem value="cc-switch">
+              {t('settings.taskConsole.credentialsCcSwitch', 'CC Switch (direct provider)')}
+            </SelectItem>
+            <SelectItem value="native">
+              {t('settings.taskConsole.credentialsNative', 'Orca / native CLI account')}
+            </SelectItem>
+            {agent === 'claude' ? (
+              <SelectItem value="manual">
+                {t('settings.taskConsole.gateway', 'Claude gateway')}
+              </SelectItem>
+            ) : null}
+          </SelectContent>
+        </Select>
       </label>
       {draft.credentialMode === 'cc-switch' ? (
         <TaskConsoleCCSwitchSelect
+          agent={agent}
           value={draft.ccSwitchProvider}
           onChange={(id) => change({ ccSwitchProvider: id, defaultModel: '' })}
           model={modelProps}
         />
       ) : null}
-      {draft.credentialMode === 'manual' ? (
+      {agent === 'claude' && draft.credentialMode === 'manual' ? (
         <>
           <label className="grid gap-1.5 text-sm md:col-span-2">
             ANTHROPIC_BASE_URL
@@ -172,34 +187,37 @@ export function TaskConsoleCredentialSettings({
           </label>
         </>
       ) : null}
-      {draft.credentialMode === 'native' ? (
-        draft.configDir.trim() ? (
+      {draft.credentialMode === 'native' ||
+      (agent === 'dsh' && draft.credentialMode === 'manual') ? (
+        agent === 'claude' && draft.configDir.trim() ? (
           <TaskConsolePresetModelSelect models={[]} {...modelProps} />
         ) : (
-          <TaskConsoleLocalPresetModelSelect agent="claude" {...modelProps} />
+          <TaskConsoleLocalPresetModelSelect agent={agent} {...modelProps} />
         )
       ) : null}
-      <label className="grid gap-1.5 text-sm">
-        CLAUDE_CONFIG_DIR
-        <Input
-          value={draft.configDir}
-          onChange={(e) =>
-            change({
-              configDir: e.target.value,
-              ...(draft.credentialMode === 'native' && { defaultModel: '' })
-            })
-          }
-          placeholder={
-            draft.credentialMode === 'cc-switch'
-              ? t('settings.taskConsole.credentialsDefaultDir', 'Optional; defaults to ~/.claude')
-              : t(
-                  'settings.taskConsole.configDirectory',
-                  'Absolute path to a separate Claude configuration directory'
-                )
-          }
-        />
-      </label>
-      {draft.credentialMode === 'manual' ? (
+      {agent === 'claude' ? (
+        <label className="grid gap-1.5 text-sm">
+          CLAUDE_CONFIG_DIR
+          <Input
+            value={draft.configDir}
+            onChange={(e) =>
+              change({
+                configDir: e.target.value,
+                ...(draft.credentialMode === 'native' && { defaultModel: '' })
+              })
+            }
+            placeholder={
+              draft.credentialMode === 'cc-switch'
+                ? t('settings.taskConsole.credentialsDefaultDir', 'Optional; defaults to ~/.claude')
+                : t(
+                    'settings.taskConsole.configDirectory',
+                    'Absolute path to a separate Claude configuration directory'
+                  )
+            }
+          />
+        </label>
+      ) : null}
+      {agent === 'claude' && draft.credentialMode === 'manual' ? (
         <>
           <TaskConsolePresetModelSelect models={[]} {...modelProps} />
           <p className="self-end text-xs text-destructive md:col-span-2">
@@ -215,10 +233,12 @@ export function TaskConsoleCredentialSettings({
 }
 
 function TaskConsoleCCSwitchSelect({
+  agent,
   value,
   onChange,
   model
 }: {
+  agent: 'claude' | 'dsh'
   value: string
   onChange: (id: string) => void
   model: { value: string; change: (value: string) => void }
@@ -237,7 +257,7 @@ function TaskConsoleCCSwitchSelect({
       setLoading(false)
       return
     }
-    void api().then(
+    void api(agent).then(
       (rows) => {
         if (!canceled) {
           setProviders(rows)
@@ -256,12 +276,12 @@ function TaskConsoleCCSwitchSelect({
     return () => {
       canceled = true
     }
-  }, [refresh])
+  }, [agent, refresh])
   const provider = providers.find((row) => row.id === value)
   const providerId = provider?.id
   useEffect(() => {
     const listModels = window.api?.taskConsole?.listCCSwitchCatalogModels
-    if (!providerId || !listModels || loading) {
+    if (agent === 'dsh' || !providerId || !listModels || loading) {
       return
     }
     let canceled = false
@@ -274,37 +294,40 @@ function TaskConsoleCCSwitchSelect({
     return () => {
       canceled = true
     }
-  }, [providerId, loading, refresh])
+  }, [agent, providerId, loading, refresh])
   const listed = catalog?.id === providerId && catalog?.refresh === refresh ? catalog : undefined
   const models = [...new Set([...(provider?.models ?? []), ...(listed?.models ?? [])])]
   return (
     <>
       <label className="grid min-w-0 gap-1.5 text-sm">
         {t('settings.taskConsole.credentialsProvider', 'CC Switch provider')}
-        <select
-          className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          required
-          disabled={loading}
-        >
-          <option value="">
-            {t('settings.taskConsole.credentialsPickProvider', 'Select a provider')}
-          </option>
-          {value && !provider ? <option value={value}>{value}</option> : null}
-          {providers.map((provider) => (
-            <option value={provider.id} key={provider.id}>
-              {provider.name}
-            </option>
-          ))}
-        </select>
+        <Select value={value} onValueChange={onChange} required disabled={loading}>
+          <SelectTrigger className="w-full">
+            <SelectValue
+              placeholder={t('settings.taskConsole.credentialsPickProvider', 'Select a provider')}
+            />
+          </SelectTrigger>
+          <SelectContent position="popper" align="start">
+            {value && !provider ? <SelectItem value={value}>{value}</SelectItem> : null}
+            {providers.map((row) => (
+              <SelectItem value={row.id} key={row.id}>
+                {row.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </label>
       <TaskConsolePresetModelSelect
         {...model}
         models={models.map((id) => ({ id }))}
         providerDefault={provider?.defaultModel}
         disabled={loading || !provider}
-        loading={Boolean(provider && !listed && window.api?.taskConsole?.listCCSwitchCatalogModels)}
+        loading={Boolean(
+          agent === 'claude' &&
+          provider &&
+          !listed &&
+          window.api?.taskConsole?.listCCSwitchCatalogModels
+        )}
       />
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 sm:col-span-2 md:col-start-2 md:row-start-2">
         <Button
@@ -325,10 +348,15 @@ function TaskConsoleCCSwitchSelect({
                 'settings.taskConsole.credentialsUnavailable',
                 'Cannot read the local CC Switch database.'
               )
-            : t(
-                'settings.taskConsole.credentialsCcHint',
-                'Reads the selected provider directly from CC Switch at launch. No switching, sync or copied credentials. Direct Anthropic-compatible providers only.'
-              )}
+            : agent === 'dsh'
+              ? t(
+                  'settings.taskConsole.credentialsDshCcHint',
+                  'Reads the DeepSeek Harness provider saved by CC Switch on this computer. Orca uses the local dsh command; install it from DeepSeek Harness Desktop if needed.'
+                )
+              : t(
+                  'settings.taskConsole.credentialsCcHint',
+                  'Reads the selected provider directly from CC Switch at launch. No switching, sync or copied credentials. Direct Anthropic-compatible providers only.'
+                )}
         </p>
       </div>
     </>

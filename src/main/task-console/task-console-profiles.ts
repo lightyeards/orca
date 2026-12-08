@@ -94,7 +94,7 @@ export function taskConsoleProfiles(store: TaskConsoleStore) {
       promptMdPath: input.promptMdPath?.trim() || null,
       baseAgent: input.baseAgent.trim().toLowerCase() || 'claude',
       defaultModel: input.defaultModel.trim(),
-      effort: input.effort ?? 'high',
+      effort: input.effort ?? '',
       permissionMode: input.permissionMode ?? 'default',
       envOverrides: input.envOverrides ?? {},
       createdAt: now,

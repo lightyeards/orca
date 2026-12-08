@@ -31,7 +31,7 @@ export type TaskConsolePreloadApi = {
     profileId?: string | null
   }) => Promise<ResolvedTaskConsolePromptLayers>
   readAvatar: (reference: string) => Promise<string | null>
-  listCCSwitchProviders: () => Promise<TaskConsoleCCSwitchProvider[]>
+  listCCSwitchProviders: (agent?: 'claude' | 'dsh') => Promise<TaskConsoleCCSwitchProvider[]>
   listCCSwitchCatalogModels: (providerId: string) => Promise<string[]>
   listProfiles: () => Promise<TaskConsoleAgentProfile[]>
   createProfile: (input: CreateTaskConsoleProfileInput) => Promise<TaskConsoleAgentProfile>
@@ -44,6 +44,8 @@ export type TaskConsolePreloadApi = {
     sessionId: string
     profileId: string | null
     ccSwitchProviderId?: string
+    agent?: string
+    model?: string
   }) => Promise<void>
   getSessionCCSwitchProvider: (sessionId: string) => Promise<string | null>
   listGroups: (args?: { query?: string }) => Promise<TaskConsoleGroup[]>

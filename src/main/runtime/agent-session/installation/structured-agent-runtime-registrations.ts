@@ -20,6 +20,7 @@ import {
 } from '../naming/claude-user-rename'
 import { claudeAtRestDiscovery, codexAtRestSkillRoots } from './structured-agent-at-rest-discovery'
 import { acpListsCommandsAtRest } from '../../../acp/discovery/acp-model-discovery-policy'
+import { withDshTaskConsoleProvider } from '../../../dsh/dsh-task-console-launch'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
@@ -185,13 +186,17 @@ function createAcpAdapter(
     const savedSession = savedProviderTurns(context)
     const definition = acpStructuredAgentDefinition(spec)
     const sources = structuredAgentLaunchSources(context)
-    const part = acpStructuredLaunchPart(spec, {
+    const nativePart = acpStructuredLaunchPart(spec, {
       savedSession,
       ...deps.acpLaunchCommand,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       dataDirectory: deps.stateDirectory,
       logger: deps.logger
     })
+    const part =
+      spec.agent === 'dsh'
+        ? withDshTaskConsoleProvider(nativePart, deps.stateDirectory)
+        : nativePart
     return new AcpStructuredSessionAdapter({
       spec,
       textTaskLaunch: {

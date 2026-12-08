@@ -9,12 +9,22 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { validateTaskConsoleEnvOverrides } from '../../../../shared/task-console/task-console-env-overrides'
 import type { TaskConsoleAgentProfile } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleAvatarPicker } from './TaskConsoleAvatarPicker'
+import { TaskConsoleEffortSelect } from './TaskConsoleEffortSelect'
+import { supportedTaskConsoleEffort } from './task-console-effort-catalog'
+import { useTaskConsolePresetEfforts } from './use-task-console-preset-efforts'
 import { taskConsoleAvatarFromFile } from './task-console-avatar-upload'
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
 import {
@@ -27,9 +37,6 @@ import {
   TaskConsoleCredentialSettings,
   taskConsoleCredentialOverrides
 } from './TaskConsoleCredentialSettings'
-
-const EFFORTS = ['low', 'medium', 'high', 'max'] as const
-const SELECT_STYLE = 'h-9 rounded-md border border-input bg-background px-2 text-sm'
 
 export function TaskConsoleProfileModal({
   open,
@@ -47,6 +54,7 @@ export function TaskConsoleProfileModal({
   const [avatarError, setAvatarError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const effortChoices = useTaskConsolePresetEfforts(open, draft)
 
   useEffect(() => {
     if (open) {
@@ -108,7 +116,7 @@ export function TaskConsoleProfileModal({
       ...fields
     } = draft
     if (
-      fields.baseAgent === 'claude' &&
+      (fields.baseAgent === 'claude' || fields.baseAgent === 'dsh') &&
       credentialMode === 'cc-switch' &&
       !ccSwitchProvider.trim()
     ) {
@@ -133,6 +141,7 @@ export function TaskConsoleProfileModal({
     try {
       const input = {
         ...fields,
+        effort: supportedTaskConsoleEffort(fields.effort, effortChoices),
         displayName: fields.displayName.trim() || fields.handle,
         defaultModel,
         promptMdPath: promptMdPath.trim() || null,
@@ -277,59 +286,75 @@ export function TaskConsoleProfileModal({
             </label>
             <label className="grid gap-1.5 text-sm">
               {t('settings.taskConsole.agent', 'Base Agent')}
-              <select
-                data-testid="profile-base-agent-select"
-                className={SELECT_STYLE}
+              <Select
                 value={draft.baseAgent}
-                onChange={(e) => patch({ baseAgent: e.target.value, defaultModel: '' })}
-              >
-                {Array.from(new Set([draft.baseAgent, ...DEFAULT_CONSOLE_AGENTS])).map((agent) => (
-                  <option key={agent}>{agent}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <TaskConsoleCredentialSettings agent={draft.baseAgent} draft={draft} change={patch} />
-          <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="grid gap-1.5 text-sm">
-              {t('settings.taskConsole.effort', 'Reasoning effort')}
-              <select
-                className={SELECT_STYLE}
-                value={draft.effort}
-                onChange={(e) =>
-                  patch({ effort: EFFORTS.find((effort) => effort === e.target.value) ?? 'high' })
+                onValueChange={(baseAgent) =>
+                  patch({
+                    baseAgent,
+                    defaultModel: '',
+                    effort: '',
+                    credentialMode: 'native',
+                    ccSwitchProvider: ''
+                  })
                 }
               >
-                <option value="low">{t('settings.taskConsole.effortLow', 'Low')}</option>
-                <option value="medium">{t('settings.taskConsole.effortMedium', 'Medium')}</option>
-                <option value="high">{t('settings.taskConsole.effortHigh', 'High')}</option>
-                <option value="max">{t('settings.taskConsole.effortMax', 'Max')}</option>
-              </select>
+                <SelectTrigger className="w-full min-w-0" data-testid="profile-base-agent-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start" position="popper">
+                  {Array.from(new Set([draft.baseAgent, ...DEFAULT_CONSOLE_AGENTS])).map(
+                    (agent) => (
+                      <SelectItem key={agent} value={agent}>
+                        {agent}
+                      </SelectItem>
+                    )
+                  )}
+                </SelectContent>
+              </Select>
             </label>
+          </div>
+          <TaskConsoleCredentialSettings
+            agent={draft.baseAgent}
+            draft={draft}
+            change={(change) =>
+              patch({ ...change, ...('defaultModel' in change ? { effort: '' } : {}) })
+            }
+          />
+          <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <TaskConsoleEffortSelect
+              choices={effortChoices}
+              value={draft.effort}
+              onChange={(effort) => patch({ effort })}
+              missingHint
+            />
             <label className="grid gap-1.5 text-sm">
               {t('settings.taskConsole.permissions', 'Master session permissions')}
-              <select
-                className={SELECT_STYLE}
+              <Select
                 value={draft.permissionMode}
-                onChange={(e) =>
+                onValueChange={(permissionMode) =>
                   patch({
                     permissionMode:
-                      e.target.value === 'full' || e.target.value === 'auto'
-                        ? e.target.value
+                      permissionMode === 'full' || permissionMode === 'auto'
+                        ? permissionMode
                         : 'default'
                   })
                 }
               >
-                <option value="default">
-                  {t('settings.taskConsole.permissionDefault', 'Use Agent settings')}
-                </option>
-                <option value="auto">
-                  {t('settings.taskConsole.permissionAuto', 'Approve routine actions')}
-                </option>
-                <option value="full">
-                  {t('settings.taskConsole.permissionFull', 'Full access')}
-                </option>
-              </select>
+                <SelectTrigger className="w-full min-w-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start" position="popper">
+                  <SelectItem value="default">
+                    {t('settings.taskConsole.permissionDefault', 'Use Agent settings')}
+                  </SelectItem>
+                  <SelectItem value="auto">
+                    {t('settings.taskConsole.permissionAuto', 'Approve routine actions')}
+                  </SelectItem>
+                  <SelectItem value="full">
+                    {t('settings.taskConsole.permissionFull', 'Full access')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </label>
             <label className="grid gap-1.5 text-sm sm:col-span-2 lg:col-span-1">
               {t('settings.taskConsole.instructionsFile', 'Instructions file')}

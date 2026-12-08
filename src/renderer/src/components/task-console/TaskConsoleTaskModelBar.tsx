@@ -1,6 +1,22 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowLeft, GitBranch, Sparkles } from 'lucide-react'
-import { TASK_CONSOLE_CC_SWITCH_SOURCE } from '../../../../shared/task-console/task-console-env-overrides'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { TaskConsoleEffortSelect } from './TaskConsoleEffortSelect'
+import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
+import { supportedTaskConsoleEffort, taskConsoleModelEfforts } from './task-console-effort-catalog'
+import {
+  TASK_CONSOLE_CC_SWITCH_SOURCE,
+  TASK_CONSOLE_DSH_CC_SWITCH_SOURCE
+} from '../../../../shared/task-console/task-console-env-overrides'
 import type {
   TaskConsoleCCSwitchProvider,
   TaskConsoleTask
@@ -23,6 +39,11 @@ export function TaskConsoleTaskModelBar({
   const switching = useTaskConsoleStore((s) => s.modelSwitchTaskIds.includes(task.id))
   const [modelInput, setModelInput] = useState(task.model ?? '')
   const [effort, setEffort] = useState(task.effort)
+  const [sessionOptions, setSessionOptions] = useState<{
+    id: string
+    options: AgentSessionOptionsResult
+  }>()
+
   const [providers, setProviders] = useState<TaskConsoleCCSwitchProvider[]>([])
   const [providerListError, setProviderListError] = useState(false)
   const [provider, setProvider] = useState<{ sessionId: string; id: string } | null>(null)
@@ -31,14 +52,30 @@ export function TaskConsoleTaskModelBar({
   const activeProvider = provider?.sessionId === sessionId ? provider.id : ''
   const selectedProvider = providerPick ?? activeProvider
   const handoff = selectedProvider !== activeProvider
+  const usesCCSwitch = agent === 'claude' || agent === 'dsh'
   const busy = task.status === 'running' || task.status === 'waiting_input'
+  const live = sessionOptions?.id === sessionId ? sessionOptions.options : undefined
+  const modelForEffort = modelInput.trim() || live?.current.model || ''
+  const activeModelIds = live?.models.flatMap(({ id, resolvedModel }) =>
+    resolvedModel ? [id, resolvedModel] : [id]
+  )
+  const useSessionEfforts =
+    !handoff && live && live.modelsKnown !== false && activeModelIds?.includes(modelForEffort)
+  const effortChoices = useSessionEfforts
+    ? taskConsoleModelEfforts(live.models, modelForEffort, true)
+    : agent === 'dsh' && selectedProvider
+      ? taskConsoleProviderEfforts(
+          providers.find(({ id }) => id === selectedProvider),
+          modelInput.trim()
+        )
+      : []
   const disabled =
     switching ||
     busy ||
     !sessionId ||
     !task.worktreeId ||
     task.taskKind === 'reference' ||
-    (agent === 'claude' && provider?.sessionId !== sessionId)
+    (usesCCSwitch && provider?.sessionId !== sessionId)
 
   useEffect(() => {
     setModelInput(model ?? '')
@@ -47,7 +84,7 @@ export function TaskConsoleTaskModelBar({
   }, [sessionId, model, currentEffort])
 
   useEffect(() => {
-    if (!visible || agent !== 'claude' || !sessionId) {
+    if (!visible || !usesCCSwitch || !sessionId) {
       return
     }
     let active = true
@@ -65,7 +102,7 @@ export function TaskConsoleTaskModelBar({
         }
       }
     )
-    void api.listCCSwitchProviders().then(
+    void api.listCCSwitchProviders(agent === 'dsh' ? 'dsh' : 'claude').then(
       (rows) => {
         if (active) {
           setProviders(rows)
@@ -82,7 +119,33 @@ export function TaskConsoleTaskModelBar({
     return () => {
       active = false
     }
-  }, [agent, sessionId, setError, visible])
+  }, [agent, sessionId, setError, visible, usesCCSwitch])
+
+  useEffect(() => {
+    if (!visible || !sessionId || busy || switching) {
+      return
+    }
+    let active = true
+    void callStructuredAgentSession<AgentSessionOptionsResult>(
+      LOCAL_RUNTIME_TARGET,
+      'agentSession.options',
+      { sessionId }
+    ).then(
+      (options) => {
+        if (active) {
+          setSessionOptions({ id: sessionId, options })
+        }
+      },
+      () => {
+        if (active) {
+          setSessionOptions(undefined)
+        }
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [sessionId, visible, busy, switching])
 
   const handleApplySwitch = async (): Promise<void> => {
     if (disabled || (handoff && !modelInput.trim())) {
@@ -94,7 +157,7 @@ export function TaskConsoleTaskModelBar({
         task,
         ccSwitchProviderId: selectedProvider || null,
         model: modelInput.trim() || null,
-        effort
+        effort: supportedTaskConsoleEffort(effort, effortChoices)
       })
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error))
@@ -127,18 +190,21 @@ export function TaskConsoleTaskModelBar({
 
       <fieldset disabled={disabled} className="flex flex-wrap items-center gap-1.5">
         <Sparkles className="size-3.5 text-muted-foreground" aria-hidden="true" />
-        {agent === 'claude' && (activeProvider || providers.length > 0) ? (
-          <select
-            data-testid={`task-console-model-source-${task.alias}`}
-            aria-label="模型来源（CC Switch）"
-            value={selectedProvider}
-            onChange={(event) => {
-              const id = event.target.value
+        {usesCCSwitch && (activeProvider || providers.length > 0) ? (
+          <Select
+            disabled={disabled}
+            value={selectedProvider ? `provider:${selectedProvider}` : 'current'}
+            onValueChange={(option) => {
+              const id = option === 'current' ? '' : option.slice('provider:'.length)
               const source = providers.find((candidate) => candidate.id === id)
               const configuredModel = profiles.find(
                 (candidate) =>
-                  candidate.baseAgent === 'claude' &&
-                  candidate.envOverrides[TASK_CONSOLE_CC_SWITCH_SOURCE] === id &&
+                  candidate.baseAgent === agent &&
+                  candidate.envOverrides[
+                    agent === 'dsh'
+                      ? TASK_CONSOLE_DSH_CC_SWITCH_SOURCE
+                      : TASK_CONSOLE_CC_SWITCH_SOURCE
+                  ] === id &&
                   candidate.defaultModel
               )?.defaultModel
               setProviderPick(id === activeProvider ? null : id)
@@ -147,46 +213,51 @@ export function TaskConsoleTaskModelBar({
                   ? (model ?? '')
                   : (source?.defaultModel ?? configuredModel ?? '')
               )
+              setEffort(id === activeProvider ? currentEffort : '')
             }}
-            className="rounded border border-border bg-background px-2 py-1 outline-none"
           >
-            {!activeProvider ? (
-              <option value="">当前模型来源</option>
-            ) : !providers.some(({ id }) => id === activeProvider) ? (
-              <option value={activeProvider}>当前 CC Switch 来源</option>
-            ) : null}
-            {providers.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              size="xs"
+              data-testid={`task-console-model-source-${task.alias}`}
+              aria-label="模型来源（CC Switch）"
+              className="min-w-0 max-w-52"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start" position="popper">
+              {!activeProvider ? (
+                <SelectItem value="current">当前模型来源</SelectItem>
+              ) : !providers.some(({ id }) => id === activeProvider) ? (
+                <SelectItem value={`provider:${activeProvider}`}>当前 CC Switch 来源</SelectItem>
+              ) : null}
+              {providers.map(({ id, name }) => (
+                <SelectItem key={id} value={`provider:${id}`}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         ) : null}
-        <input
+        <Input
           data-testid={`task-console-model-input-${task.alias}`}
           aria-label="模型名称"
           type="text"
           value={modelInput}
-          onChange={(event) => setModelInput(event.target.value)}
-          placeholder={handoff ? '输入目标供应商的模型 ID' : '默认模型'}
-          className="w-48 rounded border border-border bg-background px-2 py-1 outline-none focus-visible:border-primary"
-        />
-        <select
-          aria-label="推理档位"
-          value={effort}
           onChange={(event) => {
-            const value = event.target.value
-            if (value === 'low' || value === 'medium' || value === 'high' || value === 'max') {
-              setEffort(value)
-            }
+            setModelInput(event.target.value)
+            setEffort('')
           }}
-          className="rounded border border-border bg-background px-1.5 py-1 outline-none"
-        >
-          <option value="low">低</option>
-          <option value="medium">中</option>
-          <option value="high">高</option>
-          <option value="max">Max</option>
-        </select>
+          placeholder={handoff ? '输入目标供应商的模型 ID' : '默认模型'}
+          className="h-7 w-48 text-xs"
+        />
+        <TaskConsoleEffortSelect
+          choices={effortChoices}
+          value={effort}
+          onChange={setEffort}
+          disabled={disabled}
+          compact
+          sessionDefault={!handoff}
+        />
         <button
           data-testid={`task-console-apply-model-${task.alias}`}
           type="button"

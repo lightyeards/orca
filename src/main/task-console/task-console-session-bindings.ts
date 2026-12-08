@@ -4,11 +4,21 @@ import {
   filterSupportedTaskConsoleEnvOverrides,
   isTaskConsoleEnvSessionId,
   TASK_CONSOLE_CC_SWITCH_SOURCE,
+  TASK_CONSOLE_DSH_CC_SWITCH_SOURCE,
   validateTaskConsoleEnvOverrides
 } from '../../shared/task-console/task-console-env-overrides'
 import type { TaskConsoleStore } from './task-console-db'
 import { parseJsonObject } from './task-console-db-schema'
 import { resolveTaskConsoleCCSwitchProvider } from './task-console-cc-switch'
+import { resolveTaskConsoleDshProvider } from './task-console-cc-switch-dsh'
+
+function savedProvider(overrides?: Record<string, string> | null): string | null {
+  return (
+    overrides?.[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE] ??
+    overrides?.[TASK_CONSOLE_CC_SWITCH_SOURCE] ??
+    null
+  )
+}
 
 export function taskConsoleSessionBindings(
   { db, snapshot, persist }: TaskConsoleStore,
@@ -18,12 +28,18 @@ export function taskConsoleSessionBindings(
   function bindSessionEnv(
     sessionId: string,
     profileId: string | null,
-    ccSwitchProviderId?: string
+    ccSwitchProviderId?: string,
+    agent?: string,
+    model?: string
   ): void {
     if (!isAgentSessionId(sessionId) || !isTaskConsoleEnvSessionId(sessionId)) {
       throw new Error('会话 ID 无法用于 Agent 预设绑定。')
     }
     const profile = profileId ? findProfile(profileId) : null
+    const baseAgent = agent ?? profile?.baseAgent ?? 'claude'
+    if (profile && profile.baseAgent !== baseAgent) {
+      throw new Error('任务的底层 Agent 和预设不一致。')
+    }
     if (ccSwitchProviderId === undefined && !profile) {
       throw new Error(`找不到智能体预设：${profileId}`)
     }
@@ -33,18 +49,29 @@ export function taskConsoleSessionBindings(
     const allowed =
       ccSwitchProviderId === undefined
         ? filterSupportedTaskConsoleEnvOverrides(profile?.envOverrides)
-        : {
-            [TASK_CONSOLE_CC_SWITCH_SOURCE]: ccSwitchProviderId,
-            ...(profile?.envOverrides.CLAUDE_CONFIG_DIR
-              ? { CLAUDE_CONFIG_DIR: profile.envOverrides.CLAUDE_CONFIG_DIR }
-              : {})
-          }
-    if (ccSwitchProviderId !== undefined) {
-      const validate = validateTaskConsoleEnvOverrides(profile?.baseAgent ?? 'claude', allowed)
-      if (validate || !ccSwitchProviderId || ccSwitchProviderId.trim() !== ccSwitchProviderId) {
+        : baseAgent === 'dsh'
+          ? { [TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]: ccSwitchProviderId }
+          : {
+              [TASK_CONSOLE_CC_SWITCH_SOURCE]: ccSwitchProviderId,
+              ...(profile?.envOverrides.CLAUDE_CONFIG_DIR
+                ? { CLAUDE_CONFIG_DIR: profile.envOverrides.CLAUDE_CONFIG_DIR }
+                : {})
+            }
+    if (ccSwitchProviderId !== undefined || allowed[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]) {
+      const validate = validateTaskConsoleEnvOverrides(baseAgent, allowed)
+      const selected = savedProvider(allowed)
+      if (
+        validate ||
+        !selected ||
+        (ccSwitchProviderId !== undefined && selected.trim() !== ccSwitchProviderId)
+      ) {
         throw new Error(validate ?? '请选择有效的 CC Switch 提供商。')
       }
-      resolveTaskConsoleCCSwitchProvider(ccSwitchProviderId)
+      if (baseAgent === 'dsh') {
+        resolveTaskConsoleDshProvider(selected, model)
+      } else {
+        resolveTaskConsoleCCSwitchProvider(selected)
+      }
     }
     if (Object.keys(allowed).length === 0) {
       throw new Error('Agent 预设已更新，请重新派发任务。')
@@ -82,8 +109,9 @@ export function taskConsoleSessionBindings(
     }
     if (
       existingProfileId !== profileId ||
-      (getSessionEnvOverrides(sessionId)?.[TASK_CONSOLE_CC_SWITCH_SOURCE] ?? null) !==
-        (allowed[TASK_CONSOLE_CC_SWITCH_SOURCE] ?? null)
+      savedProvider(getSessionEnvOverrides(sessionId)) !== savedProvider(allowed) ||
+      Boolean(getSessionEnvOverrides(sessionId)?.[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]) !==
+        Boolean(allowed[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE])
     ) {
       throw new Error('此会话已经绑定了另一套 Agent 预设或供应商。')
     }
@@ -102,7 +130,12 @@ export function taskConsoleSessionBindings(
           : null
         : snapshot.sessionEnvOverrides?.[sessionId]?.envOverrides
     )
-    if (validateTaskConsoleEnvOverrides('claude', filtered)) {
+    if (
+      validateTaskConsoleEnvOverrides(
+        filtered[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE] ? 'dsh' : 'claude',
+        filtered
+      )
+    ) {
       throw new Error('保存的 Agent 会话认证配置无效。')
     }
     return Object.keys(filtered).length > 0 ? filtered : null
@@ -112,6 +145,6 @@ export function taskConsoleSessionBindings(
     bindSessionEnv,
     getSessionEnvOverrides,
     getSessionCCSwitchProvider: (sessionId: string) =>
-      getSessionEnvOverrides(sessionId)?.[TASK_CONSOLE_CC_SWITCH_SOURCE] ?? null
+      savedProvider(getSessionEnvOverrides(sessionId))
   }
 }

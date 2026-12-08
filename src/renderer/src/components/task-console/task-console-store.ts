@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { createLoadTaskConsoleGroups, MASTER_TAB_ID } from './task-console-load-groups'
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
@@ -11,7 +12,7 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 
-export const MASTER_TAB_ID = 'master' as const
+export { MASTER_TAB_ID }
 
 export type PendingRouteContext = {
   groupId: string
@@ -19,7 +20,7 @@ export type PendingRouteContext = {
   attachments: TaskConsoleAttachment[]
 }
 
-type TaskConsoleState = {
+export type TaskConsoleState = {
   profiles: TaskConsoleAgentProfile[]
   groups: TaskConsoleGroup[]
   searchQuery: string
@@ -46,6 +47,7 @@ type TaskConsoleState = {
   loadRoutingConfig: () => Promise<void>
   saveRoutingConfig: (patch: Partial<TaskConsoleRoutingConfig>) => Promise<void>
   loadGroups: (query?: string) => Promise<void>
+  showCreatedGroup: (group: TaskConsoleGroup) => Promise<void>
   upsertGroup: (group: TaskConsoleGroup) => void
   selectGroup: (groupId: string) => Promise<void>
   setActiveConsoleTabId: (tabId: string) => void
@@ -148,32 +150,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
     }
   },
 
-  loadGroups: async (query) => {
-    const api = window.api?.taskConsole
-    if (!api) {
-      return
-    }
-    set({ loading: true, error: null })
-    try {
-      const groups = await api.listGroups({ query: query ?? get().searchQuery })
-      const currentActive = get().activeGroupId
-      const nextActive =
-        currentActive && groups.some((g) => g.id === currentActive)
-          ? currentActive
-          : (groups[0]?.id ?? null)
-      set({ groups, loading: false })
-      if (nextActive && nextActive !== get().detail?.group.id) {
-        await get().selectGroup(nextActive)
-      } else if (!nextActive) {
-        set({ activeGroupId: null, detail: null, activeConsoleTabId: MASTER_TAB_ID })
-      }
-    } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : String(err)
-      })
-    }
-  },
+  loadGroups: createLoadTaskConsoleGroups(set, get),
 
   selectGroup: async (groupId) => {
     const api = window.api?.taskConsole
@@ -204,6 +181,16 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) })
     }
+  },
+
+  showCreatedGroup: async (group) => {
+    set((state) => ({
+      groups: [group, ...state.groups.filter((existing) => existing.id !== group.id)],
+      searchQuery: '',
+      loading: false
+    }))
+    const selection = get().selectGroup(group.id)
+    await Promise.all([selection, get().loadGroups('')])
   },
 
   upsertGroup: (group) =>

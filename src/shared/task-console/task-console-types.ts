@@ -9,13 +9,15 @@ export type TaskConsoleTaskSurface = 'native-chat' | 'terminal'
 
 export type TaskConsoleTaskKind = 'work' | 'reference'
 
-export type TaskConsoleEffortLevel = 'low' | 'medium' | 'high' | 'max'
+/** An opaque provider option ID; an empty value follows the provider's default. */
+export type TaskConsoleEffortLevel = string
 
 export type TaskConsoleCCSwitchProvider = {
   id: string
   name: string
   defaultModel?: string
   models: string[]
+  modelEfforts?: Record<string, string[]>
 }
 
 export type TaskConsolePermissionMode = 'default' | 'auto' | 'full'

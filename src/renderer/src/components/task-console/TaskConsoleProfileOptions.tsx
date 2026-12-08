@@ -1,4 +1,11 @@
 import { useEffect, useState } from 'react'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleAgentProfile,
@@ -34,7 +41,7 @@ export function presetDraft(profile?: TaskConsoleAgentProfile): PresetDraft {
     displayName: profile?.displayName ?? '',
     baseAgent: profile?.baseAgent ?? 'claude',
     defaultModel: profile?.defaultModel ?? '',
-    effort: profile?.effort ?? 'high',
+    effort: profile?.effort ?? '',
     permissionMode: profile?.permissionMode ?? 'default',
     ...taskConsoleCredentialDraft(profile?.envOverrides),
     promptMdPath: profile?.promptMdPath ?? '',
@@ -92,26 +99,30 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
             <div className="text-[11px] font-medium text-foreground">
               {t('settings.taskConsole.suggest', '@suggest suggestions')}
             </div>
-            <select
-              data-testid="routing-suggest-agent-select"
-              value={suggestAgent}
-              onChange={(e) => setSuggestAgent(e.target.value)}
-              className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none"
-            >
-              <option value="master">
-                {t('settings.taskConsole.master', 'Use the collection’s master model')}
-              </option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.handle}>
-                  @{p.handle} ({p.defaultModel})
-                </option>
-              ))}
-              {DEFAULT_CONSOLE_AGENTS.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+            <Select value={suggestAgent} onValueChange={setSuggestAgent}>
+              <SelectTrigger
+                size="sm"
+                className="w-full min-w-0"
+                data-testid="routing-suggest-agent-select"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start" position="popper">
+                <SelectItem value="master">
+                  {t('settings.taskConsole.master', 'Use the collection’s master model')}
+                </SelectItem>
+                {profiles.map((p) => (
+                  <SelectItem key={p.id} value={p.handle}>
+                    @{p.handle} ({p.defaultModel})
+                  </SelectItem>
+                ))}
+                {DEFAULT_CONSOLE_AGENTS.map((a) => (
+                  <SelectItem key={a} value={a}>
+                    {a}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <input
               data-testid="routing-suggest-model-input"
               type="text"
@@ -129,26 +140,30 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
             <div className="text-[11px] font-medium text-foreground">
               {t('settings.taskConsole.auto', '@auto automatic routing')}
             </div>
-            <select
-              data-testid="routing-auto-agent-select"
-              value={autoAgent}
-              onChange={(e) => setAutoAgent(e.target.value)}
-              className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none"
-            >
-              <option value="local-rules">
-                {t('settings.taskConsole.localRules', 'Local rules')}
-              </option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.handle}>
-                  @{p.handle} ({p.defaultModel})
-                </option>
-              ))}
-              {DEFAULT_CONSOLE_AGENTS.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+            <Select value={autoAgent} onValueChange={setAutoAgent}>
+              <SelectTrigger
+                size="sm"
+                className="w-full min-w-0"
+                data-testid="routing-auto-agent-select"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start" position="popper">
+                <SelectItem value="local-rules">
+                  {t('settings.taskConsole.localRules', 'Local rules')}
+                </SelectItem>
+                {profiles.map((p) => (
+                  <SelectItem key={p.id} value={p.handle}>
+                    @{p.handle} ({p.defaultModel})
+                  </SelectItem>
+                ))}
+                {DEFAULT_CONSOLE_AGENTS.map((a) => (
+                  <SelectItem key={a} value={a}>
+                    {a}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <input
               data-testid="routing-auto-model-input"
               type="text"

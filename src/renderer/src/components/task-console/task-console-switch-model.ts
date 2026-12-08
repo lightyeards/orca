@@ -8,7 +8,8 @@ import {
   LOCAL_RUNTIME_TARGET,
   mutateTaskConsoleSession,
   readTaskConsoleHistory,
-  sendTaskConsoleTurn
+  sendTaskConsoleTurn,
+  wireTaskConsoleModel
 } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
 import {
@@ -40,13 +41,22 @@ export async function switchTaskConsoleModel(params: {
   store.setTaskModelSwitching(task.id, true)
   try {
     const sessionId = task.sessionId
-    const currentProvider =
-      task.agent === 'claude' ? await api.getSessionCCSwitchProvider(sessionId) : null
+    const supportsCCSwitch = task.agent === 'claude' || task.agent === 'dsh'
+    const currentProvider = supportsCCSwitch
+      ? await api.getSessionCCSwitchProvider(sessionId)
+      : null
     const handoff = params.ccSwitchProviderId !== currentProvider
-    if (handoff && (task.agent !== 'claude' || !params.ccSwitchProviderId || !params.model)) {
-      throw new Error('跨供应商切换需要 Claude、已保存的 CC Switch 提供商和具体模型名。')
+    if (task.agent === 'dsh' && currentProvider && !params.model && params.model !== task.model) {
+      throw new Error('请从当前 CC Switch 提供商选择一个具体的 DeepSeek Harness 模型。')
     }
-    if (!handoff && params.model === task.model && params.effort === task.effort) {
+    if (handoff && (!supportsCCSwitch || !params.ccSwitchProviderId || !params.model)) {
+      throw new Error('跨供应商切换需要已保存的兼容 CC Switch 提供商和具体模型名。')
+    }
+    if (
+      !handoff &&
+      params.model === task.model &&
+      (!params.effort || params.effort === task.effort)
+    ) {
       return
     }
     if (
@@ -60,12 +70,16 @@ export async function switchTaskConsoleModel(params: {
     }
     if (
       handoff &&
+      task.agent === 'claude' &&
       /^(?:default|opusplan|opus|sonnet|haiku)(?:\[\d+m\])?$/i.test(params.model ?? '')
     ) {
       throw new Error('跨供应商切换请输入具体模型 ID，而不是 Claude 档位别名。')
     }
     assertTaskConsoleSessionCanSwitch(await readTaskConsoleHistory(sessionId))
-    const settings = { model: params.model, effort: params.effort }
+    const settings = {
+      model: params.model,
+      effort: !handoff && params.model === task.model ? params.effort || task.effort : params.effort
+    }
     const updateTask = async (sessionIdAfter: string): Promise<void> => {
       const updated = await api.updateTask({
         taskId: task.id,
@@ -89,7 +103,7 @@ export async function switchTaskConsoleModel(params: {
         groupId: task.groupId,
         profileId: task.profileId
       })
-      const nextSessionId = await createTaskConsoleSession({
+      const { sessionId: nextSessionId, effort } = await createTaskConsoleSession({
         ...settings,
         agent: task.agent,
         worktreeId: task.worktreeId,
@@ -97,6 +111,7 @@ export async function switchTaskConsoleModel(params: {
         ccSwitchProviderId: params.ccSwitchProviderId ?? undefined,
         requestWriteApproval: true
       })
+      settings.effort = effort
       let text: string
       try {
         const latestHistory = await readTaskConsoleHistory(sessionId)
@@ -121,7 +136,13 @@ export async function switchTaskConsoleModel(params: {
         throw error
       }
       try {
-        await sendTaskConsoleTurn({ ...settings, sessionId: nextSessionId, text, attachments: [] })
+        await sendTaskConsoleTurn({
+          model: settings.model,
+          sessionId: nextSessionId,
+          agent: task.agent,
+          text,
+          attachments: []
+        })
       } catch (error) {
         const failed = await api.updateTask({
           taskId: task.id,
@@ -137,10 +158,10 @@ export async function switchTaskConsoleModel(params: {
       if (params.model !== task.model) {
         await mutateTaskConsoleSession(sessionId, 'agentSession.setOption', {
           key: 'model',
-          value: params.model ?? ''
+          value: wireTaskConsoleModel(task.agent, sessionId, params.model) ?? ''
         })
       }
-      if (params.effort !== task.effort) {
+      if (params.effort && (params.model !== task.model || params.effort !== task.effort)) {
         await mutateTaskConsoleSession(sessionId, 'agentSession.setOption', {
           key: 'effort',
           value: params.effort
@@ -155,7 +176,7 @@ export async function switchTaskConsoleModel(params: {
       senderAlias: 'system',
       targetAlias: task.alias,
       taskId: task.id,
-      content: `@${task.alias} 已切换模型为 ${params.model || '默认模型'}（档位：${params.effort}${handoff ? '，已在原 Worktree 启动接力会话' : '，保留原会话上下文'}）。`
+      content: `@${task.alias} 已切换模型为 ${params.model || '默认模型'}（档位：${settings.effort || (handoff ? '供应商默认' : '沿用会话设置')}${handoff ? '，已在原 Worktree 启动接力会话' : '，保留原会话上下文'}）。`
     })
     store.appendMessageLocal(sysMsg)
   } finally {

@@ -61,7 +61,9 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     ) => storage('resolvePromptLayers', args)
   )
 
-  ipc.handle('taskConsole:listCCSwitchProviders', () => storage('listCCSwitchProviders'))
+  ipc.handle('taskConsole:listCCSwitchProviders', (_event, agent?: 'claude' | 'dsh') =>
+    storage('listCCSwitchProviders', agent)
+  )
   ipc.handle('taskConsole:listCCSwitchCatalogModels', async (_event, providerId: unknown) =>
     (await storage('isCCSwitchOpenCodeGo', providerId)) ? listTaskConsoleOpenCodeGoModels() : []
   )
@@ -90,8 +92,24 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
 
   ipc.handle(
     'taskConsole:bindSessionEnv',
-    (_event, args: { sessionId: string; profileId: string | null; ccSwitchProviderId?: string }) =>
-      storage('bindSessionEnv', args.sessionId, args.profileId, args.ccSwitchProviderId)
+    (
+      _event,
+      args: {
+        sessionId: string
+        profileId: string | null
+        ccSwitchProviderId?: string
+        agent?: string
+        model?: string
+      }
+    ) =>
+      storage(
+        'bindSessionEnv',
+        args.sessionId,
+        args.profileId,
+        args.ccSwitchProviderId,
+        args.agent,
+        args.model
+      )
   )
   ipc.handle('taskConsole:getSessionCCSwitchProvider', (_event, sessionId: string) =>
     storage('getSessionCCSwitchProvider', sessionId)

@@ -19,7 +19,7 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
       agent: input.agent,
       profileId: input.profileId ?? null,
       model: input.model ?? null,
-      effort: input.effort ?? 'high',
+      effort: input.effort ?? '',
       title: input.title,
       prompt: input.prompt,
       status: 'running',

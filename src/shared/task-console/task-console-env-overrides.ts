@@ -1,6 +1,12 @@
 export const TASK_CONSOLE_ENV_SESSION_PREFIX = 'tc-env-'
 // Preset reference; only the resolved settings reach the Claude launch environment.
 export const TASK_CONSOLE_CC_SWITCH_SOURCE = 'TASK_CONSOLE_CC_SWITCH_SOURCE'
+export const TASK_CONSOLE_DSH_CC_SWITCH_SOURCE = 'TASK_CONSOLE_DSH_CC_SWITCH_SOURCE'
+export const TASK_CONSOLE_DSH_CCSWITCH_ROUTE = 'orca-task-console'
+
+export function taskConsoleDshModelId(model: string): string {
+  return JSON.stringify([TASK_CONSOLE_DSH_CCSWITCH_ROUTE, model])
+}
 
 export function isTaskConsoleEnvSessionId(sessionId: string): boolean {
   return sessionId.startsWith(TASK_CONSOLE_ENV_SESSION_PREFIX)
@@ -13,7 +19,8 @@ export const TASK_CONSOLE_SUPPORTED_ENV_OVERRIDE_KEYS = [
   'ANTHROPIC_MODEL',
   'CLAUDE_CODE_SUBAGENT_MODEL',
   'CLAUDE_CONFIG_DIR',
-  TASK_CONSOLE_CC_SWITCH_SOURCE
+  TASK_CONSOLE_CC_SWITCH_SOURCE,
+  TASK_CONSOLE_DSH_CC_SWITCH_SOURCE
 ] as const
 
 const SUPPORTED_KEYS = new Set<string>(TASK_CONSOLE_SUPPORTED_ENV_OVERRIDE_KEYS)
@@ -69,6 +76,15 @@ export function validateTaskConsoleEnvOverrides(
     return `Structured Chat 暂不支持以下预设环境变量：${unsupported.join(', ')}`
   }
   const env = filterSupportedTaskConsoleEnvOverrides(overrides)
+  if (env[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]) {
+    const providerId = env[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]
+    return agent === 'dsh' &&
+      Object.keys(env).length === 1 &&
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(providerId) &&
+      providerId.length <= 200
+      ? null
+      : '请选择有效的 DeepSeek Harness CC Switch 提供商。'
+  }
   if (Object.keys(env).length > 0 && agent !== 'claude') {
     return 'Anthropic 和 Claude 环境变量仅适用于 Claude 预设。'
   }

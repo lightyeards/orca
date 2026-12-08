@@ -21,8 +21,11 @@ import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-s
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   filterSupportedTaskConsoleEnvOverrides,
+  isTaskConsoleEnvSessionId,
+  taskConsoleDshModelId,
   TASK_CONSOLE_ENV_SESSION_PREFIX,
   TASK_CONSOLE_CC_SWITCH_SOURCE,
+  TASK_CONSOLE_DSH_CC_SWITCH_SOURCE,
   validateTaskConsoleEnvOverrides
 } from '../../../../shared/task-console/task-console-env-overrides'
 import type {
@@ -35,6 +38,7 @@ import type {
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { useTaskConsoleStore } from './task-console-store'
+import { resolveTaskConsoleLaunchEffort } from './task-console-launch-effort'
 
 export const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
 
@@ -49,7 +53,7 @@ export function resolveProfileByHandle(
 function sessionOptions(model?: string | null, effort?: TaskConsoleEffortLevel) {
   return {
     ...(model ? { model } : {}),
-    ...(effort ? { effort } : {})
+    ...(effort && effort !== 'default' ? { effort } : {})
   }
 }
 
@@ -61,10 +65,14 @@ export async function createTaskConsoleSession(params: {
   profile?: TaskConsoleAgentProfile | null
   ccSwitchProviderId?: string
   requestWriteApproval?: boolean
-}): Promise<string> {
+}): Promise<{ sessionId: string; effort: string }> {
   const { profile } = params
   const overrides = params.ccSwitchProviderId
-    ? { [TASK_CONSOLE_CC_SWITCH_SOURCE]: params.ccSwitchProviderId }
+    ? {
+        [params.agent === 'dsh'
+          ? TASK_CONSOLE_DSH_CC_SWITCH_SOURCE
+          : TASK_CONSOLE_CC_SWITCH_SOURCE]: params.ccSwitchProviderId
+      }
     : profile?.envOverrides
   const envError = validateTaskConsoleEnvOverrides(params.agent, overrides)
   if (envError) {
@@ -84,16 +92,17 @@ export async function createTaskConsoleSession(params: {
       : profilePermission === 'auto'
         ? 'auto'
         : undefined
-  const options = {
-    ...sessionOptions(params.model, params.effort),
-    ...(permission ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : {})
-  }
   const needsBinding = Object.keys(filterSupportedTaskConsoleEnvOverrides(overrides)).length > 0
   const sessionId = createOrcaSessionId(() =>
     needsBinding
       ? `${TASK_CONSOLE_ENV_SESSION_PREFIX}${createNonSecureContextUuid()}`
       : createNonSecureContextUuid()
   )
+  const effort = await resolveTaskConsoleLaunchEffort({ ...params, overrides })
+  const options = {
+    ...sessionOptions(wireTaskConsoleModel(params.agent, sessionId, params.model), effort),
+    ...(permission ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : {})
+  }
   if (needsBinding) {
     if (!window.api?.taskConsole?.bindSessionEnv) {
       throw new Error('当前运行环境无法绑定预设环境变量，暂停派发以避免串用默认网关。')
@@ -101,6 +110,8 @@ export async function createTaskConsoleSession(params: {
     await window.api.taskConsole.bindSessionEnv({
       sessionId,
       profileId: profile?.id ?? null,
+      agent: params.agent,
+      model: params.model ?? undefined,
       ...(params.ccSwitchProviderId ? { ccSwitchProviderId: params.ccSwitchProviderId } : {})
     })
   }
@@ -114,7 +125,7 @@ export async function createTaskConsoleSession(params: {
   const result = await callStructuredAgentSession<
     AgentSessionMutationResult<AgentSessionAttachResult>
   >(LOCAL_RUNTIME_TARGET, 'agentSession.create', request)
-  return acceptMutation(result).sessionId
+  return { sessionId: acceptMutation(result).sessionId, effort }
 }
 
 function acceptMutation<T>(result: AgentSessionMutationResult<T>): T {
@@ -195,18 +206,26 @@ export async function sendTaskConsoleFollowup(
   await sendTaskConsoleTurn({
     sessionId: task.sessionId,
     text,
-    attachments,
-    model: task.model,
-    effort: task.effort
+    attachments
   })
+}
+
+export function wireTaskConsoleModel(
+  agent: string | undefined,
+  sessionId: string,
+  model?: string | null
+): string | null | undefined {
+  return agent === 'dsh' && isTaskConsoleEnvSessionId(sessionId) && model
+    ? taskConsoleDshModelId(model)
+    : model
 }
 
 export async function sendTaskConsoleTurn(params: {
   sessionId: string
+  agent?: string
   text: string
   attachments: TaskConsoleAttachment[]
   model?: string | null
-  effort?: TaskConsoleEffortLevel
 }): Promise<void> {
   const { sessionId } = params
   const body = structuredAgentSessionSendBody(
@@ -216,7 +235,7 @@ export async function sendTaskConsoleTurn(params: {
       previewUri: ''
     }))
   )
-  const options = sessionOptions(params.model, params.effort)
+  const options = sessionOptions(wireTaskConsoleModel(params.agent, sessionId, params.model))
   const request = structuredAgentSessionMessageSendMutation({
     sessionId,
     expectedRuntimeFence: await readFence(sessionId),
@@ -252,7 +271,7 @@ export async function ensureMasterSession(
   }
   const profile = resolveProfileByHandle(group.masterAgent, profiles)
   const creation = (async () => {
-    const sessionId = await createTaskConsoleSession({
+    const { sessionId } = await createTaskConsoleSession({
       agent: profile?.baseAgent ?? group.masterAgent,
       worktreeId: group.workspaceId,
       model: profile?.defaultModel,

@@ -25,7 +25,7 @@ export function taskConsoleCCSwitchDatabase(home = homedir()): string {
   return join(home, '.cc-switch', 'cc-switch.db')
 }
 
-function queryCCSwitch<T>(path: string, read: (db: DatabaseSync) => T): T {
+export function queryCCSwitch<T>(path: string, read: (db: DatabaseSync) => T): T {
   let db: DatabaseSync | undefined
   try {
     db = new DatabaseSync(path, { readOnly: true, timeout: 150 })
@@ -68,7 +68,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function parseObject(value: unknown): Record<string, unknown> | null {
+export function parseObject(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'string') {
     return null
   }
@@ -80,16 +80,16 @@ function parseObject(value: unknown): Record<string, unknown> | null {
   }
 }
 
-function objectField(value: unknown): Record<string, unknown> {
+export function objectField(value: unknown): Record<string, unknown> {
   return isObject(value) ? value : {}
 }
 
-function field(object: Record<string, unknown>, key: string): string | undefined {
+export function field(object: Record<string, unknown>, key: string): string | undefined {
   const value = object[key]
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
-function hasControl(value: string): boolean {
+export function hasControl(value: string): boolean {
   return Array.from(value).some((character) => character < ' ' || character.charCodeAt(0) === 127)
 }
 
@@ -121,7 +121,7 @@ export function isTaskConsoleCCSwitchOpenCodeGo(
   )
 }
 
-function isAllowedEndpoint(value: string): boolean {
+export function isAllowedEndpoint(value: string): boolean {
   try {
     const url = new URL(value)
     if (url.username || url.password || url.hash || url.search) {
