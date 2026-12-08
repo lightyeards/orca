@@ -52,6 +52,9 @@ export const MEMORY_IPC_CHANNELS = [
 ] as const
 
 export const TASK_CONSOLE_IPC_CHANNELS = [
+  'taskConsole:getGlobalPrompt',
+  'taskConsole:saveGlobalPrompt',
+  'taskConsole:resolvePromptLayers',
   'taskConsole:listProfiles',
   'taskConsole:createProfile',
   'taskConsole:updateProfile',

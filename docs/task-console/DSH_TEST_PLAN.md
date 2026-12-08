@@ -30,7 +30,8 @@ pnpm run tc
 ```bash
 pnpm vitest run --config config/vitest.config.ts \
   src/shared/task-console/task-console-mention-parser.test.ts \
-  src/main/task-console/task-console-db.test.ts
+  src/main/task-console/task-console-db.test.ts \
+  src/main/task-console/task-console-prompt-resolver.test.ts
 ```
 **覆盖的核心断言**：
 - `@claude 任务A` 解析为 `spawn`（新建任务），并分配 `claude0001`；
@@ -118,6 +119,13 @@ pnpm playwright test tests/e2e/task-console.spec.ts
 - [ ] 点击左侧栏「新建 / 管理」，分别创建 `@claude1`（默认模型 `deepseek-v4.1-flash[1m]` + 对应网关 env）和 `@claude2`（默认模型 `glm-4.7` + 对应网关 env）。
 - [ ] 在总控面板同时派发 `@claude1 任务A` 与 `@claude2 任务B`，确认分别生成 `claude1-0001` 与 `claude2-0001` 标签页和独立 worktree，并行执行互不串台。
 - [ ] 进入 `claude1-0001` 标签页，在顶部模型切换栏将模型改为旗舰模型（如 `claude-opus-4-6`）或切换到其他预设并点击「切换模型」，确认同 worktree 代码改动保留、总控面板记录切换日志，且新模型可继续处理该任务。
+
+---
+
+### 场景 10：三层 Markdown 提示词优先级（项目 > 控制台 > 通用）
+- [ ] 在「新建 / 管理」弹窗底部编辑并保存全局通用 `GLOBAL_AGENTS.md`（例如写「默认用英文回复」）。
+- [ ] 在 `@claude1` 预设里配置控制台 `.md` 路径或角色指令（例如写「默认用中文回复并加单测」），在测试项目根目录放置 `AGENTS.md`（例如写「必须执行 pnpm run tc」）。
+- [ ] 派发 `@claude1` 新任务，确认系统按 `项目下 AGENTS.md > 控制台设置 .md > 全局通用 GLOBAL_AGENTS.md` 顺序叠加注入，冲突项严格以更高优先级为准。
 
 ---
 

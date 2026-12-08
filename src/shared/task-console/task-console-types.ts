@@ -22,6 +22,8 @@ export type TaskConsoleAgentProfile = {
   avatar: string
   /** Optional system prompt / role instructions (like Orca's New Bot dialog) */
   systemPrompt: string
+  /** Optional console/profile-level markdown prompt file path (Tier 2) */
+  promptMdPath: string | null
   /** Underlying Orca agent runtime, e.g. `claude`, `codex`, `dsh`, `opencode`, `gemini` */
   baseAgent: string
   /** Default model id, e.g. `deepseek-v4.1-flash[1m]`, `glm-4.7`, `claude-opus-4-6` */
@@ -39,6 +41,7 @@ export type CreateTaskConsoleProfileInput = {
   displayName: string
   avatar?: string
   systemPrompt?: string
+  promptMdPath?: string | null
   baseAgent: string
   defaultModel: string
   effort?: TaskConsoleEffortLevel
@@ -69,6 +72,7 @@ export type TaskConsoleGroup = {
   /** Can be a base agent (`claude`) or a custom profile handle (`claude1`) */
   masterAgent: string
   masterSessionId: string | null
+  promptMdPath?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -212,4 +216,16 @@ export type PrepareGroupMergeResult = {
     prompt: string
     hasUncommittedChanges: boolean
   }>
+}
+
+export type TaskConsoleGlobalPromptConfig = {
+  globalPromptMdPath: string
+  globalPromptContent: string
+}
+
+export type ResolvedTaskConsolePromptLayers = {
+  projectMd: { path: string; content: string } | null
+  consoleMd: { source: string; content: string } | null
+  globalMd: { path: string; content: string } | null
+  composedSystemBlock: string
 }

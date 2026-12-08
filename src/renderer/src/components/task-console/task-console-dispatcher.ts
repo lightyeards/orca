@@ -228,9 +228,23 @@ export async function dispatchTaskConsoleMessage(params: {
     })
     store.appendMessageLocal(userMsg)
 
-    const fullPrompt = profile?.systemPrompt
-      ? `[角色指令]\n${profile.systemPrompt}\n\n[任务]\n${parsed.prompt || '请结合附带图片完成任务。'}`
-      : parsed.prompt || '请结合附带图片完成任务。'
+    let composedSystemBlock = profile?.systemPrompt ? `[角色指令]\n${profile.systemPrompt}` : ''
+    try {
+      const layers = await api.resolvePromptLayers({
+        worktreePath: worktreePath ?? detail.group.repoPath,
+        groupId: detail.group.id,
+        profileId: profile?.id ?? null
+      })
+      if (layers.composedSystemBlock) {
+        composedSystemBlock = layers.composedSystemBlock
+      }
+    } catch {
+      // Fall back to inline profile systemPrompt if IPC resolution is unavailable.
+    }
+    const taskBody = parsed.prompt || '请结合附带图片完成任务。'
+    const fullPrompt = composedSystemBlock
+      ? `${composedSystemBlock}\n\n---\n[当前任务]\n${taskBody}`
+      : taskBody
 
     if (session.sessionId) {
       const sent = await sendTurnToSessionSafe({

@@ -2,6 +2,9 @@ import { ipcRenderer } from 'electron'
 import type { TaskConsolePreloadApi } from './task-console-api'
 
 export const taskConsoleApi: TaskConsolePreloadApi = {
+  getGlobalPrompt: () => ipcRenderer.invoke('taskConsole:getGlobalPrompt'),
+  saveGlobalPrompt: (args) => ipcRenderer.invoke('taskConsole:saveGlobalPrompt', args),
+  resolvePromptLayers: (args) => ipcRenderer.invoke('taskConsole:resolvePromptLayers', args),
   listProfiles: () => ipcRenderer.invoke('taskConsole:listProfiles'),
   createProfile: (input) => ipcRenderer.invoke('taskConsole:createProfile', input),
   updateProfile: (args) => ipcRenderer.invoke('taskConsole:updateProfile', args),

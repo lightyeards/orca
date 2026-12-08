@@ -5,6 +5,8 @@ import type {
   CreateTaskConsoleTaskInput,
   PrepareGroupMergeInput,
   PrepareGroupMergeResult,
+  ResolvedTaskConsolePromptLayers,
+  TaskConsoleGlobalPromptConfig,
   SaveTaskConsoleAttachmentInput,
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
@@ -17,6 +19,13 @@ import type {
 } from '../../../shared/task-console/task-console-types'
 
 export type TaskConsolePreloadApi = {
+  getGlobalPrompt: () => Promise<TaskConsoleGlobalPromptConfig>
+  saveGlobalPrompt: (args: { content: string }) => Promise<TaskConsoleGlobalPromptConfig>
+  resolvePromptLayers: (args: {
+    worktreePath?: string | null
+    groupId?: string | null
+    profileId?: string | null
+  }) => Promise<ResolvedTaskConsolePromptLayers>
   listProfiles: () => Promise<TaskConsoleAgentProfile[]>
   createProfile: (input: CreateTaskConsoleProfileInput) => Promise<TaskConsoleAgentProfile>
   updateProfile: (args: {

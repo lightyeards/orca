@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Bot, Plus, Trash2, X } from 'lucide-react'
 import type {
   TaskConsoleAgentProfile,
@@ -49,7 +49,21 @@ export function TaskConsoleProfileModal({
   const [baseUrl, setBaseUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [configDir, setConfigDir] = useState('')
+  const [promptMdPath, setPromptMdPath] = useState('')
+  const [globalPromptContent, setGlobalPromptContent] = useState('')
+  const [globalPromptPath, setGlobalPromptPath] = useState('')
+  const [savingGlobal, setSavingGlobal] = useState(false)
   const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!open || !window.api?.taskConsole) {
+      return
+    }
+    void window.api.taskConsole.getGlobalPrompt().then((cfg) => {
+      setGlobalPromptPath(cfg.globalPromptMdPath)
+      setGlobalPromptContent(cfg.globalPromptContent)
+    })
+  }, [open])
 
   if (!open) {
     return null
@@ -83,6 +97,7 @@ export function TaskConsoleProfileModal({
         displayName: displayName.trim() || handle.trim(),
         avatar,
         systemPrompt: systemPrompt.trim(),
+        promptMdPath: promptMdPath.trim() || null,
         baseAgent,
         defaultModel: defaultModel.trim(),
         effort,
@@ -95,6 +110,7 @@ export function TaskConsoleProfileModal({
       setBaseUrl('')
       setApiKey('')
       setConfigDir('')
+      setPromptMdPath('')
       await loadProfiles()
     } finally {
       setSaving(false)
@@ -182,10 +198,29 @@ export function TaskConsoleProfileModal({
               </div>
             </div>
 
-            {/* Role / System Prompt (like New Bot card) */}
+            {/* Precedence notice + Console .md file path + inline system prompt */}
+            <div className="rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-[11px] text-foreground">
+              提示词生效优先级：<strong>项目下 AGENTS.md / CLAUDE.md</strong> &gt;{' '}
+              <strong>控制台/智能体设置 .md</strong> &gt; <strong>全局通用 GLOBAL_AGENTS.md</strong>
+            </div>
+
             <label className="flex flex-col gap-1">
               <span className="text-[11px] text-muted-foreground">
-                角色与默认指令（可选，派发给该智能体时自动附带）
+                控制台规范 .md 文件路径（可选，优先级 2）
+              </span>
+              <input
+                data-testid="profile-prompt-md-path-input"
+                type="text"
+                value={promptMdPath}
+                onChange={(e) => setPromptMdPath(e.target.value)}
+                placeholder="如 C:/prompts/backend-agent.md（留空则仅使用下方指令）"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-muted-foreground">
+                角色与默认指令（可选，优先级 2，派发给该智能体时自动附带）
               </span>
               <textarea
                 rows={3}
@@ -303,6 +338,47 @@ export function TaskConsoleProfileModal({
               </button>
             </div>
           </form>
+
+          {/* Tier 3: Global fallback GLOBAL_AGENTS.md editor */}
+          <div className="mt-5 border-t border-border pt-4 text-xs">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">
+                全局通用提示词（优先级 3 · 兜底 GLOBAL_AGENTS.md）
+              </span>
+              <span className="truncate font-mono text-[10px] text-muted-foreground">
+                {globalPromptPath}
+              </span>
+            </div>
+            <textarea
+              data-testid="global-prompt-md-textarea"
+              rows={3}
+              value={globalPromptContent}
+              onChange={(e) => setGlobalPromptContent(e.target.value)}
+              placeholder="例如：所有任务默认使用中文回复；完成前先跑测试；遇到 Git 冲突时先弹提问卡片确认。"
+              className="w-full rounded-lg border border-border bg-background p-2.5 text-xs outline-none focus:border-primary"
+            />
+            <div className="mt-1.5 flex justify-end">
+              <button
+                data-testid="global-prompt-save-btn"
+                type="button"
+                disabled={savingGlobal}
+                onClick={async () => {
+                  if (!window.api?.taskConsole) {
+                    return
+                  }
+                  setSavingGlobal(true)
+                  try {
+                    await window.api.taskConsole.saveGlobalPrompt({ content: globalPromptContent })
+                  } finally {
+                    setSavingGlobal(false)
+                  }
+                }}
+                className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-40"
+              >
+                {savingGlobal ? '保存中...' : '保存全局通用 .md'}
+              </button>
+            </div>
+          </div>
 
           {/* Existing saved profiles */}
           {profiles.length > 0 ? (

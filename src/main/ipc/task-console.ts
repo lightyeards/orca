@@ -4,6 +4,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { TaskConsoleDatabase } from '../task-console/task-console-db'
 import { saveTaskConsoleAttachment } from '../task-console/task-console-attachments'
 import { prepareGroupWorktreeMerge } from '../task-console/task-console-worktree-merge'
+import { readGlobalPromptConfig, resolveTaskConsolePromptLayers, saveGlobalPromptConfig } from '../task-console/task-console-prompt-resolver'
 import type {
   AppendTaskConsoleMessageInput,
   CreateTaskConsoleGroupInput,
@@ -29,6 +30,33 @@ function getTaskConsoleDb(): TaskConsoleDatabase {
 }
 
 export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle('taskConsole:getGlobalPrompt', () => readGlobalPromptConfig(getTaskConsoleBaseDir()))
+
+  ipc.handle('taskConsole:saveGlobalPrompt', (_event, args: { content: string }) =>
+    saveGlobalPromptConfig(getTaskConsoleBaseDir(), args.content)
+  )
+
+  ipc.handle(
+    'taskConsole:resolvePromptLayers',
+    (
+      _event,
+      args: { worktreePath?: string | null; groupId?: string | null; profileId?: string | null }
+    ) => {
+      const db = getTaskConsoleDb()
+      const group = args.groupId ? db.getGroup(args.groupId) : null
+      const profile = args.profileId
+        ? db.listProfiles().find((p) => p.id === args.profileId) ?? null
+        : null
+      return resolveTaskConsolePromptLayers({
+        baseDir: getTaskConsoleBaseDir(),
+        worktreePath: args.worktreePath ?? group?.repoPath ?? null,
+        groupPromptMdPath: group?.promptMdPath ?? null,
+        profilePromptMdPath: profile?.promptMdPath ?? null,
+        profileSystemPrompt: profile?.systemPrompt ?? null
+      })
+    }
+  )
+
   ipc.handle('taskConsole:listProfiles', () => getTaskConsoleDb().listProfiles())
 
   ipc.handle('taskConsole:createProfile', (_event, input: CreateTaskConsoleProfileInput) =>

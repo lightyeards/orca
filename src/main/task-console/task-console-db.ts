@@ -30,6 +30,7 @@ type ProfileRow = {
   display_name: string
   avatar: string
   system_prompt: string
+  prompt_md_path: string | null
   base_agent: string
   default_model: string
   effort: TaskConsoleAgentProfile['effort']
@@ -94,6 +95,7 @@ CREATE TABLE IF NOT EXISTS task_console_agent_profiles (
   display_name TEXT NOT NULL,
   avatar TEXT NOT NULL DEFAULT '🤖',
   system_prompt TEXT NOT NULL DEFAULT '',
+  prompt_md_path TEXT,
   base_agent TEXT NOT NULL,
   default_model TEXT NOT NULL,
   effort TEXT NOT NULL DEFAULT 'high',
@@ -177,6 +179,7 @@ function mapProfile(row: ProfileRow): TaskConsoleAgentProfile {
     displayName: row.display_name,
     avatar: row.avatar,
     systemPrompt: row.system_prompt,
+    promptMdPath: row.prompt_md_path ?? null,
     baseAgent: row.base_agent,
     defaultModel: row.default_model,
     effort: row.effort,
@@ -323,6 +326,7 @@ export class TaskConsoleDatabase {
       displayName: input.displayName.trim() || input.handle.trim(),
       avatar: input.avatar?.trim() || '🤖',
       systemPrompt: input.systemPrompt?.trim() ?? '',
+      promptMdPath: input.promptMdPath?.trim() || null,
       baseAgent: input.baseAgent.trim().toLowerCase() || 'claude',
       defaultModel: input.defaultModel.trim(),
       effort: input.effort ?? 'high',
@@ -336,8 +340,8 @@ export class TaskConsoleDatabase {
       this.db
         .prepare(
           `INSERT INTO task_console_agent_profiles
-           (id, handle, display_name, avatar, system_prompt, base_agent, default_model, effort, permission_mode, env_overrides_json, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, handle, display_name, avatar, system_prompt, prompt_md_path, base_agent, default_model, effort, permission_mode, env_overrides_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           profile.id,
@@ -345,6 +349,7 @@ export class TaskConsoleDatabase {
           profile.displayName,
           profile.avatar,
           profile.systemPrompt,
+          profile.promptMdPath,
           profile.baseAgent,
           profile.defaultModel,
           profile.effort,
@@ -382,6 +387,7 @@ export class TaskConsoleDatabase {
         ...(patch.displayName !== undefined ? { displayName: patch.displayName.trim() } : {}),
         ...(patch.avatar !== undefined ? { avatar: patch.avatar } : {}),
         ...(patch.systemPrompt !== undefined ? { systemPrompt: patch.systemPrompt } : {}),
+        ...(patch.promptMdPath !== undefined ? { promptMdPath: patch.promptMdPath } : {}),
         ...(patch.baseAgent !== undefined ? { baseAgent: patch.baseAgent.trim().toLowerCase() } : {}),
         ...(patch.defaultModel !== undefined ? { defaultModel: patch.defaultModel.trim() } : {}),
         ...(patch.effort !== undefined ? { effort: patch.effort } : {}),
@@ -392,7 +398,7 @@ export class TaskConsoleDatabase {
       this.db
         .prepare(
           `UPDATE task_console_agent_profiles
-           SET handle = ?, display_name = ?, avatar = ?, system_prompt = ?, base_agent = ?, default_model = ?, effort = ?, permission_mode = ?, env_overrides_json = ?, updated_at = ?
+           SET handle = ?, display_name = ?, avatar = ?, system_prompt = ?, prompt_md_path = ?, base_agent = ?, default_model = ?, effort = ?, permission_mode = ?, env_overrides_json = ?, updated_at = ?
            WHERE id = ?`
         )
         .run(
@@ -400,6 +406,7 @@ export class TaskConsoleDatabase {
           next.displayName,
           next.avatar,
           next.systemPrompt,
+          next.promptMdPath,
           next.baseAgent,
           next.defaultModel,
           next.effort,

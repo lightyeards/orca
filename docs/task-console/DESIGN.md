@@ -83,3 +83,12 @@
    - 每个已分发任务标签页顶部均挂载模型/预设切换栏：
      - **同网关切模型**：直接通过 `agentSession.options` + 下次 `agentSession.send` 更新模型与推理档位，**完整保留原会话上下文**；
      - **跨网关/跨 CC Switch 预设切模型**：自动在**原任务 worktree 目录与分支**内启动新配置接力会话，完整保留已修改代码，并在总控群聊流记录切换日志。
+
+---
+
+## 5. 三层 Markdown 提示词优先级（`项目 > 控制台 > 通用`）
+
+由 `src/main/task-console/task-console-prompt-resolver.ts` 在派发任务时实时解析并叠加注入，若存在规则冲突严格按以下优先级裁决：
+1. **优先级 1（最高）· 项目下 `.md`**：自动读取当前 worktree 根目录的 `AGENTS.md`（若不存在则回退查找 `AGENT.md`、`CLAUDE.md`）。
+2. **优先级 2 · 控制台/智能体设置 `.md`**：读取集合体或自定义智能体预设绑定的 `promptMdPath` 文件内容及内联 `systemPrompt`。
+3. **优先级 3（兜底）· 全局通用 `.md`**：读取 `<userData>/task-console/GLOBAL_AGENTS.md`（可在「新建 / 管理」弹窗底部直接编辑保存）。
