@@ -12,7 +12,11 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { TaskConsoleEffortSelect } from './TaskConsoleEffortSelect'
 import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
-import { supportedTaskConsoleEffort, taskConsoleModelEfforts } from './task-console-effort-catalog'
+import {
+  supportedTaskConsoleEffort,
+  taskConsoleModelEfforts,
+  taskConsoleProviderEfforts
+} from './task-console-effort-catalog'
 import {
   TASK_CONSOLE_CC_SWITCH_SOURCE,
   TASK_CONSOLE_DSH_CC_SWITCH_SOURCE
