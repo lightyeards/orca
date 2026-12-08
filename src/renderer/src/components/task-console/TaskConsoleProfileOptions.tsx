@@ -5,10 +5,15 @@ import type {
   TaskConsoleEffortLevel,
   TaskConsolePermissionMode
 } from '../../../../shared/task-console/task-console-types'
+import { DEFAULT_TASK_CONSOLE_AVATAR } from '../../../../shared/task-console/task-console-avatar'
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
 import { useTaskConsoleStore } from './task-console-store'
+import {
+  taskConsoleCredentialDraft,
+  type TaskConsoleCredentialDraft
+} from './TaskConsoleCredentialSettings'
 
-export type PresetDraft = {
+export type PresetDraft = TaskConsoleCredentialDraft & {
   id: string | null
   avatar: string
   handle: string
@@ -17,30 +22,21 @@ export type PresetDraft = {
   defaultModel: string
   effort: TaskConsoleEffortLevel
   permissionMode: TaskConsolePermissionMode
-  apiKey: string
-  authToken: string
-  baseUrl: string
-  configDir: string
   promptMdPath: string
   systemPrompt: string
 }
 
-export const PRESET_AVATARS = ['🤖', '🐳', '⚡', '🧠', '🦊', '🦉', '🛠️', '🔬']
-
 export function presetDraft(profile?: TaskConsoleAgentProfile): PresetDraft {
   return {
     id: profile?.id ?? null,
-    avatar: profile?.avatar ?? PRESET_AVATARS[0],
+    avatar: profile?.avatar ?? DEFAULT_TASK_CONSOLE_AVATAR,
     handle: profile?.handle ?? '',
     displayName: profile?.displayName ?? '',
     baseAgent: profile?.baseAgent ?? 'claude',
     defaultModel: profile?.defaultModel ?? '',
     effort: profile?.effort ?? 'high',
     permissionMode: profile?.permissionMode ?? 'default',
-    apiKey: profile?.envOverrides.ANTHROPIC_API_KEY ?? '',
-    authToken: profile?.envOverrides.ANTHROPIC_AUTH_TOKEN ?? '',
-    baseUrl: profile?.envOverrides.ANTHROPIC_BASE_URL ?? '',
-    configDir: profile?.envOverrides.CLAUDE_CONFIG_DIR ?? '',
+    ...taskConsoleCredentialDraft(profile?.envOverrides),
     promptMdPath: profile?.promptMdPath ?? '',
     systemPrompt: profile?.systemPrompt ?? ''
   }
@@ -107,7 +103,7 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
               </option>
               {profiles.map((p) => (
                 <option key={p.id} value={p.handle}>
-                  {p.avatar} @{p.handle} ({p.defaultModel})
+                  @{p.handle} ({p.defaultModel})
                 </option>
               ))}
               {DEFAULT_CONSOLE_AGENTS.map((a) => (
@@ -144,7 +140,7 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
               </option>
               {profiles.map((p) => (
                 <option key={p.id} value={p.handle}>
-                  {p.avatar} @{p.handle} ({p.defaultModel})
+                  @{p.handle} ({p.defaultModel})
                 </option>
               ))}
               {DEFAULT_CONSOLE_AGENTS.map((a) => (

@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS task_console_agent_profiles (
   id TEXT PRIMARY KEY,
   handle TEXT NOT NULL UNIQUE,
   display_name TEXT NOT NULL,
-  avatar TEXT NOT NULL DEFAULT '🤖',
+  avatar TEXT NOT NULL DEFAULT 'mascot:A1',
   system_prompt TEXT NOT NULL DEFAULT '',
   prompt_md_path TEXT,
   base_agent TEXT NOT NULL,

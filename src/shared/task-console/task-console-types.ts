@@ -11,6 +11,8 @@ export type TaskConsoleTaskKind = 'work' | 'reference'
 
 export type TaskConsoleEffortLevel = 'low' | 'medium' | 'high' | 'max'
 
+export type TaskConsoleCCSwitchProvider = { id: string; name: string }
+
 export type TaskConsolePermissionMode = 'default' | 'auto' | 'full'
 
 /**
@@ -23,7 +25,7 @@ export type TaskConsoleAgentProfile = {
   handle: string
   /** Display name, e.g. `Claude1 (DeepSeek)` */
   displayName: string
-  /** Avatar emoji or icon key */
+  /** Bundled mascot key, normalized inline PNG, or legacy emoji. */
   avatar: string
   /** Optional system prompt / role instructions (like Orca's New Bot dialog) */
   systemPrompt: string

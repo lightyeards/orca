@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { readTaskConsoleAvatar, saveWithTaskConsoleAvatar } from './task-console-avatar-files'
 import { openTaskConsoleDatabase, type TaskConsoleDatabase } from './task-console-db'
 import {
   loadTaskConsoleAttachmentPreview,
@@ -26,7 +27,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     const p1 = db.createProfile({
       handle: 'claude1',
       displayName: 'Claude1 (DeepSeek)',
-      avatar: '🐳',
+      avatar: '\u{1F433}',
       systemPrompt: '负责后端接口开发',
       baseAgent: 'claude',
       defaultModel: 'deepseek-v4.1-flash[1m]',
@@ -41,7 +42,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     const p2 = db.createProfile({
       handle: 'claude2',
       displayName: 'Claude2 (GLM)',
-      avatar: '⚡',
+      avatar: '\u26A1',
       baseAgent: 'claude',
       defaultModel: 'glm-4.7',
       effort: 'max',
@@ -150,6 +151,57 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     const preview = await loadTaskConsoleAttachmentPreview(tempDir, g1.id, storedAttachment)
     expect(preview.previewDataUrl).toBe('data:image/png;base64,iVBORw0KGgo=')
     expect(db.listGroups('claude1-0001').map((g) => g.id)).toEqual([g1.id])
+  })
+
+  it('persists bundled/custom avatars and preserves older emoji profiles', async () => {
+    const input = {
+      handle: 'artist',
+      displayName: 'Artist',
+      baseAgent: 'codex',
+      defaultModel: 'gpt'
+    }
+    const profile = db.createProfile(input)
+    expect(profile.avatar).toBe('mascot:A1')
+    expect(db.updateProfile(profile.id, { avatar: 'mascot:F1' })?.avatar).toBe('mascot:F1')
+    const legacy = db.createProfile({ ...input, handle: 'legacy', avatar: '\u{1F433}' })
+    const data =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAAAAADmVT4XAAAAJklEQVR4nO3BAQEAAACCIP+vbkhAAQAAAAAAAAAAAAAAAAAAAO8GQIAAAfnHrWYAAAAASUVORK5CYII='
+    const saved = await saveWithTaskConsoleAvatar(tempDir, { avatar: data }, async (patch) =>
+      db.updateProfile(profile.id, patch)
+    )
+    expect(saved?.avatar).toMatch(/^upload:/)
+    if (!saved) {
+      throw new Error('Profile was not updated')
+    }
+    const files = readdirSync(join(tempDir, 'avatars'))
+    expect(files).toEqual([`${saved.avatar.slice('upload:'.length)}.png`])
+    expect(await readTaskConsoleAvatar(tempDir, saved.avatar)).toBe(data)
+    expect(await readTaskConsoleAvatar(tempDir, 'upload:../../other-secret')).toBeNull()
+    expect(await readTaskConsoleAvatar(tempDir, 'file:///tmp/test.png')).toBeNull()
+    await expect(
+      saveWithTaskConsoleAvatar(tempDir, { avatar: data }, async () => null)
+    ).resolves.toBeNull()
+    expect(readdirSync(join(tempDir, 'avatars'))).toEqual(files)
+    db.close()
+    db = openTaskConsoleDatabase(tempDir)
+    expect(db.listProfiles().find((p) => p.id === profile.id)?.avatar).toBe(saved.avatar)
+    expect(await readTaskConsoleAvatar(tempDir, saved.avatar)).toBe(data)
+    expect(db.updateProfile(legacy.id, { displayName: 'Legacy' })?.avatar).toBe('\u{1F433}')
+    expect(db.updateProfile(profile.id, { avatar: 'mascot:F1' })?.avatar).toBe('mascot:F1')
+    for (const avatar of [
+      'https://example.com/evil.svg',
+      'data:image/svg+xml;base64,PHN2Zy8+',
+      'data:image/png;base64,PHN2Zy8+',
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAAC0lEQVR4nGNgAAEAAAYAAf6MZ8gAAAAASUVORK5CYII=',
+      `data:image/png;base64,${'a'.repeat(96 * 1024 + 4)}`
+    ]) {
+      await expect(
+        saveWithTaskConsoleAvatar(tempDir, { avatar }, async (patch) =>
+          db.updateProfile(profile.id, patch)
+        )
+      ).rejects.toThrow('Invalid Task Console avatar')
+    }
+    expect(db.listProfiles().find((p) => p.id === profile.id)?.avatar).toBe('mascot:F1')
   })
 
   it('pins independent gateway credentials and account homes across edits and restart', () => {

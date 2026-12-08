@@ -58,6 +58,8 @@ export const TASK_CONSOLE_IPC_CHANNELS = [
   'taskConsole:saveGlobalPrompt',
   'taskConsole:resolvePromptLayers',
   'taskConsole:listProfiles',
+  'taskConsole:listCCSwitchProviders',
+  'taskConsole:readAvatar',
   'taskConsole:createProfile',
   'taskConsole:updateProfile',
   'taskConsole:deleteProfile',

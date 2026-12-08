@@ -4,6 +4,7 @@ import type {
   TaskConsoleTask,
   TaskConsoleTaskStatus
 } from '../../../../shared/task-console/task-console-types'
+import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
 
 function statusDotClass(status: TaskConsoleTaskStatus): string {
@@ -28,6 +29,7 @@ export function TaskConsoleTopTabs({
   tasks: TaskConsoleTask[]
   openTabIds: string[]
 }): React.JSX.Element {
+  const profiles = useTaskConsoleStore((s) => s.profiles)
   const activeConsoleTabId = useTaskConsoleStore((s) => s.activeConsoleTabId)
   const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
   const closeTaskTab = useTaskConsoleStore((s) => s.closeTaskTab)
@@ -58,6 +60,7 @@ export function TaskConsoleTopTabs({
 
       {/* Dispatched agent task tabs */}
       {openTasks.map((task) => {
+        const profile = profiles.find((p) => p.id === task.profileId)
         const isActive = activeConsoleTabId === task.tabId
         return (
           <div
@@ -78,6 +81,7 @@ export function TaskConsoleTopTabs({
             }`}
           >
             <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
+            <TaskConsoleAgentAvatar avatar={profile?.avatar} className="size-4" />
             <span className="truncate font-medium">{task.title}</span>
             <button
               type="button"

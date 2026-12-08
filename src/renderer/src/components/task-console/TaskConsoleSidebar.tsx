@@ -176,7 +176,7 @@ export function TaskConsoleSidebar(): React.JSX.Element {
           >
             {profiles.map((p) => (
               <option key={p.id} value={p.handle}>
-                主控预设：{p.avatar} @{p.handle} ({p.defaultModel})
+                主控预设：@{p.handle} ({p.defaultModel})
               </option>
             ))}
             {DEFAULT_CONSOLE_AGENTS.map((agent) => (

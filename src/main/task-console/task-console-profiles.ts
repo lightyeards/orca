@@ -14,6 +14,7 @@ import {
   validateTaskConsoleEnvOverrides
 } from '../../shared/task-console/task-console-env-overrides'
 import { mapProfile, parseJsonObject, type ProfileRow } from './task-console-db-schema'
+import { normalizeTaskConsoleAvatar } from './task-console-avatar-validation'
 
 function validateProfileEnvironment(profile: TaskConsoleAgentProfile): void {
   const error = validateTaskConsoleEnvOverrides(profile.baseAgent, profile.envOverrides)
@@ -91,7 +92,7 @@ export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore)
         .toLowerCase()
         .replace(/[^a-z0-9_-]/g, ''),
       displayName: input.displayName.trim() || input.handle.trim(),
-      avatar: input.avatar?.trim() || '🤖',
+      avatar: normalizeTaskConsoleAvatar(input.avatar),
       systemPrompt: input.systemPrompt?.trim() ?? '',
       promptMdPath: input.promptMdPath?.trim() || null,
       baseAgent: input.baseAgent.trim().toLowerCase() || 'claude',
@@ -150,7 +151,9 @@ export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore)
         ...prev,
         ...(patch.handle !== undefined ? { handle: patch.handle.trim().toLowerCase() } : {}),
         ...(patch.displayName !== undefined ? { displayName: patch.displayName.trim() } : {}),
-        ...(patch.avatar !== undefined ? { avatar: patch.avatar } : {}),
+        ...(patch.avatar !== undefined && patch.avatar !== prev.avatar
+          ? { avatar: normalizeTaskConsoleAvatar(patch.avatar) }
+          : {}),
         ...(patch.systemPrompt !== undefined ? { systemPrompt: patch.systemPrompt } : {}),
         ...(patch.promptMdPath !== undefined ? { promptMdPath: patch.promptMdPath } : {}),
         ...(patch.baseAgent !== undefined
@@ -188,9 +191,14 @@ export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore)
     if (idx === -1) {
       return null
     }
+    const previous = snapshot.profiles[idx]
     const next: TaskConsoleAgentProfile = {
-      ...snapshot.profiles[idx],
+      ...previous,
       ...patch,
+      avatar:
+        patch.avatar === undefined || patch.avatar === previous.avatar
+          ? previous.avatar
+          : normalizeTaskConsoleAvatar(patch.avatar),
       updatedAt: now
     }
     validateProfileEnvironment(next)

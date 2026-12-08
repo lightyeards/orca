@@ -22,6 +22,7 @@ import {
   dispatchTaskConsoleMessage,
   triggerGroupWorktreeMerge
 } from './task-console-dispatcher'
+import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsolePreviewDrawer } from './TaskConsolePreviewDrawer'
 import { TaskConsolePromptOverlay } from './TaskConsolePromptOverlay'
 import { useTaskConsoleStore } from './task-console-store'
@@ -241,6 +242,7 @@ export function TaskConsoleMasterChat({
         <div className="border-b border-border bg-muted/20 px-4 py-2">
           <div className="flex flex-wrap gap-2">
             {tasks.map((task: TaskConsoleTask) => {
+              const profile = profiles.find((p) => p.id === task.profileId)
               const badge = STATUS_BADGE[task.status]
               const expanded = expandedTaskIds[task.id] === true
               return (
@@ -251,6 +253,9 @@ export function TaskConsoleMasterChat({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 truncate">
+                      {profile ? (
+                        <TaskConsoleAgentAvatar avatar={profile.avatar} className="size-5" />
+                      ) : null}
                       <span className="font-mono font-semibold text-primary">@{task.alias}</span>
                       <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}>
                         {badge.label}
@@ -342,12 +347,21 @@ export function TaskConsoleMasterChat({
             {messages.map((msg) => {
               const isUser = msg.senderKind === 'user'
               const linkedTask = msg.taskId ? tasks.find((t) => t.id === msg.taskId) : undefined
+              const senderProfile =
+                msg.senderKind === 'master'
+                  ? profiles.find((p) => p.handle === group.masterAgent)
+                  : msg.senderKind === 'agent'
+                    ? profiles.find((p) => p.id === linkedTask?.profileId)
+                    : undefined
               return (
                 <div
                   key={msg.id}
                   className={`flex flex-col gap-1 ${isUser ? 'items-end' : 'items-start'}`}
                 >
                   <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    {senderProfile ? (
+                      <TaskConsoleAgentAvatar avatar={senderProfile.avatar} className="size-4" />
+                    ) : null}
                     <span>
                       {isUser
                         ? msg.targetAlias === 'master'
@@ -416,17 +430,34 @@ export function TaskConsoleMasterChat({
             data-testid="task-console-autocomplete"
             className="absolute right-4 bottom-full left-4 z-20 mx-auto mb-1 max-w-3xl overflow-hidden rounded-lg border border-border bg-popover shadow-lg"
           >
-            {autocompleteItems.map((item) => (
-              <button
-                key={item.mention}
-                type="button"
-                onClick={() => applyAutocomplete(item.mention)}
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-accent"
-              >
-                <span className="font-mono font-semibold text-primary">{item.label}</span>
-                <span className="truncate text-muted-foreground">{item.description}</span>
-              </button>
-            ))}
+            {autocompleteItems.map((item) => {
+              const existingTask =
+                item.kind === 'followup'
+                  ? tasks.find((task) => item.mention === `@${task.alias}`)
+                  : undefined
+              const profile =
+                item.kind === 'followup'
+                  ? profiles.find((entry) => entry.id === existingTask?.profileId)
+                  : item.kind === 'spawn'
+                    ? profiles.find((entry) => entry.handle === item.agent)
+                    : undefined
+              return (
+                <button
+                  key={item.mention}
+                  type="button"
+                  onClick={() => applyAutocomplete(item.mention)}
+                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-accent"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5 font-mono font-semibold text-primary">
+                    {item.kind !== 'route' ? (
+                      <TaskConsoleAgentAvatar avatar={profile?.avatar} className="size-5" />
+                    ) : null}
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span className="truncate text-muted-foreground">{item.description}</span>
+                </button>
+              )
+            })}
           </div>
         ) : null}
 

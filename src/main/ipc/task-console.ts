@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { join } from 'node:path'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { listTaskConsoleCCSwitchProviders } from '../task-console/task-console-cc-switch'
 import { callTaskConsoleStorage } from '../task-console/task-console-storage-client'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type {
@@ -11,6 +12,10 @@ import {
   loadTaskConsoleAttachmentPreview,
   saveTaskConsoleAttachment
 } from '../task-console/task-console-attachments'
+import {
+  readTaskConsoleAvatar,
+  saveWithTaskConsoleAvatar
+} from '../task-console/task-console-avatar-files'
 import { prepareGroupWorktreeMerge } from '../task-console/task-console-worktree-merge'
 import type {
   AppendTaskConsoleMessageInput,
@@ -56,16 +61,24 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     ) => storage('resolvePromptLayers', args)
   )
 
+  ipc.handle('taskConsole:listCCSwitchProviders', () => listTaskConsoleCCSwitchProviders())
   ipc.handle('taskConsole:listProfiles', () => storage('listProfiles'))
+  ipc.handle('taskConsole:readAvatar', (_event, reference: unknown) =>
+    readTaskConsoleAvatar(getTaskConsoleBaseDir(), reference)
+  )
 
   ipc.handle('taskConsole:createProfile', (_event, input: CreateTaskConsoleProfileInput) =>
-    storage('createProfile', input)
+    saveWithTaskConsoleAvatar(getTaskConsoleBaseDir(), input, (fields) =>
+      storage('createProfile', fields)
+    )
   )
 
   ipc.handle(
     'taskConsole:updateProfile',
     (_event, args: { profileId: string; patch: UpdateTaskConsoleProfilePatch }) =>
-      storage('updateProfile', args.profileId, args.patch)
+      saveWithTaskConsoleAvatar(getTaskConsoleBaseDir(), args.patch, (fields) =>
+        storage('updateProfile', args.profileId, fields)
+      )
   )
 
   ipc.handle('taskConsole:deleteProfile', (_event, args: { profileId: string }) =>

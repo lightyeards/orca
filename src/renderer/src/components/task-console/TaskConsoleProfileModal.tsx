@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,16 +13,21 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { validateTaskConsoleEnvOverrides } from '../../../../shared/task-console/task-console-env-overrides'
 import type { TaskConsoleAgentProfile } from '../../../../shared/task-console/task-console-types'
+import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+import { TaskConsoleAvatarPicker } from './TaskConsoleAvatarPicker'
+import { taskConsoleAvatarFromFile } from './task-console-avatar-upload'
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
 import {
-  PRESET_AVATARS,
   presetDraft,
   TaskConsoleProfileOptions,
   type PresetDraft
 } from './TaskConsoleProfileOptions'
 import { useTaskConsoleStore } from './task-console-store'
+import {
+  TaskConsoleCredentialSettings,
+  taskConsoleCredentialOverrides
+} from './TaskConsoleCredentialSettings'
 
-const AVATARS = PRESET_AVATARS
 const EFFORTS = ['low', 'medium', 'high', 'max'] as const
 const SELECT_STYLE = 'h-9 rounded-md border border-input bg-background px-2 text-sm'
 
@@ -37,6 +42,9 @@ export function TaskConsoleProfileModal({
   const profiles = useTaskConsoleStore((state) => state.profiles)
   const loadProfiles = useTaskConsoleStore((state) => state.loadProfiles)
   const [draft, setDraft] = useState(presetDraft)
+  const avatarReadId = useRef(0)
+  const [readingAvatar, setReadingAvatar] = useState(false)
+  const [avatarError, setAvatarError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -46,7 +54,14 @@ export function TaskConsoleProfileModal({
     }
   }, [loadProfiles, open])
 
+  const cancelAvatarRead = (): void => {
+    avatarReadId.current += 1
+    setReadingAvatar(false)
+    setAvatarError(false)
+  }
+
   const selectProfile = (profile?: TaskConsoleAgentProfile): void => {
+    cancelAvatarRead()
     setDraft(presetDraft(profile))
     setError(null)
   }
@@ -55,27 +70,61 @@ export function TaskConsoleProfileModal({
   const showError = (reason: unknown): void =>
     setError(reason instanceof Error ? reason.message : String(reason))
 
+  const uploadAvatar = async (file: File): Promise<void> => {
+    const id = ++avatarReadId.current
+    setReadingAvatar(true)
+    setAvatarError(false)
+    try {
+      const avatar = await taskConsoleAvatarFromFile(file)
+      if (avatarReadId.current === id) {
+        patch({ avatar })
+      }
+    } catch {
+      if (avatarReadId.current === id) {
+        setAvatarError(true)
+      }
+    } finally {
+      if (avatarReadId.current === id) {
+        setReadingAvatar(false)
+      }
+    }
+  }
+
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
     const api = window.api?.taskConsole
-    if (!api || saving) {
+    if (!api || saving || readingAvatar) {
       return
     }
     setError(null)
-    const { id, baseUrl, apiKey, authToken, configDir, promptMdPath, ...fields } = draft
+    const {
+      id,
+      credentialMode,
+      baseUrl,
+      apiKey,
+      authToken,
+      configDir,
+      ccSwitchProvider,
+      promptMdPath,
+      ...fields
+    } = draft
+    if (
+      fields.baseAgent === 'claude' &&
+      credentialMode === 'cc-switch' &&
+      !ccSwitchProvider.trim()
+    ) {
+      setError(t('settings.taskConsole.credentialsPickProvider', 'Select a provider'))
+      return
+    }
     const defaultModel = fields.defaultModel.trim()
-    const envOverrides =
-      fields.baseAgent === 'claude'
-        ? {
-            ...(baseUrl.trim() ? { ANTHROPIC_BASE_URL: baseUrl.trim() } : {}),
-            ...(apiKey.trim() ? { ANTHROPIC_API_KEY: apiKey.trim() } : {}),
-            ...(authToken.trim() ? { ANTHROPIC_AUTH_TOKEN: authToken.trim() } : {}),
-            ...(configDir.trim() ? { CLAUDE_CONFIG_DIR: configDir.trim() } : {}),
-            ...(defaultModel
-              ? { ANTHROPIC_MODEL: defaultModel, CLAUDE_CODE_SUBAGENT_MODEL: defaultModel }
-              : {})
-          }
-        : {}
+    const envOverrides = taskConsoleCredentialOverrides(fields.baseAgent, defaultModel, {
+      credentialMode,
+      ccSwitchProvider,
+      baseUrl,
+      apiKey,
+      authToken,
+      configDir
+    })
     const validationError = validateTaskConsoleEnvOverrides(fields.baseAgent, envOverrides)
     if (validationError) {
       setError(validationError)
@@ -122,6 +171,7 @@ export function TaskConsoleProfileModal({
       open={open}
       onOpenChange={(next) => {
         if (!next) {
+          cancelAvatarRead()
           onClose()
         }
       }}
@@ -151,7 +201,7 @@ export function TaskConsoleProfileModal({
                 data-testid={`profile-row-${profile.handle}`}
                 className="flex items-center gap-2 px-3 py-2 text-sm"
               >
-                <span>{profile.avatar}</span>
+                <TaskConsoleAgentAvatar avatar={profile.avatar} />
                 <span className="min-w-0 flex-1 truncate">
                   <span className="font-medium">@{profile.handle}</span> {profile.displayName}
                 </span>
@@ -194,19 +244,19 @@ export function TaskConsoleProfileModal({
               </Button>
             ) : null}
           </div>
-          <div className="grid gap-3 sm:grid-cols-[auto_1fr_1fr]">
-            <label className="grid gap-1.5 text-sm">
-              {t('settings.taskConsole.avatar', 'Avatar')}
-              <select
-                className={SELECT_STYLE}
-                value={draft.avatar}
-                onChange={(e) => patch({ avatar: e.target.value })}
-              >
-                {Array.from(new Set([draft.avatar, ...AVATARS])).map((avatar) => (
-                  <option key={avatar}>{avatar}</option>
-                ))}
-              </select>
-            </label>
+          <TaskConsoleAvatarPicker
+            key={draft.id ?? 'new'}
+            value={draft.avatar}
+            readingAvatar={readingAvatar}
+            avatarError={avatarError}
+            disabled={saving}
+            onPick={(avatar) => {
+              cancelAvatarRead()
+              patch({ avatar })
+            }}
+            onUpload={(file) => void uploadAvatar(file)}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm">
               {t('settings.taskConsole.handle', 'Agent handle')}
               <Input
@@ -291,52 +341,7 @@ export function TaskConsoleProfileModal({
               </select>
             </label>
           </div>
-          {draft.baseAgent === 'claude' ? (
-            <fieldset className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2">
-              <legend className="px-1 text-sm">
-                {t('settings.taskConsole.gateway', 'Claude gateway')}
-              </legend>
-              <label className="grid gap-1.5 text-sm sm:col-span-2">
-                ANTHROPIC_BASE_URL
-                <Input
-                  data-testid="profile-base-url-input"
-                  type="url"
-                  value={draft.baseUrl}
-                  onChange={(e) => patch({ baseUrl: e.target.value })}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm">
-                ANTHROPIC_API_KEY
-                <Input
-                  data-testid="profile-api-key-input"
-                  type="password"
-                  autoComplete="off"
-                  value={draft.apiKey}
-                  onChange={(e) => patch({ apiKey: e.target.value })}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm">
-                ANTHROPIC_AUTH_TOKEN
-                <Input
-                  type="password"
-                  autoComplete="off"
-                  value={draft.authToken}
-                  onChange={(e) => patch({ authToken: e.target.value })}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm sm:col-span-2">
-                CLAUDE_CONFIG_DIR
-                <Input
-                  value={draft.configDir}
-                  onChange={(e) => patch({ configDir: e.target.value })}
-                  placeholder={t(
-                    'settings.taskConsole.configDirectory',
-                    'Absolute path to a separate Claude configuration directory'
-                  )}
-                />
-              </label>
-            </fieldset>
-          ) : null}
+          <TaskConsoleCredentialSettings agent={draft.baseAgent} draft={draft} change={patch} />
           <label className="grid gap-1.5 text-sm">
             {t('settings.taskConsole.instructionsFile', 'Instructions file')}
             <Input
@@ -361,7 +366,7 @@ export function TaskConsoleProfileModal({
             <Button
               data-testid="profile-save-btn"
               type="submit"
-              disabled={saving || !draft.handle.trim()}
+              disabled={saving || readingAvatar || !draft.handle.trim()}
             >
               {saving
                 ? t('settings.taskConsole.saving', 'Saving…')

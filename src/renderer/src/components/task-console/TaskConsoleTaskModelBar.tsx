@@ -5,6 +5,7 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import { switchTaskModelOrProfile } from './task-console-dispatcher'
+import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
 
 const QUICK_FLAGSHIP_MODELS = [
@@ -22,6 +23,7 @@ const QUICK_FLAGSHIP_MODELS = [
  */
 export function TaskConsoleTaskModelBar({ task }: { task: TaskConsoleTask }): React.JSX.Element {
   const profiles = useTaskConsoleStore((s) => s.profiles)
+  const activeProfile = profiles.find((p) => p.id === task.profileId)
   const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
   const setError = useTaskConsoleStore((s) => s.setError)
 
@@ -62,6 +64,9 @@ export function TaskConsoleTaskModelBar({ task }: { task: TaskConsoleTask }): Re
           <ArrowLeft className="size-3.5" />
           <span>总控</span>
         </button>
+        {activeProfile ? (
+          <TaskConsoleAgentAvatar avatar={activeProfile.avatar} className="size-4" />
+        ) : null}
         <span className="font-mono font-semibold text-primary">@{task.alias}</span>
         {task.branchName ? (
           <span className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
@@ -96,7 +101,7 @@ export function TaskConsoleTaskModelBar({ task }: { task: TaskConsoleTask }): Re
             <option value="">预设：默认 ({task.agent})</option>
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.avatar} @{p.handle} ({p.defaultModel})
+                @{p.handle} ({p.defaultModel})
               </option>
             ))}
           </select>

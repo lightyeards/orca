@@ -10,6 +10,7 @@ import type {
   SaveTaskConsoleAttachmentInput,
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
+  TaskConsoleCCSwitchProvider,
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
@@ -29,6 +30,8 @@ export type TaskConsolePreloadApi = {
     groupId?: string | null
     profileId?: string | null
   }) => Promise<ResolvedTaskConsolePromptLayers>
+  readAvatar: (reference: string) => Promise<string | null>
+  listCCSwitchProviders: () => Promise<TaskConsoleCCSwitchProvider[]>
   listProfiles: () => Promise<TaskConsoleAgentProfile[]>
   createProfile: (input: CreateTaskConsoleProfileInput) => Promise<TaskConsoleAgentProfile>
   updateProfile: (args: {

@@ -1,9 +1,12 @@
 import React from 'react'
-import { ArrowUpRight, Eye, Forward, GitBranch, X } from 'lucide-react'
+import { ArrowUpRight, Forward, GitBranch, X } from 'lucide-react'
 import type {
   TaskConsoleMessage,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
+
+import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+import { useTaskConsoleStore } from './task-console-store'
 
 /**
  * Right-side sliding preview drawer inside the Master Console.
@@ -23,6 +26,7 @@ export function TaskConsolePreviewDrawer({
   onJumpToTab: (task: TaskConsoleTask) => void
   onReferenceInComposer: (alias: string) => void
 }): React.JSX.Element | null {
+  const profile = useTaskConsoleStore((s) => s.profiles.find((p) => p.id === task?.profileId))
   if (!task) {
     return null
   }
@@ -38,7 +42,7 @@ export function TaskConsolePreviewDrawer({
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
         <div className="flex items-center gap-2 truncate">
-          <Eye className="size-4 shrink-0 text-primary" />
+          <TaskConsoleAgentAvatar avatar={profile?.avatar} />
           <span className="font-mono text-xs font-semibold text-primary">@{task.alias}</span>
           <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
             {task.taskKind === 'reference' ? '只读核验/评审' : '独立 Worktree'}
@@ -82,7 +86,9 @@ export function TaskConsolePreviewDrawer({
 
         {relatedMessages.length > 0 ? (
           <div className="space-y-1.5">
-            <div className="font-medium text-foreground">相关群聊记录 ({relatedMessages.length})</div>
+            <div className="font-medium text-foreground">
+              相关群聊记录 ({relatedMessages.length})
+            </div>
             <div className="space-y-2">
               {relatedMessages.map((msg) => (
                 <div
