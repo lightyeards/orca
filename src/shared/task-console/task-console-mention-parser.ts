@@ -253,3 +253,77 @@ export function buildTaskConsoleAutocomplete(
 
   return items
 }
+
+const REFERENCE_MENTION_RE = /@([a-zA-Z][a-zA-Z0-9_-]*)/g
+const READ_ONLY_REVIEW_INTENT_RE =
+  /(评审|审查|核对|检查|评估|复核|挑刺|看下|看看.*(遗漏|风险|问题|结论)|review|audit|check|verify)/i
+
+/**
+ * Extract existing task aliases referenced inside a prompt body, e.g.:
+ * `@dsh 核对一下 @claude1-0001 的改动` -> ['claude1-0001']
+ */
+export function extractReferencedTaskAliases(
+  prompt: string,
+  existingAliases: readonly string[]
+): string[] {
+  if (!prompt || existingAliases.length === 0) {
+    return []
+  }
+  const byLower = new Map(existingAliases.map((a) => [a.toLowerCase(), a]))
+  const found: string[] = []
+  const seen = new Set<string>()
+  for (const match of prompt.matchAll(REFERENCE_MENTION_RE)) {
+    const canonical = byLower.get(match[1].toLowerCase())
+    if (canonical && !seen.has(canonical)) {
+      seen.add(canonical)
+      found.push(canonical)
+    }
+  }
+  return found
+}
+
+/**
+ * Determine whether a newly spawned task referencing existing task(s) is a read-only
+ * review/check/plan-evaluation task (gets a numbered alias like `dsh0001`, mounts the
+ * referenced worktree read-only, and does NOT create a redundant Git branch for merging).
+ */
+export function isReadOnlyReferenceIntent(
+  prompt: string,
+  referencedAliases: readonly string[]
+): boolean {
+  return referencedAliases.length > 0 && READ_ONLY_REVIEW_INTENT_RE.test(prompt)
+}
+
+/**
+ * Build structured cross-agent reference context injected when one agent evaluates
+ * or builds upon another task's output.
+ */
+export function buildCrossAgentReferenceContext(
+  referencedTasks: readonly {
+    alias: string
+    agent: string
+    prompt: string
+    lastSummary: string | null
+    worktreePath: string | null
+    branchName: string | null
+  }[],
+  readOnly: boolean
+): string {
+  if (referencedTasks.length === 0) {
+    return ''
+  }
+  const blocks = referencedTasks.map((task) => {
+    const lines = [
+      `### 引用任务 @${task.alias} (${task.agent})`,
+      `- 原始任务：${task.prompt}`,
+      `- 工作目录：${task.worktreePath ?? '未分配'}`,
+      `- 分支：${task.branchName ?? '无独立分支'}`,
+      `- 最新结论摘要：${task.lastSummary ?? '（尚未生成摘要，请直接检查其工作目录改动）'}`
+    ]
+    return lines.join('\n')
+  })
+  const guard = readOnly
+    ? '[只读核验约束] 本次为跨智能体核验/评审任务，请直接在被引用任务的工作目录只读检查（可运行 git diff / 只读测试），不要修改业务代码或新建分支。'
+    : '[跨智能体参考上下文] 请结合以下被引用任务的结论继续执行。'
+  return `${guard}\n\n${blocks.join('\n\n')}`
+}

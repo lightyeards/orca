@@ -70,6 +70,7 @@ type TaskRow = {
   session_id: string | null
   tab_id: string
   surface: TaskConsoleTask['surface']
+  task_kind: TaskConsoleTask['taskKind']
   last_summary: string | null
   error_message: string | null
   created_at: number
@@ -135,6 +136,7 @@ CREATE TABLE IF NOT EXISTS task_console_tasks (
   session_id TEXT,
   tab_id TEXT NOT NULL,
   surface TEXT NOT NULL,
+  task_kind TEXT NOT NULL DEFAULT 'work',
   last_summary TEXT,
   error_message TEXT,
   created_at INTEGER NOT NULL,
@@ -223,6 +225,7 @@ function mapTask(row: TaskRow): TaskConsoleTask {
     sessionId: row.session_id,
     tabId: row.tab_id,
     surface: row.surface,
+    taskKind: row.task_kind ?? 'work',
     lastSummary: row.last_summary,
     errorMessage: row.error_message,
     createdAt: row.created_at,
@@ -637,6 +640,7 @@ export class TaskConsoleDatabase {
       sessionId: input.sessionId ?? null,
       tabId: input.tabId,
       surface: input.surface ?? 'native-chat',
+      taskKind: input.taskKind ?? 'work',
       lastSummary: null,
       errorMessage: null,
       createdAt: now,
@@ -647,8 +651,8 @@ export class TaskConsoleDatabase {
       this.db
         .prepare(
           `INSERT INTO task_console_tasks
-           (id, group_id, alias, agent, profile_id, model, effort, title, prompt, status, worktree_id, worktree_path, branch_name, session_id, tab_id, surface, last_summary, error_message, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, group_id, alias, agent, profile_id, model, effort, title, prompt, status, worktree_id, worktree_path, branch_name, session_id, tab_id, surface, task_kind, last_summary, error_message, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           task.id,
@@ -667,6 +671,7 @@ export class TaskConsoleDatabase {
           task.sessionId,
           task.tabId,
           task.surface,
+          task.taskKind,
           task.lastSummary,
           task.errorMessage,
           task.createdAt,

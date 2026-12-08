@@ -42,7 +42,8 @@ export async function prepareGroupWorktreeMerge(
   const { group, tasks } = detail
   const worktreePath = group.repoPath
   const eligibleTasks = tasks.filter(
-    (task) => task.branchName && task.worktreePath && task.status !== 'error'
+    (task) =>
+      task.taskKind !== 'reference' && task.branchName && task.worktreePath && task.status !== 'error'
   )
 
   const branchesToMerge = await Promise.all(

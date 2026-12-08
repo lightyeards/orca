@@ -3,7 +3,10 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import {
   allocateNextAgentAlias,
+  buildCrossAgentReferenceContext,
   deriveTaskTitle,
+  extractReferencedTaskAliases,
+  isReadOnlyReferenceIntent,
   parseTaskConsoleInput
 } from '../../../../shared/task-console/task-console-mention-parser'
 import { buildGroupMergePrompt } from '../../../../shared/task-console/task-console-merge-prompt'
@@ -247,25 +250,40 @@ export async function dispatchTaskConsoleMessage(params: {
     const underlyingAgent = profile?.baseAgent ?? parsed.agent
     const alias = allocateNextAgentAlias(parsed.agent, existingAliases)
     const tabId = `tc_tab_${detail.group.id}_${alias}`
-    const branchName = `tc/${detail.group.id.replace(/^tcg_/, '')}/${alias}`
     const title = deriveTaskTitle(alias, parsed.prompt || '图片任务')
 
-    let worktreeId: string | null = detail.group.workspaceId
-    let worktreePath: string | null = detail.group.repoPath
+    const referencedAliases = extractReferencedTaskAliases(parsed.prompt, existingAliases)
+    const referencedTasks = referencedAliases
+      .map((refAlias) => detail.tasks.find((t) => t.alias === refAlias))
+      .filter((t): t is TaskConsoleTask => Boolean(t))
+    const readOnlyRef = isReadOnlyReferenceIntent(parsed.prompt, referencedAliases)
+    const taskKind = readOnlyRef ? 'reference' : 'work'
 
-    try {
-      const worktreeResult = (await window.api?.worktrees?.create({
-        repoId: detail.group.repoId,
-        name: `${detail.group.id.slice(-4)}-${alias}`,
-        branchName,
-        baseBranch: detail.group.baseBranch
-      } as Parameters<typeof window.api.worktrees.create>[0])) as
-        | { worktree?: { id?: string; path?: string }; id?: string; path?: string }
-        | undefined
-      worktreeId = worktreeResult?.worktree?.id ?? worktreeResult?.id ?? worktreeId
-      worktreePath = worktreeResult?.worktree?.path ?? worktreeResult?.path ?? worktreePath
-    } catch {
-      // Offline/dev mock fallback
+    let branchName: string | null = readOnlyRef
+      ? null
+      : `tc/${detail.group.id.replace(/^tcg_/, '')}/${alias}`
+    let worktreeId: string | null = readOnlyRef
+      ? (referencedTasks[0]?.worktreeId ?? detail.group.workspaceId)
+      : detail.group.workspaceId
+    let worktreePath: string | null = readOnlyRef
+      ? (referencedTasks[0]?.worktreePath ?? detail.group.repoPath)
+      : detail.group.repoPath
+
+    if (!readOnlyRef && branchName) {
+      try {
+        const worktreeResult = (await window.api?.worktrees?.create({
+          repoId: detail.group.repoId,
+          name: `${detail.group.id.slice(-4)}-${alias}`,
+          branchName,
+          baseBranch: detail.group.baseBranch
+        } as Parameters<typeof window.api.worktrees.create>[0])) as
+          | { worktree?: { id?: string; path?: string }; id?: string; path?: string }
+          | undefined
+        worktreeId = worktreeResult?.worktree?.id ?? worktreeResult?.id ?? worktreeId
+        worktreePath = worktreeResult?.worktree?.path ?? worktreeResult?.path ?? worktreePath
+      } catch {
+        // Offline/dev mock fallback
+      }
     }
 
     const session = await createStructuredSessionSafe({
@@ -292,7 +310,8 @@ export async function dispatchTaskConsoleMessage(params: {
       branchName,
       sessionId: session.sessionId,
       tabId,
-      surface: session.surface
+      surface: session.surface,
+      taskKind
     })
     store.upsertTask(task)
 
@@ -320,10 +339,10 @@ export async function dispatchTaskConsoleMessage(params: {
     } catch {
       // Fall back to inline profile systemPrompt if IPC resolution is unavailable.
     }
+    const refContext = buildCrossAgentReferenceContext(referencedTasks, readOnlyRef)
     const taskBody = parsed.prompt || '请结合附带图片完成任务。'
-    const fullPrompt = composedSystemBlock
-      ? `${composedSystemBlock}\n\n---\n[当前任务]\n${taskBody}`
-      : taskBody
+    const promptParts = [composedSystemBlock, refContext, `[当前任务]\n${taskBody}`].filter(Boolean)
+    const fullPrompt = promptParts.join('\n\n---\n')
 
     if (session.sessionId) {
       const sent = await sendTurnToSessionSafe({
@@ -382,10 +401,22 @@ export async function dispatchTaskConsoleMessage(params: {
       store.upsertTask(updatedRunning)
     }
 
+    const followupRefAliases = extractReferencedTaskAliases(parsed.prompt, existingAliases).filter(
+      (a) => a !== targetTask.alias
+    )
+    const followupRefTasks = followupRefAliases
+      .map((refAlias) => detail.tasks.find((t) => t.alias === refAlias))
+      .filter((t): t is TaskConsoleTask => Boolean(t))
+    const followupRefContext = buildCrossAgentReferenceContext(followupRefTasks, false)
+    const followupBody = parsed.prompt || '请查看补充图片并继续。'
+    const finalFollowupText = followupRefContext
+      ? `${followupRefContext}\n\n---\n[补充指令]\n${followupBody}`
+      : followupBody
+
     if (targetTask.sessionId) {
       await sendTurnToSessionSafe({
         sessionId: targetTask.sessionId,
-        text: parsed.prompt || '请查看补充图片并继续。',
+        text: finalFollowupText,
         attachments: params.attachments,
         model: targetTask.model,
         effort: targetTask.effort

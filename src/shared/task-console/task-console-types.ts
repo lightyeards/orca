@@ -4,6 +4,8 @@ export type TaskConsoleTaskStatus = 'pending' | 'running' | 'waiting_input' | 'c
 
 export type TaskConsoleTaskSurface = 'native-chat' | 'terminal'
 
+export type TaskConsoleTaskKind = 'work' | 'reference'
+
 export type TaskConsoleEffortLevel = 'low' | 'medium' | 'high' | 'max'
 
 export type TaskConsolePermissionMode = 'default' | 'auto' | 'full'
@@ -98,6 +100,7 @@ export type TaskConsoleTask = {
   sessionId: string | null
   tabId: string
   surface: TaskConsoleTaskSurface
+  taskKind: TaskConsoleTaskKind
   lastSummary: string | null
   errorMessage: string | null
   createdAt: number
@@ -164,6 +167,7 @@ export type CreateTaskConsoleTaskInput = {
   sessionId?: string | null
   tabId: string
   surface?: TaskConsoleTaskSurface
+  taskKind?: TaskConsoleTaskKind
 }
 
 export type UpdateTaskConsoleTaskPatch = {

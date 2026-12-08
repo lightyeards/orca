@@ -28,6 +28,7 @@ type TaskConsoleState = {
   /** Task tabIds currently open in the top tab bar (Master tab is always pinned first). */
   openTabIdsByGroup: Record<string, string[]>
   activeTabId: string
+  previewTaskId: string | null
   routingMode: TaskConsoleRoutingMode
   pendingPrompts: TaskConsolePendingPrompt[]
   pendingRouteContexts: Record<string, PendingRouteContext>
@@ -42,6 +43,8 @@ type TaskConsoleState = {
   loadGroups: (query?: string) => Promise<void>
   selectGroup: (groupId: string) => Promise<void>
   setActiveTabId: (tabId: string) => void
+  openTaskPreview: (taskId: string) => void
+  closeTaskPreview: () => void
   openAndFocusTaskTab: (task: TaskConsoleTask) => void
   closeTaskTab: (tabId: string) => void
   upsertTask: (task: TaskConsoleTask) => void
@@ -60,6 +63,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   detail: null,
   openTabIdsByGroup: {},
   activeTabId: MASTER_TAB_ID,
+  previewTaskId: null,
   routingMode: 'master',
   pendingPrompts: [],
   pendingRouteContexts: {},
@@ -159,6 +163,8 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   },
 
   setActiveTabId: (tabId) => set({ activeTabId: tabId }),
+  openTaskPreview: (taskId) => set({ previewTaskId: taskId }),
+  closeTaskPreview: () => set({ previewTaskId: null }),
 
   openAndFocusTaskTab: (task) =>
     set((state) => {

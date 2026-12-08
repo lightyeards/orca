@@ -3,6 +3,8 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
+  Eye,
+  Forward,
   GitMerge,
   ImagePlus,
   Send,
@@ -20,6 +22,7 @@ import {
   dispatchTaskConsoleMessage,
   triggerGroupWorktreeMerge
 } from './task-console-dispatcher'
+import { TaskConsolePreviewDrawer } from './TaskConsolePreviewDrawer'
 import { TaskConsolePromptOverlay } from './TaskConsolePromptOverlay'
 import { useTaskConsoleStore } from './task-console-store'
 
@@ -58,6 +61,9 @@ export function TaskConsoleMasterChat({
   const profiles = useTaskConsoleStore((s) => s.profiles)
   const routingMode = useTaskConsoleStore((s) => s.routingMode)
   const setRoutingMode = useTaskConsoleStore((s) => s.setRoutingMode)
+  const previewTaskId = useTaskConsoleStore((s) => s.previewTaskId)
+  const openTaskPreview = useTaskConsoleStore((s) => s.openTaskPreview)
+  const closeTaskPreview = useTaskConsoleStore((s) => s.closeTaskPreview)
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
   const [sending, setSending] = useState(false)
@@ -177,15 +183,23 @@ export function TaskConsoleMasterChat({
     setExpandedTaskIds((prev) => ({ ...prev, [taskId]: !prev[taskId] }))
   }
 
-  const completedCount = tasks.filter((t) => t.status === 'completed').length
+  const completedCount = tasks.filter((t) => t.taskKind !== 'reference' && t.status === 'completed').length
+  const mergeableCount = tasks.filter((t) => t.taskKind !== 'reference').length
+  const previewTask = previewTaskId ? tasks.find((t) => t.id === previewTaskId) ?? null : null
+
+  const insertReferenceInComposer = (alias: string): void => {
+    setInput((prev) => (prev.trim() ? `${prev} @${alias} ` : `@ 参考 @${alias}：`))
+    textareaRef.current?.focus()
+  }
 
   return (
     <div
       data-testid="task-console-master-panel"
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
-      className="flex h-full min-h-0 flex-1 flex-col bg-background"
+      className="flex h-full min-h-0 flex-1 flex-row overflow-hidden bg-background"
     >
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {/* Header bar with group metadata & one-click worktree merge */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
         <div>
@@ -216,7 +230,7 @@ export function TaskConsoleMasterChat({
             <span>
               {merging
                 ? '正在发起合并...'
-                : `合并本组 Worktree (${completedCount}/${tasks.length})`}
+                : `合并本组 Worktree (${completedCount}/${mergeableCount})`}
             </span>
           </button>
         </div>
@@ -242,15 +256,37 @@ export function TaskConsoleMasterChat({
                         {badge.label}
                       </span>
                     </div>
-                    <button
-                      data-testid={`task-console-jump-${task.alias}`}
-                      type="button"
-                      onClick={() => openAndFocusTaskTab(task)}
-                      className="flex shrink-0 items-center gap-0.5 rounded border border-border px-2 py-0.5 text-[11px] text-foreground hover:bg-accent"
-                    >
-                      <span>跳转</span>
-                      <ArrowUpRight className="size-3" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        data-testid={`task-console-preview-btn-${task.alias}`}
+                        type="button"
+                        title="在右侧侧边栏预览完整结论"
+                        onClick={() => openTaskPreview(task.id)}
+                        className="flex items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent"
+                      >
+                        <Eye className="size-3" />
+                        <span>预览</span>
+                      </button>
+                      <button
+                        data-testid={`task-console-ref-btn-${task.alias}`}
+                        type="button"
+                        title="引用给其他智能体评审或继续执行"
+                        onClick={() => insertReferenceInComposer(task.alias)}
+                        className="flex items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent"
+                      >
+                        <Forward className="size-3" />
+                        <span>引用</span>
+                      </button>
+                      <button
+                        data-testid={`task-console-jump-${task.alias}`}
+                        type="button"
+                        onClick={() => openAndFocusTaskTab(task)}
+                        className="flex items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent"
+                      >
+                        <span>跳转</span>
+                        <ArrowUpRight className="size-3" />
+                      </button>
+                    </div>
                   </div>
                   <p className="truncate text-muted-foreground">{task.prompt || task.title}</p>
                   {task.branchName ? (
@@ -508,6 +544,15 @@ export function TaskConsoleMasterChat({
           </div>
         </div>
       </div>
+      </div>
+
+      <TaskConsolePreviewDrawer
+        task={previewTask}
+        messages={messages}
+        onClose={closeTaskPreview}
+        onJumpToTab={openAndFocusTaskTab}
+        onReferenceInComposer={insertReferenceInComposer}
+      />
     </div>
   )
 }

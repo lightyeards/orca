@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   allocateNextAgentAlias,
+  buildCrossAgentReferenceContext,
+  extractReferencedTaskAliases,
+  isReadOnlyReferenceIntent,
   buildTaskConsoleAutocomplete,
   deriveTaskTitle,
   parseTaskConsoleInput
@@ -99,6 +102,33 @@ describe('task-console-mention-parser', () => {
       'claude1-0001 · 修复按钮对齐'
     )
     expect(deriveTaskTitle('claude0001', '')).toBe('claude0001')
+  })
+
+  it('extracts cross-agent references and detects read-only review/check tasks without creating redundant branches', () => {
+    const refs = extractReferencedTaskAliases('核对一下 @claude1-0001 的改动有没有遗漏边界', [
+      'claude1-0001',
+      'codex0001'
+    ])
+    expect(refs).toEqual(['claude1-0001'])
+    expect(isReadOnlyReferenceIntent('核对一下 @claude1-0001 的改动有没有遗漏边界', refs)).toBe(true)
+    expect(isReadOnlyReferenceIntent('结合 @codex0001 的意见开始实现新功能', ['codex0001'])).toBe(false)
+
+    const ctx = buildCrossAgentReferenceContext(
+      [
+        {
+          alias: 'claude1-0001',
+          agent: 'claude',
+          prompt: '实现登录校验',
+          lastSummary: '已完成手机号与密码校验',
+          worktreePath: '/repo-wt-1',
+          branchName: 'tc/g1/claude1-0001'
+        }
+      ],
+      true
+    )
+    expect(ctx).toContain('只读核验约束')
+    expect(ctx).toContain('@claude1-0001')
+    expect(ctx).toContain('已完成手机号与密码校验')
   })
 
   it('builds merge prompt instructing the master model to ask via Question Card on conflicts', () => {
