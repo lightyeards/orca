@@ -79,8 +79,42 @@ export function BotOwnerAvatar({
   )
 }
 
-/** A person with access: their picture, else their initials; an app without one, a bot icon. */
-export function BotMemberAvatar({ member }: { member: BotMember }): React.JSX.Element {
+/** Formats a Discord 24-bit RGB role color integer as #rrggbb; 0 or unset returns null. */
+export function discordRoleColorHex(color?: number): string | null {
+  if (!color || color <= 0) {
+    return null
+  }
+  return `#${(color & 0xffffff).toString(16).padStart(6, '0')}`
+}
+
+/** A person with access: their picture, else their initials; a role as a color dot; an app as a bot icon. */
+export function BotMemberAvatar({
+  member,
+  roleColor,
+  muted
+}: {
+  member: BotMember
+  roleColor?: number
+  muted?: boolean
+}): React.JSX.Element {
+  if (member.kind === 'role') {
+    const hex = muted ? null : discordRoleColorHex(roleColor)
+    return (
+      <span
+        aria-hidden
+        className={
+          muted
+            ? 'flex size-full items-center justify-center rounded-full bg-muted'
+            : 'flex size-full items-center justify-center rounded-full bg-[#5865f2]/15'
+        }
+      >
+        <span
+          className={muted ? 'size-2 rounded-full bg-muted-foreground/40' : 'size-2 rounded-full'}
+          style={muted ? undefined : { backgroundColor: hex ?? '#5865f2' }}
+        />
+      </span>
+    )
+  }
   return (
     <ConnectorAvatar
       avatarUrl={botMemberAvatarUrl(member)}
@@ -141,7 +175,8 @@ export function BotPeopleChips({
   members,
   onRemove,
   add,
-  ownerTag = true
+  ownerTag = true,
+  roleMeta
 }: {
   /** You, or the owner's name there when this device is on another account. */
   owner: string
@@ -151,6 +186,7 @@ export function BotPeopleChips({
   add?: React.ReactNode
   /** "· Owner" after the owner's name. */
   ownerTag?: boolean
+  roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [showAll, setShowAll] = useState(false)
@@ -171,27 +207,34 @@ export function BotPeopleChips({
           </span>
         ) : null}
       </li>
-      {shown.map((member) => (
-        <li key={member.id} className={CHIP_CLASSES}>
-          {/* The avatar turns into × on hover or focus, so the chip never changes width. */}
-          <span className="relative size-5.5 shrink-0">
-            <span className="block size-full group-focus-within/chip:invisible group-hover/chip:invisible">
-              <BotMemberAvatar member={member} />
+      {shown.map((member) => {
+        const meta = member.kind === 'role' ? roleMeta?.(member.id) : null
+        return (
+          <li key={member.id} className={CHIP_CLASSES}>
+            {/* The avatar turns into × on hover or focus, so the chip never changes width. */}
+            <span className="relative size-5.5 shrink-0">
+              <span className="block size-full group-focus-within/chip:invisible group-hover/chip:invisible">
+                <BotMemberAvatar member={member} roleColor={meta?.color} muted={meta?.deleted} />
+              </span>
+              <button
+                type="button"
+                aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
+                  name: memberName(member)
+                })}
+                onClick={() => onRemove(member)}
+                className="absolute inset-0 flex items-center justify-center rounded-full bg-muted text-foreground opacity-0 outline-none group-hover/chip:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <X className="size-3" />
+              </button>
             </span>
-            <button
-              type="button"
-              aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
-                name: memberName(member)
-              })}
-              onClick={() => onRemove(member)}
-              className="absolute inset-0 flex items-center justify-center rounded-full bg-muted text-foreground opacity-0 outline-none group-hover/chip:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            <span
+              className={meta?.deleted ? 'truncate text-muted-foreground line-through' : 'truncate'}
             >
-              <X className="size-3" />
-            </button>
-          </span>
-          <span className="truncate">{memberName(member)}</span>
-        </li>
-      ))}
+              {memberName(member)}
+            </span>
+          </li>
+        )
+      })}
       {hidden > 0 ? (
         <li>
           <button

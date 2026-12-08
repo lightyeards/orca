@@ -85,31 +85,55 @@ export function BotWhoCanAskInsetList({
             {t('bots.whoCanAsk.owner', 'Owner')}
           </span>
         </div>
-        {listed.map((member) => (
-          <div
-            key={`${botMemberSource(member)}:${member.id}`}
-            data-inset-row=""
-            className={cn(ROW, 'group/person')}
-          >
-            <span className="size-5.5 shrink-0">
-              <BotMemberAvatar member={member} />
-            </span>
-            <span className="min-w-0 flex-1 truncate font-medium">{memberName(member)}</span>
-            {/* Shown on hover or focus, so the row never changes width. */}
-            <span className="shrink-0 opacity-0 group-hover/person:opacity-100 focus-within:opacity-100">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
-                  name: memberName(member)
-                })}
-                onClick={() => list.remove(member)}
+        {listed.map((member) => {
+          const roleInfo = member.kind === 'role' ? service.roleMeta?.(member.id) : null
+          const deletedRole = roleInfo?.deleted === true
+          return (
+            <div
+              key={`${botMemberSource(member)}:${member.id}`}
+              data-inset-row=""
+              className={cn(ROW, 'group/person')}
+            >
+              <span className="size-5.5 shrink-0">
+                <BotMemberAvatar member={member} roleColor={roleInfo?.color} muted={deletedRole} />
+              </span>
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate font-medium',
+                  deletedRole && 'text-muted-foreground line-through'
+                )}
               >
-                <X />
-              </Button>
-            </span>
-          </div>
-        ))}
+                {memberName(member)}
+              </span>
+              {member.kind === 'role' ? (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {deletedRole
+                    ? t('bots.discord.whoCanAsk.deletedRole', 'Deleted role')
+                    : t('bots.discord.whoCanAsk.roleTag', 'Discord role')}
+                </span>
+              ) : null}
+              {/* Shown on hover or focus (always visible for deleted roles so removal is one click). */}
+              <span
+                className={cn(
+                  'shrink-0',
+                  !deletedRole &&
+                    'opacity-0 group-hover/person:opacity-100 focus-within:opacity-100'
+                )}
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
+                    name: memberName(member)
+                  })}
+                  onClick={() => list.remove(member)}
+                >
+                  <X />
+                </Button>
+              </span>
+            </div>
+          )
+        })}
         <Popover open={list.pickerOpen} onOpenChange={list.setPickerOpen}>
           <PopoverTrigger asChild>
             <button
@@ -130,7 +154,7 @@ export function BotWhoCanAskInsetList({
                 {saving ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">
-                {t('bots.whoCanAsk.addPeople', 'Add people')}
+                {service.addLabel ?? t('bots.whoCanAsk.addPeople', 'Add people')}
               </span>
             </button>
           </PopoverTrigger>
