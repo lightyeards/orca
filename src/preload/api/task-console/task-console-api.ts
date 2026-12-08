@@ -36,6 +36,7 @@ export type TaskConsolePreloadApi = {
     patch: UpdateTaskConsoleProfilePatch
   }) => Promise<TaskConsoleAgentProfile | null>
   deleteProfile: (args: { profileId: string }) => Promise<boolean>
+  bindSessionEnv: (args: { sessionId: string; profileId: string }) => Promise<void>
   listGroups: (args?: { query?: string }) => Promise<TaskConsoleGroup[]>
   getGroupDetail: (args: { groupId: string }) => Promise<TaskConsoleGroupDetail | null>
   createGroup: (input: CreateTaskConsoleGroupInput) => Promise<TaskConsoleGroup>

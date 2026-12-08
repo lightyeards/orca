@@ -17,6 +17,7 @@ import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { resolveTaskConsoleSessionEnvOverrides } from '../../../task-console/task-console-session-env'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
@@ -173,6 +174,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       logger,
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      resolveSessionEnvOverrides: (record) =>
+        resolveTaskConsoleSessionEnvOverrides(record, getProfileUserDataPath()),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },

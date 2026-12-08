@@ -29,6 +29,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
+import { resolveTaskConsoleClaudeAccountHome } from '../../../task-console/task-console-session-env'
 
 type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
 type CreateSupport = StructuredAgentCreateSupportReply & {
@@ -196,7 +197,13 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
       : ''
     const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
-    const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
+    const presetHome = await resolveTaskConsoleClaudeAccountHome(
+      { sessionId: input.envelope.sessionId, provider: input.agent },
+      getProfileUserDataPath(),
+      location.wslDistro
+    )
+    const selectedAccountHome =
+      presetHome ?? (await resolveAccountHome({ launchEnv, location }, permissionMode))
     // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
     const adoption =
       resumeFrom && transcriptImport

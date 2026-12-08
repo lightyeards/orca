@@ -1,7 +1,8 @@
-import { app, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import { join } from 'node:path'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { callTaskConsoleStorage } from '../task-console/task-console-storage-client'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type {
   TaskConsoleStorage,
   TaskConsoleStorageOperation
@@ -24,7 +25,7 @@ import type {
 } from '../../shared/task-console/task-console-types'
 
 function getTaskConsoleBaseDir(): string {
-  return join(app.getPath('userData'), 'task-console')
+  return join(getProfileUserDataPath(), 'task-console')
 }
 
 function storage<K extends TaskConsoleStorageOperation>(
@@ -69,6 +70,12 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
 
   ipc.handle('taskConsole:deleteProfile', (_event, args: { profileId: string }) =>
     storage('deleteProfile', args.profileId)
+  )
+
+  ipc.handle(
+    'taskConsole:bindSessionEnv',
+    (_event, args: { sessionId: string; profileId: string }) =>
+      storage('bindSessionEnv', args.sessionId, args.profileId)
   )
 
   ipc.handle('taskConsole:listGroups', (_event, args?: { query?: string }) =>

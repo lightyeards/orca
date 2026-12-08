@@ -26,6 +26,13 @@ import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { LAYOUT_OWNER_ENV_KEYS } from '../../../../shared/workspace-layout/layout-owner-startup'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_USER_CONFIG_DIR_ENV
+} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { needsIsolatedClaudeAuth } from '../../../../shared/task-console/task-console-env-overrides'
+import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
 
 /** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
 declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
@@ -199,5 +206,65 @@ export function mergeSessionEnvironment(
   return {
     env: { ...filtered, ...agentEnv },
     inheritedEnvToDelete: [...deletedKeys]
+  }
+}
+
+/** Layer high-priority session env overrides (e.g. Task Console gateway presets) over agent env. */
+export function applySessionEnvironmentOverrides(
+  overrides: Readonly<Record<string, string>> | null,
+  agentEnv: Record<string, string>,
+  inheritedEnvToDelete: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): { env: Record<string, string>; inheritedEnvToDelete: readonly string[] } {
+  if (!overrides || Object.keys(overrides).length === 0) {
+    return { env: agentEnv, inheritedEnvToDelete }
+  }
+  const caseInsensitive = platform === 'win32'
+  const normalize = (key: string): string => (caseInsensitive ? key.toUpperCase() : key)
+  const validEntries: [string, string][] = []
+  const overrideNormalized = new Set<string>()
+  for (const [key, value] of Object.entries(overrides)) {
+    if (!isValidEnvironmentVariableName(key) || typeof value !== 'string') {
+      continue
+    }
+    overrideNormalized.add(normalize(key))
+    validEntries.push([key, value])
+  }
+  if (validEntries.length === 0) {
+    return { env: agentEnv, inheritedEnvToDelete }
+  }
+
+  const deletedKeys = new Set<string>(inheritedEnvToDelete)
+  const stripNormalized = new Set<string>(overrideNormalized)
+  const authKeys = needsIsolatedClaudeAuth(overrides)
+    ? [
+        ...CLAUDE_AUTH_ENV_VARS,
+        'ANTHROPIC_CUSTOM_HEADERS',
+        CLAUDE_PROFILE_POINTER_ENV,
+        CLAUDE_INJECTED_CONFIG_DIR_ENV,
+        CLAUDE_USER_CONFIG_DIR_ENV
+      ]
+    : []
+  const gatewayKeys = overrides.ANTHROPIC_BASE_URL
+    ? ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY']
+    : []
+  for (const key of [...authKeys, ...gatewayKeys]) {
+    stripNormalized.add(normalize(key))
+    deletedKeys.add(key)
+  }
+
+  const nextEnv: Record<string, string> = { ...agentEnv }
+  for (const existingKey of Object.keys(nextEnv)) {
+    if (stripNormalized.has(normalize(existingKey))) {
+      delete nextEnv[existingKey]
+    }
+  }
+  for (const [key, value] of validEntries) {
+    nextEnv[key] = value
+  }
+
+  return {
+    env: nextEnv,
+    inheritedEnvToDelete: [...deletedKeys].filter((key) => !overrideNormalized.has(normalize(key)))
   }
 }

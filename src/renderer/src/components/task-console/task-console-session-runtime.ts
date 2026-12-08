@@ -18,6 +18,11 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-l
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  filterSupportedTaskConsoleEnvOverrides,
+  TASK_CONSOLE_ENV_SESSION_PREFIX,
+  validateTaskConsoleEnvOverrides
+} from '../../../../shared/task-console/task-console-env-overrides'
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
@@ -54,13 +59,9 @@ export async function createTaskConsoleSession(params: {
   requestWriteApproval?: boolean
 }): Promise<string> {
   const { profile } = params
-  if (
-    profile &&
-    Object.keys(profile.envOverrides).some(
-      (key) => key !== 'ANTHROPIC_MODEL' && key !== 'CLAUDE_CODE_SUBAGENT_MODEL'
-    )
-  ) {
-    throw new Error('当前 Structured Chat 无法应用此预设的进程环境变量。')
+  const envError = validateTaskConsoleEnvOverrides(params.agent, profile?.envOverrides)
+  if (envError) {
+    throw new Error(envError)
   }
   if (
     params.requestWriteApproval &&
@@ -80,8 +81,21 @@ export async function createTaskConsoleSession(params: {
     ...sessionOptions(params.model, params.effort),
     ...(permission ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : {})
   }
+  const supportedEnv = filterSupportedTaskConsoleEnvOverrides(profile?.envOverrides)
+  const sessionProfile = Object.keys(supportedEnv).length > 0 ? profile : null
+  const sessionId = createOrcaSessionId(() =>
+    sessionProfile
+      ? `${TASK_CONSOLE_ENV_SESSION_PREFIX}${createNonSecureContextUuid()}`
+      : createNonSecureContextUuid()
+  )
+  if (sessionProfile) {
+    if (!window.api?.taskConsole?.bindSessionEnv) {
+      throw new Error('当前运行环境无法绑定预设环境变量，暂停派发以避免串用默认网关。')
+    }
+    await window.api.taskConsole.bindSessionEnv({ sessionId, profileId: sessionProfile.id })
+  }
   const request = structuredAgentSessionCreateParams({
-    sessionId: createOrcaSessionId(createNonSecureContextUuid),
+    sessionId,
     worktree: toRuntimeWorktreeSelector(params.worktreeId),
     agent: params.agent,
     ...(Object.keys(options).length ? { options } : {}),

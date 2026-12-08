@@ -891,6 +891,46 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "taskConsole": {
+      "presets": "Task Console Agent presets",
+      "presetsDescription": "Set the defaults for new Task Console conversations. Model changes in a task apply to that conversation.",
+      "manage": "Manage presets",
+      "profileMissing": "This Agent preset was removed.",
+      "editPreset": "Edit Agent preset",
+      "deletePreset": "Delete Agent preset",
+      "newPreset": "New Agent preset",
+      "avatar": "Avatar",
+      "handle": "Agent handle",
+      "displayName": "Display name",
+      "agent": "Base Agent",
+      "model": "Default model",
+      "effort": "Reasoning effort",
+      "effortLow": "Low",
+      "effortMedium": "Medium",
+      "effortHigh": "High",
+      "effortMax": "Max",
+      "permissions": "Master session permissions",
+      "permissionDefault": "Use Agent settings",
+      "permissionAuto": "Approve routine actions",
+      "permissionFull": "Full access",
+      "gateway": "Claude gateway",
+      "configDirectory": "Absolute path to a separate Claude configuration directory",
+      "instructionsFile": "Instructions file",
+      "instructions": "Role instructions",
+      "saving": "Saving…",
+      "save": "Save Agent preset",
+      "routing": "Routing model settings",
+      "suggest": "@suggest suggestions",
+      "master": "Use the collection’s master model",
+      "suggestModel": "Optional model ID for suggestions",
+      "auto": "@auto automatic routing",
+      "localRules": "Local rules",
+      "autoModel": "Optional model ID for automatic routing",
+      "saveRouting": "Save routing settings",
+      "globalPrompt": "Global fallback instructions (GLOBAL_AGENTS.md)",
+      "globalPromptPlaceholder": "Example: Run tests before completing a task.",
+      "saveGlobal": "Save global instructions"
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",
@@ -4263,6 +4303,9 @@
       }
     },
     "components": {
+      "taskConsole": {
+        "title": "Task Console"
+      },
       "railPage": {
         "closeSearch": "Close search"
       },

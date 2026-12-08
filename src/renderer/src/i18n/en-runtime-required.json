@@ -109,6 +109,9 @@
   },
   "auto": {
     "components": {
+      "taskConsole": {
+        "title": "Task Console"
+      },
       "GitHubItemDialog": {
         "filesViewed_one": "{{viewed}} / {{count}} file viewed",
         "filesViewed_other": "{{viewed}} / {{count}} files viewed",

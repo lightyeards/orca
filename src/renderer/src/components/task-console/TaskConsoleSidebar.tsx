@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
-import { TaskConsoleProfileModal } from './TaskConsoleProfileModal'
+import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useTaskConsoleStore } from './task-console-store'
 
 type WorkspaceOption = {
@@ -24,11 +24,11 @@ export function TaskConsoleSidebar(): React.JSX.Element {
   const selectGroup = useTaskConsoleStore((s) => s.selectGroup)
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
   const setError = useTaskConsoleStore((s) => s.setError)
+  const profileSettings = openAgentSettingsAction({ kind: 'local' })
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const [creating, setCreating] = useState(false)
-  const [profileModalOpen, setProfileModalOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
   const [masterAgent, setMasterAgent] = useState<string>('claude')
@@ -129,11 +129,11 @@ export function TaskConsoleSidebar(): React.JSX.Element {
         <button
           data-testid="task-console-open-profiles-btn"
           type="button"
-          onClick={() => setProfileModalOpen(true)}
+          onClick={profileSettings.onClick}
           className="flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
         >
           <Bot className="size-3.5 text-primary" />
-          <span>新建 / 管理</span>
+          <span>{profileSettings.label}</span>
         </button>
       </div>
 
@@ -258,8 +258,6 @@ export function TaskConsoleSidebar(): React.JSX.Element {
           </ul>
         )}
       </div>
-
-      <TaskConsoleProfileModal open={profileModalOpen} onClose={() => setProfileModalOpen(false)} />
     </aside>
   )
 }

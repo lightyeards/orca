@@ -46,6 +46,7 @@ export function renderAgentsSettingsSection(
             updateSettings={model.updateSettings}
             hostScope={model.settingsHostScope}
             showDeleteAgentHistory
+            showTaskConsoleProfiles={model.showDesktopOnlySettings}
             wslSupportedPlatform={terminal.localWslSupportedPlatform}
             wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
             wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}

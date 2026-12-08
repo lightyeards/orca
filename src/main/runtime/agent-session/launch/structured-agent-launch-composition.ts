@@ -11,16 +11,15 @@ import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
-import {
-  createNativeChatVisualsDelivery,
-  type NativeChatVisualsLaunch,
-  type PrepareNativeChatVisuals
+import type {
+  NativeChatVisualsLaunch,
+  PrepareNativeChatVisuals
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
-import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
+  applySessionEnvironmentOverrides,
   mergeSessionEnvironment,
   sealStructuredSessionChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
@@ -39,6 +38,9 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  resolveSessionEnvOverrides?: (
+    record: AgentSessionRecord
+  ) => Promise<Record<string, string> | null>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -77,6 +79,7 @@ export type StructuredAgentLaunchSources = {
 export type StructuredAgentLaunchBasis = {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
+  sessionEnvOverrides?: Readonly<Record<string, string>>
   launchDirectory(): Promise<string>
   baseEnvironment(): Promise<Record<string, string>>
   /** The user's overlay for this agent; empty when none. */
@@ -169,9 +172,20 @@ async function composedPart<L>(
   /** The launch attempt, whose front pin is its own; absent for a read of the launch (a
    *  conversation copy): no front, and the chat's own launch's pin stays. */
   spawnToken: string | undefined
-): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
+): Promise<
+  StructuredAgentLaunchPart<L> & {
+    cwd: string
+    sessionEnvOverrides: Readonly<Record<string, string>> | null
+  }
+> {
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
+  const savedOverrides = (await sources.resolveSessionEnvOverrides?.(record)) ?? null
+  const selection = record.options?.model
+  const sessionEnvOverrides =
+    savedOverrides?.ANTHROPIC_MODEL && selection
+      ? { ...savedOverrides, ANTHROPIC_MODEL: selection }
+      : savedOverrides
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   // The launch after one refused its daemon front gets its tools at the app's own address.
@@ -188,6 +202,7 @@ async function composedPart<L>(
   const toolFree = toolFreeSession(readOnly)
   const basis: StructuredAgentLaunchBasis = {
     record,
+    ...(sessionEnvOverrides ? { sessionEnvOverrides } : {}),
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
@@ -253,6 +268,7 @@ async function composedPart<L>(
     ...composed,
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
     inheritedEnvToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...composed.inheritedEnvToDelete],
+    sessionEnvOverrides,
     cwd: await basis.launchDirectory()
   }
 }
@@ -263,17 +279,29 @@ export function composeStructuredLaunch<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
-    const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
-      await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
+    const {
+      launch,
+      cwd,
+      env,
+      inheritedEnvToDelete,
+      cliRuntimeCommand,
+      commandEnv,
+      sessionEnvOverrides
+    } = await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
     const record = admittedRecord(definition, sources.store, identity.sessionId)
     const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
     // Enforce scrubbed keys and Windows case precedence when project env merges after part().
     const merged = mergeSessionEnvironment(sessionEnv, env, inheritedEnvToDelete)
+    const overridden = applySessionEnvironmentOverrides(
+      sessionEnvOverrides,
+      merged.env,
+      merged.inheritedEnvToDelete
+    )
     const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,
-      env: merged.env,
-      inheritedEnvToDelete: merged.inheritedEnvToDelete,
+      env: overridden.env,
+      inheritedEnvToDelete: overridden.inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
     admittedRecord(definition, sources.store, identity.sessionId)
@@ -293,7 +321,7 @@ export function composeStructuredLaunchRead<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchReader<L> {
   return async (identity) => {
-    const { launch, cwd, env, inheritedEnvToDelete } = await composedPart(
+    const { launch, cwd, env, inheritedEnvToDelete, sessionEnvOverrides } = await composedPart(
       definition,
       sources,
       part,
@@ -302,50 +330,16 @@ export function composeStructuredLaunchRead<L>(
       undefined
     )
     admittedRecord(definition, sources.store, identity.sessionId)
-    return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
-  }
-}
-
-/** The shared launch inputs of the runtime an agent's adapter is built in. */
-export function structuredAgentLaunchSources(
-  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'environment'>
-): StructuredAgentLaunchSources {
-  const { deps } = context
-  return {
-    store: context.store,
-    resolveWorkspacePath: deps.resolveWorkspacePath,
-    resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
-    resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
-    refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
-    ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
-    ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
-    ...(deps.resolveAgentCommandSettings
-      ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
-      : {}),
-    ...(deps.resolveSessionInstructions
-      ? { resolveInstructions: deps.resolveSessionInstructions }
-      : {}),
-    ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
-    ...(deps.resolveSessionToolServers
-      ? { resolveToolServers: deps.resolveSessionToolServers }
-      : {}),
-    ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
-    ...(deps.resolveSessionLinkedSkills
-      ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
-      : {}),
-    ...(deps.resolveSessionOwnSkills ? { resolveOwnSkills: deps.resolveSessionOwnSkills } : {}),
-    ...(deps.reportSessionLinkedSkills
-      ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
-      : {}),
-    // Wired by the real hosts only, so a test runtime never loads the bundled skill.
-    ...(deps.nativeChatVisuals
-      ? {
-          prepareVisuals: createNativeChatVisualsDelivery({
-            stateDirectory: deps.stateDirectory,
-            logger: deps.logger,
-            isEnabled: deps.nativeChatVisuals.isEnabled
-          })
-        }
-      : {})
+    const overridden = applySessionEnvironmentOverrides(
+      sessionEnvOverrides,
+      env,
+      inheritedEnvToDelete
+    )
+    return {
+      ...launch,
+      cwd,
+      env: overridden.env,
+      envToDelete: [...overridden.inheritedEnvToDelete]
+    }
   }
 }

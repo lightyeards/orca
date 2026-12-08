@@ -25,7 +25,11 @@ function loadSnapshot(path: string): PersistedSnapshot {
       profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
       groups: Array.isArray(parsed.groups) ? parsed.groups : [],
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
-      messages: Array.isArray(parsed.messages) ? parsed.messages : []
+      messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+      sessionEnvOverrides:
+        parsed.sessionEnvOverrides && typeof parsed.sessionEnvOverrides === 'object'
+          ? parsed.sessionEnvOverrides
+          : {}
     }
   } catch {
     return empty

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+import { isAgentSessionId } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { TaskConsoleStore } from './task-console-db'
 import type {
   CreateTaskConsoleProfileInput,
@@ -6,7 +8,23 @@ import type {
   TaskConsoleRoutingConfig,
   UpdateTaskConsoleProfilePatch
 } from '../../shared/task-console/task-console-types'
-import { mapProfile, type ProfileRow } from './task-console-db-schema'
+import {
+  filterSupportedTaskConsoleEnvOverrides,
+  isTaskConsoleEnvSessionId,
+  validateTaskConsoleEnvOverrides
+} from '../../shared/task-console/task-console-env-overrides'
+import { mapProfile, parseJsonObject, type ProfileRow } from './task-console-db-schema'
+
+function validateProfileEnvironment(profile: TaskConsoleAgentProfile): void {
+  const error = validateTaskConsoleEnvOverrides(profile.baseAgent, profile.envOverrides)
+  if (error) {
+    throw new Error(error)
+  }
+  const configDir = profile.envOverrides.CLAUDE_CONFIG_DIR?.trim()
+  if (configDir && !resolveAbsoluteDirOverride(configDir, '')) {
+    throw new Error('CLAUDE_CONFIG_DIR 必须是绝对路径。')
+  }
+}
 
 export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore) {
   function getRoutingConfig(): TaskConsoleRoutingConfig {
@@ -84,6 +102,7 @@ export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore)
       createdAt: now,
       updatedAt: now
     }
+    validateProfileEnvironment(profile)
 
     if (db) {
       db.prepare(
@@ -143,6 +162,7 @@ export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore)
         ...(patch.envOverrides !== undefined ? { envOverrides: patch.envOverrides } : {}),
         updatedAt: now
       }
+      validateProfileEnvironment(next)
       db.prepare(
         `UPDATE task_console_agent_profiles
            SET handle = ?, display_name = ?, avatar = ?, system_prompt = ?, prompt_md_path = ?, base_agent = ?, default_model = ?, effort = ?, permission_mode = ?, env_overrides_json = ?, updated_at = ?
@@ -173,6 +193,7 @@ export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore)
       ...patch,
       updatedAt: now
     }
+    validateProfileEnvironment(next)
     snapshot.profiles[idx] = next
     persist()
     return next
@@ -189,7 +210,84 @@ export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore)
     return snapshot.profiles.length < before
   }
 
-  // --- Task Collections (Groups) ---
+  function findProfile(profileId: string): TaskConsoleAgentProfile | null {
+    if (db) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these profile columns.
+      const row = db
+        .prepare('SELECT * FROM task_console_agent_profiles WHERE id = ?')
+        .get(profileId) as ProfileRow | undefined
+      return row ? mapProfile(row) : null
+    }
+    return snapshot.profiles.find((p) => p.id === profileId) ?? null
+  }
+
+  function bindSessionEnv(sessionId: string, profileId: string): void {
+    if (!isAgentSessionId(sessionId) || !isTaskConsoleEnvSessionId(sessionId)) {
+      throw new Error('会话 ID 无法用于 Agent 预设绑定。')
+    }
+    const profile = findProfile(profileId)
+    if (!profile) {
+      throw new Error(`找不到智能体预设：${profileId}`)
+    }
+    validateProfileEnvironment(profile)
+    const allowed = filterSupportedTaskConsoleEnvOverrides(profile.envOverrides)
+    if (Object.keys(allowed).length === 0) {
+      throw new Error('Agent 预设已更新，请重新派发任务。')
+    }
+    const now = Date.now()
+    let existingProfileId: unknown
+    if (db) {
+      const inserted = db
+        .prepare(
+          `INSERT INTO task_console_session_env_overrides
+           (session_id, profile_id, env_overrides_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(session_id) DO NOTHING`
+        )
+        .run(sessionId, profile.id, JSON.stringify(allowed), now, now)
+      if (inserted.changes) {
+        return
+      }
+      existingProfileId = db
+        .prepare('SELECT profile_id FROM task_console_session_env_overrides WHERE session_id = ?')
+        .get(sessionId)?.profile_id
+    } else {
+      const map = (snapshot.sessionEnvOverrides ??= {})
+      if (!Object.hasOwn(map, sessionId)) {
+        map[sessionId] = {
+          profileId: profile.id,
+          envOverrides: allowed,
+          createdAt: now,
+          updatedAt: now
+        }
+        persist()
+        return
+      }
+      existingProfileId = map[sessionId]?.profileId
+    }
+    if (existingProfileId !== profile.id) {
+      throw new Error('此会话已经绑定了另一套 Agent 预设。')
+    }
+  }
+
+  function getSessionEnvOverrides(sessionId: string): Record<string, string> | null {
+    const json = db
+      ?.prepare(
+        'SELECT env_overrides_json FROM task_console_session_env_overrides WHERE session_id = ?'
+      )
+      .get(sessionId)?.env_overrides_json
+    const filtered = filterSupportedTaskConsoleEnvOverrides(
+      db
+        ? typeof json === 'string'
+          ? parseJsonObject(json)
+          : null
+        : snapshot.sessionEnvOverrides?.[sessionId]?.envOverrides
+    )
+    if (validateTaskConsoleEnvOverrides('claude', filtered)) {
+      throw new Error('保存的 Agent 会话认证配置无效。')
+    }
+    return Object.keys(filtered).length > 0 ? filtered : null
+  }
 
   return {
     getRoutingConfig,
@@ -197,6 +295,8 @@ export function taskConsoleProfiles({ db, snapshot, persist }: TaskConsoleStore)
     listProfiles,
     createProfile,
     updateProfile,
-    deleteProfile
+    deleteProfile,
+    bindSessionEnv,
+    getSessionEnvOverrides
   }
 }

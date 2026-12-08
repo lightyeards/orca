@@ -245,7 +245,7 @@ export function AppRail({
       case 'plugins':
         return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
       case 'task-console':
-        return t('auto.components.taskConsole.title', '任务总控')
+        return t('auto.components.taskConsole.title', 'Task Console')
       case 'mobile':
         return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
     }

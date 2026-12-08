@@ -1,0 +1,76 @@
+export const TASK_CONSOLE_ENV_SESSION_PREFIX = 'tc-env-'
+
+export function isTaskConsoleEnvSessionId(sessionId: string): boolean {
+  return sessionId.startsWith(TASK_CONSOLE_ENV_SESSION_PREFIX)
+}
+
+export const TASK_CONSOLE_SUPPORTED_ENV_OVERRIDE_KEYS = [
+  'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'ANTHROPIC_MODEL',
+  'CLAUDE_CODE_SUBAGENT_MODEL',
+  'CLAUDE_CONFIG_DIR'
+] as const
+
+const SUPPORTED_KEYS = new Set<string>(TASK_CONSOLE_SUPPORTED_ENV_OVERRIDE_KEYS)
+
+export function unsupportedTaskConsoleEnvOverrideKeys(
+  envOverrides: Readonly<Record<string, string>> | null | undefined
+): string[] {
+  if (!envOverrides) {
+    return []
+  }
+  return Object.entries(envOverrides)
+    .filter(
+      ([key, value]) =>
+        typeof value === 'string' && value.trim().length > 0 && !SUPPORTED_KEYS.has(key)
+    )
+    .map(([key]) => key)
+}
+
+export function filterSupportedTaskConsoleEnvOverrides(
+  envOverrides: Readonly<Record<string, string>> | null | undefined
+): Record<string, string> {
+  if (!envOverrides) {
+    return {}
+  }
+  const filtered: Record<string, string> = {}
+  for (const [key, value] of Object.entries(envOverrides)) {
+    if (!SUPPORTED_KEYS.has(key) || typeof value !== 'string') {
+      continue
+    }
+    const trimmed = value.trim()
+    if (trimmed.length > 0) {
+      filtered[key] = trimmed
+    }
+  }
+  return filtered
+}
+
+export function needsIsolatedClaudeAuth(overrides?: Readonly<Record<string, string>>): boolean {
+  return Boolean(
+    overrides?.ANTHROPIC_BASE_URL ||
+    overrides?.ANTHROPIC_API_KEY ||
+    overrides?.ANTHROPIC_AUTH_TOKEN ||
+    overrides?.CLAUDE_CONFIG_DIR
+  )
+}
+
+export function validateTaskConsoleEnvOverrides(
+  agent: string,
+  overrides: Readonly<Record<string, string>> | null | undefined
+): string | null {
+  const unsupported = unsupportedTaskConsoleEnvOverrideKeys(overrides)
+  if (unsupported.length > 0) {
+    return `Structured Chat 暂不支持以下预设环境变量：${unsupported.join(', ')}`
+  }
+  const env = filterSupportedTaskConsoleEnvOverrides(overrides)
+  if (Object.keys(env).length > 0 && agent !== 'claude') {
+    return 'Anthropic 和 Claude 环境变量仅适用于 Claude 预设。'
+  }
+  if (env.ANTHROPIC_BASE_URL && !env.ANTHROPIC_API_KEY && !env.ANTHROPIC_AUTH_TOKEN) {
+    return '请为自定义网关配置专用的 API Key 或认证令牌。'
+  }
+  return null
+}

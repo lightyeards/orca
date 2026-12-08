@@ -34,6 +34,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
       permissionMode: 'default',
       envOverrides: {
         ANTHROPIC_BASE_URL: 'https://opencode.ai/zen/go',
+        ANTHROPIC_API_KEY: 'fake-deepseek-key',
         ANTHROPIC_MODEL: 'deepseek-v4.1-flash[1m]'
       }
     })
@@ -46,6 +47,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
       effort: 'max',
       envOverrides: {
         ANTHROPIC_BASE_URL: 'https://open.bigmodel.cn/api/anthropic',
+        ANTHROPIC_API_KEY: 'fake-glm-key',
         ANTHROPIC_MODEL: 'glm-4.7'
       }
     })
@@ -148,5 +150,82 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     const preview = await loadTaskConsoleAttachmentPreview(tempDir, g1.id, storedAttachment)
     expect(preview.previewDataUrl).toBe('data:image/png;base64,iVBORw0KGgo=')
     expect(db.listGroups('claude1-0001').map((g) => g.id)).toEqual([g1.id])
+  })
+
+  it('pins independent gateway credentials and account homes across edits and restart', () => {
+    const deepseek = db.createProfile({
+      handle: 'claude1',
+      displayName: 'Claude1 (DeepSeek)',
+      baseAgent: 'claude',
+      defaultModel: 'deepseek-v4.1-flash[1m]',
+      envOverrides: {
+        ANTHROPIC_BASE_URL: 'https://api.deepseek.com/anthropic',
+        ANTHROPIC_API_KEY: 'sk-ds',
+        ANTHROPIC_MODEL: 'deepseek-v4.1-flash[1m]',
+        CLAUDE_CODE_SUBAGENT_MODEL: 'deepseek-v4.1-flash[1m]'
+      }
+    })
+    const glm = db.createProfile({
+      handle: 'claude2',
+      displayName: 'Claude2 (GLM)',
+      baseAgent: 'claude',
+      defaultModel: 'glm-4.7',
+      envOverrides: {
+        ANTHROPIC_BASE_URL: 'https://open.bigmodel.cn/api/anthropic',
+        ANTHROPIC_API_KEY: 'sk-glm'
+      }
+    })
+    const configDir = join(tempDir, 'claude-account')
+    const withConfigDir = db.createProfile({
+      handle: 'claude3',
+      displayName: 'Claude3 (Custom Dir)',
+      baseAgent: 'claude',
+      defaultModel: 'claude-sonnet-4-6',
+      envOverrides: {
+        CLAUDE_CONFIG_DIR: configDir
+      }
+    })
+
+    expect(() =>
+      db.updateProfile(withConfigDir.id, {
+        envOverrides: { ANTHROPIC_BASE_URL: 'https://gateway.example.invalid' }
+      })
+    ).toThrow('API Key')
+    expect(() => db.bindSessionEnv('ordinary-session-1', deepseek.id)).toThrow('会话 ID')
+    db.bindSessionEnv('tc-env-ds-1', deepseek.id)
+    db.bindSessionEnv('tc-env-glm-1', glm.id)
+    db.bindSessionEnv('tc-env-dir-1', withConfigDir.id)
+    expect(() => db.bindSessionEnv('tc-env-ds-1', glm.id)).toThrow('已经绑定')
+
+    // Editing or deleting a profile afterwards must not mutate existing bound sessions.
+    db.updateProfile(deepseek.id, {
+      envOverrides: {
+        ANTHROPIC_BASE_URL: 'https://changed.example.com',
+        ANTHROPIC_API_KEY: 'sk-ds-rotated'
+      }
+    })
+    db.bindSessionEnv('tc-env-ds-1', deepseek.id)
+    db.bindSessionEnv('tc-env-ds-2', deepseek.id)
+    db.deleteProfile(glm.id)
+
+    db.close()
+    db = openTaskConsoleDatabase(tempDir)
+
+    expect(db.getSessionEnvOverrides('tc-env-ds-1')).toEqual({
+      ANTHROPIC_BASE_URL: 'https://api.deepseek.com/anthropic',
+      ANTHROPIC_API_KEY: 'sk-ds',
+      ANTHROPIC_MODEL: 'deepseek-v4.1-flash[1m]',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'deepseek-v4.1-flash[1m]'
+    })
+    expect(db.getSessionEnvOverrides('tc-env-glm-1')).toEqual({
+      ANTHROPIC_BASE_URL: 'https://open.bigmodel.cn/api/anthropic',
+      ANTHROPIC_API_KEY: 'sk-glm'
+    })
+    expect(db.getSessionEnvOverrides('tc-env-dir-1')).toEqual({ CLAUDE_CONFIG_DIR: configDir })
+    expect(db.getSessionEnvOverrides('tc-env-ds-2')).toEqual({
+      ANTHROPIC_BASE_URL: 'https://changed.example.com',
+      ANTHROPIC_API_KEY: 'sk-ds-rotated'
+    })
+    expect(db.getSessionEnvOverrides('tc-env-unknown')).toBeNull()
   })
 })

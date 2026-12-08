@@ -37,6 +37,46 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "taskConsole": {
+      "presets": "任务总控 Agent 预设",
+      "presetsDescription": "为任务总控的新会话设置默认值。在任务标签页切换模型只影响当前会话。",
+      "manage": "管理预设",
+      "profileMissing": "此 Agent 预设已被移除。",
+      "editPreset": "编辑 Agent 预设",
+      "deletePreset": "删除 Agent 预设",
+      "newPreset": "新建 Agent 预设",
+      "avatar": "头像",
+      "handle": "Agent 呼出标识",
+      "displayName": "显示名称",
+      "agent": "底层 Agent",
+      "model": "默认模型",
+      "effort": "推理档位",
+      "effortLow": "低",
+      "effortMedium": "中",
+      "effortHigh": "高",
+      "effortMax": "最高",
+      "permissions": "主控会话权限",
+      "permissionDefault": "使用 Agent 设置",
+      "permissionAuto": "自动批准常规操作",
+      "permissionFull": "完全访问",
+      "gateway": "Claude 网关",
+      "configDirectory": "独立 Claude 配置目录的绝对路径",
+      "instructionsFile": "提示词文件",
+      "instructions": "角色指令",
+      "saving": "正在保存…",
+      "save": "保存 Agent 预设",
+      "routing": "路由模型设置",
+      "suggest": "@suggest 智能建议",
+      "master": "跟随集合体主控模型",
+      "suggestModel": "智能建议模型 ID（可选）",
+      "auto": "@auto 全自动路由",
+      "localRules": "本地规则",
+      "autoModel": "自动路由模型 ID（可选）",
+      "saveRouting": "保存路由设置",
+      "globalPrompt": "全局兜底提示词（GLOBAL_AGENTS.md）",
+      "globalPromptPlaceholder": "例如：完成任务前先运行测试。",
+      "saveGlobal": "保存全局提示词"
+    },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",
       "permissionsTitle": "新聊天的权限",
@@ -2945,6 +2985,9 @@
       }
     },
     "components": {
+      "taskConsole": {
+        "title": "任务总控"
+      },
       "railPage": {
         "closeSearch": "关闭搜索"
       },

@@ -6,12 +6,20 @@ import type {
   TaskConsoleRoutingConfig,
   TaskConsoleTask
 } from '../../shared/task-console/task-console-types'
+export type SessionEnvOverrideEntry = {
+  profileId: string | null
+  envOverrides: Record<string, string>
+  createdAt: number
+  updatedAt: number
+}
+
 export type PersistedSnapshot = {
   routingConfig?: TaskConsoleRoutingConfig
   profiles: TaskConsoleAgentProfile[]
   groups: TaskConsoleGroup[]
   tasks: TaskConsoleTask[]
   messages: TaskConsoleMessage[]
+  sessionEnvOverrides?: Record<string, SessionEnvOverrideEntry>
 }
 
 export type ProfileRow = {
@@ -154,11 +162,19 @@ CREATE TABLE IF NOT EXISTS task_console_messages (
   FOREIGN KEY (group_id) REFERENCES task_console_groups(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS task_console_session_env_overrides (
+  session_id TEXT PRIMARY KEY,
+  profile_id TEXT,
+  env_overrides_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_tc_tasks_group ON task_console_tasks(group_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_tc_messages_group ON task_console_messages(group_id, created_at);
 `
 
-function parseJsonObject(raw: string): Record<string, string> {
+export function parseJsonObject(raw: string): Record<string, string> {
   try {
     const parsed: unknown = JSON.parse(raw)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {

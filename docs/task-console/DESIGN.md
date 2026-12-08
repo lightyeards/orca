@@ -83,11 +83,11 @@
 ## 4. 仿「新建 bot」自定义智能体预设与标签页实时切模型
 
 1. **自定义智能体预设（`task_console_agent_profiles`）**
-   - 左侧栏提供「新建 / 管理」入口，弹窗仿照 Orca 原生「新建 bot」体验：支持配置头像、`@` 呼出标识（如 `claude1`、`claude2`）、显示名称、角色系统提示词、底层智能体、默认模型 ID、推理档位、权限模式，以及**进程级环境变量覆盖**（`ANTHROPIC_BASE_URL`、`ANTHROPIC_API_KEY`、`ANTHROPIC_MODEL`、`CLAUDE_CONFIG_DIR`）。
-   - 进程级注入不改动全局 `~/.claude/settings.json`，因此 `@claude1`（DeepSeek）与 `@claude2`（GLM）可在同一窗口并行运行且互不串台；编号自动按 `claude1-0001`、`claude2-0001` 隔离递增。
+   - 在「设置 → Agents → 任务总控 Agent 预设」中创建或编辑 Agent，预先保存 `@` 标识、角色指令、默认模型、推理档位、主控权限与 Claude 网关配置。任务总控侧栏可跳转到该设置。
+   - 派发任务时读取已保存的预设，并将 Claude 网关、专用 API Key 或认证令牌、配置目录绑定到单个会话。绑定保存在任务总控 SQLite 中，用于重启恢复。两个预设可使用不同的绝对配置目录，沿用各自的账号配置和会话记录。
 2. **标签页内实时切换旗舰模型（`TaskConsoleTaskModelBar`）**
    - 每个已分发任务标签页顶部均挂载模型/预设切换栏：
-     - **同网关切模型**：直接通过 `agentSession.options` + 下次 `agentSession.send` 更新模型与推理档位，**完整保留原会话上下文**；
+     - **同网关切模型**：通过 `agentSession.setOption` 更新当前会话的模型与推理档位，保留会话上下文。下次派发新任务继续使用设置中的预设默认值。
      - **跨网关/跨 CC Switch 预设切模型**：自动在**原任务 worktree 目录与分支**内启动新配置接力会话，完整保留已修改代码，并在总控群聊流记录切换日志。
 
 ---
@@ -98,7 +98,7 @@
 
 1. **优先级 1（最高）· 项目下 `.md`**：自动读取当前 worktree 根目录的 `AGENTS.md`（若不存在则回退查找 `AGENT.md`、`CLAUDE.md`）。
 2. **优先级 2 · 控制台/智能体设置 `.md`**：读取集合体或自定义智能体预设绑定的 `promptMdPath` 文件内容及内联 `systemPrompt`。
-3. **优先级 3（兜底）· 全局通用 `.md`**：读取 `<userData>/task-console/GLOBAL_AGENTS.md`（可在「新建 / 管理」弹窗底部直接编辑保存）。
+3. **优先级 3（兜底）· 全局通用 `.md`**：读取 `<userData>/task-console/GLOBAL_AGENTS.md`（可在设置的任务总控 Agent 预设中编辑）。
 
 ---
 
