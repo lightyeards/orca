@@ -59,6 +59,7 @@ export const TASK_CONSOLE_IPC_CHANNELS = [
   'taskConsole:resolvePromptLayers',
   'taskConsole:listProfiles',
   'taskConsole:listCCSwitchProviders',
+  'taskConsole:listCCSwitchCatalogModels',
   'taskConsole:readAvatar',
   'taskConsole:createProfile',
   'taskConsole:updateProfile',

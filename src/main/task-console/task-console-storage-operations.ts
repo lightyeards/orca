@@ -1,5 +1,10 @@
 import { openTaskConsoleDatabase } from './task-console-db'
 import {
+  isTaskConsoleCCSwitchOpenCodeGo,
+  listTaskConsoleCCSwitchProviders,
+  resolveTaskConsoleClaudeProviderConfig
+} from './task-console-cc-switch'
+import {
   readGlobalPromptConfig,
   resolveTaskConsolePromptLayers,
   saveGlobalPromptConfig
@@ -9,6 +14,15 @@ export function openTaskConsoleStorage(baseDir: string) {
   const database = openTaskConsoleDatabase(baseDir)
   return {
     ...database,
+    listCCSwitchProviders: () => listTaskConsoleCCSwitchProviders(),
+    isCCSwitchOpenCodeGo: (providerId: unknown) => isTaskConsoleCCSwitchOpenCodeGo(providerId),
+    resolveClaudeSessionEnv: (sessionId: string, wslDistro: string | null) => {
+      const overrides = database.getSessionEnvOverrides(sessionId)
+      if (!overrides) {
+        throw new Error('此 Claude 会话的 Agent 预设绑定缺失，无法安全启动。')
+      }
+      return resolveTaskConsoleClaudeProviderConfig(overrides, wslDistro)
+    },
     getGlobalPrompt: () => readGlobalPromptConfig(baseDir),
     saveGlobalPrompt: (content: string) => saveGlobalPromptConfig(baseDir, content),
     resolvePromptLayers: (args: {

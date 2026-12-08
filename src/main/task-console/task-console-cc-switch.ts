@@ -2,6 +2,24 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { TaskConsoleCCSwitchProvider } from '../../shared/task-console/task-console-types'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+import {
+  TASK_CONSOLE_CC_SWITCH_SOURCE,
+  validateTaskConsoleEnvOverrides
+} from '../../shared/task-console/task-console-env-overrides'
+
+const CLAUDE_MODEL_KEYS = [
+  'ANTHROPIC_MODEL',
+  'CLAUDE_CODE_SUBAGENT_MODEL',
+  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+  'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  'ANTHROPIC_DEFAULT_OPUS_MODEL'
+]
+const OPENCODE_GO_ANTHROPIC_BASE_URLS = new Set([
+  'https://opencode.ai/zen/go',
+  'https://opencode.ai/inference/go',
+  'https://opencode.ai/inference/go/anthropic'
+])
 
 export function taskConsoleCCSwitchDatabase(home = homedir()): string {
   return join(home, '.cc-switch', 'cc-switch.db')
@@ -28,25 +46,20 @@ export function listTaskConsoleCCSwitchProviders(
   return queryCCSwitch(path, (db) =>
     db
       .prepare(
-        `SELECT id, name, CASE WHEN length(settings_config) <= 262144 AND json_valid(settings_config) THEN json_extract(settings_config, '$.env.ANTHROPIC_MODEL') END AS model FROM providers WHERE app_type = 'claude' AND length(id) BETWEEN 1 AND 200 ORDER BY name, id LIMIT 500`
+        `SELECT id, name, CASE WHEN length(settings_config) <= 262144 THEN settings_config END AS config
+         FROM providers WHERE app_type = 'claude' AND length(id) BETWEEN 1 AND 200 ORDER BY name, id LIMIT 500`
       )
       .all()
-      .flatMap(({ id, name, model }) => {
+      .flatMap(({ id, name, config }) => {
         if (typeof id !== 'string' || typeof name !== 'string') {
           return []
         }
-        return [
-          {
-            id,
-            name: name.slice(0, 200),
-            ...(typeof model === 'string' &&
-            model.trim() &&
-            model.length <= 512 &&
-            !hasControl(model)
-              ? { defaultModel: model.trim() }
-              : {})
-          }
-        ]
+        const settings = parseObject(config) ?? {}
+        const env = objectField(settings.env)
+        const envModels = CLAUDE_MODEL_KEYS.map((key) => modelId(env[key]))
+        const defaultModel = envModels[0]
+        const models = [...new Set(envModels)].filter((id) => id !== undefined)
+        return [{ id, name: name.slice(0, 200), ...(defaultModel && { defaultModel }), models }]
       })
   )
 }
@@ -80,6 +93,34 @@ function hasControl(value: string): boolean {
   return Array.from(value).some((character) => character < ' ' || character.charCodeAt(0) === 127)
 }
 
+function modelId(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length <= 512 && !hasControl(value)
+    ? value.trim() || undefined
+    : undefined
+}
+
+export function isTaskConsoleCCSwitchOpenCodeGo(
+  providerId: unknown,
+  path = taskConsoleCCSwitchDatabase()
+): boolean {
+  if (typeof providerId !== 'string' || !providerId || providerId.length > 200) {
+    return false
+  }
+  const provider = readProvider(providerId, path)
+  const cfg = parseObject(provider?.settings_config)
+  const meta = provider?.meta == null ? {} : parseObject(provider.meta)
+  if (!cfg || !meta) {
+    return false
+  }
+  const endpoint = field(objectField(cfg.env), 'ANTHROPIC_BASE_URL')
+  const protocol = field(meta, 'apiFormat') ?? field(cfg, 'apiFormat') ?? field(cfg, 'api_format')
+  return Boolean(
+    endpoint &&
+    OPENCODE_GO_ANTHROPIC_BASE_URLS.has(endpoint.replace(/\/+$/, '')) &&
+    (!protocol || protocol === 'anthropic')
+  )
+}
+
 function isAllowedEndpoint(value: string): boolean {
   try {
     const url = new URL(value)
@@ -95,17 +136,22 @@ function isAllowedEndpoint(value: string): boolean {
   }
 }
 
+function readProvider(id: string, path: string) {
+  return queryCCSwitch(path, (db) =>
+    db
+      .prepare(
+        `SELECT settings_config, meta FROM providers WHERE app_type = 'claude' AND id = ?
+         AND length(settings_config) <= 262144 AND length(coalesce(meta, '')) <= 65536`
+      )
+      .get(id)
+  )
+}
+
 export function resolveTaskConsoleCCSwitchProvider(
   id: string,
   path = taskConsoleCCSwitchDatabase()
 ): Record<string, string> {
-  const row = queryCCSwitch(path, (db) =>
-    db
-      .prepare(
-        "SELECT settings_config, meta FROM providers WHERE app_type = 'claude' AND id = ? AND length(settings_config) <= 262144 AND length(coalesce(meta, '')) <= 65536"
-      )
-      .get(id)
-  )
+  const row = readProvider(id, path)
   if (!row) {
     throw new Error('CC Switch 中找不到所选 Claude 提供商，或其配置过大。请重新选择。')
   }
@@ -142,17 +188,40 @@ export function resolveTaskConsoleCCSwitchProvider(
     ANTHROPIC_BASE_URL: endpoint,
     [token ? 'ANTHROPIC_AUTH_TOKEN' : 'ANTHROPIC_API_KEY']: secret
   }
-  for (const modelKey of [
-    'ANTHROPIC_MODEL',
-    'CLAUDE_CODE_SUBAGENT_MODEL',
-    'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-    'ANTHROPIC_DEFAULT_SONNET_MODEL',
-    'ANTHROPIC_DEFAULT_OPUS_MODEL'
-  ]) {
-    const model = field(env, modelKey)
-    if (model && model.length <= 512 && !hasControl(model)) {
+  for (const modelKey of CLAUDE_MODEL_KEYS) {
+    const model = modelId(env[modelKey])
+    if (model) {
       result[modelKey] = model
     }
   }
   return result
+}
+
+export function resolveTaskConsoleClaudeProviderConfig(
+  overrides: Record<string, string>,
+  wslDistro: string | null,
+  home = homedir()
+): Record<string, string> {
+  const { [TASK_CONSOLE_CC_SWITCH_SOURCE]: source, ...env } = overrides
+  if (!source) {
+    return env
+  }
+  const error = validateTaskConsoleEnvOverrides('claude', overrides)
+  if (error) {
+    throw new Error(error)
+  }
+  if (wslDistro) {
+    throw new Error(
+      'CC Switch 模式目前只支持宿主机上的 Claude CLI，不会把 Windows 凭据转交给 WSL。'
+    )
+  }
+  const dir = resolveAbsoluteDirOverride(
+    env.CLAUDE_CONFIG_DIR,
+    env.CLAUDE_CONFIG_DIR ? '' : join(home, '.claude')
+  )
+  if (!dir) {
+    throw new Error('CLAUDE_CONFIG_DIR 必须是绝对路径。')
+  }
+  const provider = resolveTaskConsoleCCSwitchProvider(source, taskConsoleCCSwitchDatabase(home))
+  return { ...provider, ...env, CLAUDE_CONFIG_DIR: dir }
 }

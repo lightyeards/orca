@@ -32,6 +32,7 @@ export type TaskConsolePreloadApi = {
   }) => Promise<ResolvedTaskConsolePromptLayers>
   readAvatar: (reference: string) => Promise<string | null>
   listCCSwitchProviders: () => Promise<TaskConsoleCCSwitchProvider[]>
+  listCCSwitchCatalogModels: (providerId: string) => Promise<string[]>
   listProfiles: () => Promise<TaskConsoleAgentProfile[]>
   createProfile: (input: CreateTaskConsoleProfileInput) => Promise<TaskConsoleAgentProfile>
   updateProfile: (args: {

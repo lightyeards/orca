@@ -11,7 +11,12 @@ export type TaskConsoleTaskKind = 'work' | 'reference'
 
 export type TaskConsoleEffortLevel = 'low' | 'medium' | 'high' | 'max'
 
-export type TaskConsoleCCSwitchProvider = { id: string; name: string; defaultModel?: string }
+export type TaskConsoleCCSwitchProvider = {
+  id: string
+  name: string
+  defaultModel?: string
+  models: string[]
+}
 
 export type TaskConsolePermissionMode = 'default' | 'auto' | 'full'
 

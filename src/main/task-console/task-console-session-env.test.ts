@@ -6,10 +6,10 @@ import { expect, it, vi } from 'vitest'
 import { TASK_CONSOLE_CC_SWITCH_SOURCE } from '../../shared/task-console/task-console-env-overrides'
 import {
   listTaskConsoleCCSwitchProviders,
+  resolveTaskConsoleClaudeProviderConfig,
   taskConsoleCCSwitchDatabase
 } from './task-console-cc-switch'
 import { openTaskConsoleDatabase } from './task-console-db'
-import { resolveTaskConsoleClaudeProviderConfig } from './task-console-session-env'
 
 it('reads only the selected Claude provider from a CC Switch database at launch', async () => {
   const home = await mkdtemp(join(tmpdir(), 'orca-cc-switch-'))
@@ -29,6 +29,9 @@ it('reads only the selected Claude provider from a CC Switch database at launch'
           ANTHROPIC_BASE_URL: 'https://gateway.example.test',
           ANTHROPIC_AUTH_TOKEN: 'fake-provider-secret',
           ANTHROPIC_MODEL: 'saved-model',
+          ANTHROPIC_DEFAULT_SONNET_MODEL: 'saved-model',
+          ANTHROPIC_DEFAULT_HAIKU_MODEL: 'fast-model',
+          ANTHROPIC_DEFAULT_OPUS_MODEL: 'invalid\nmodel',
           UNRELATED_SECRET: 'do-not-pass'
         }
       }
@@ -57,14 +60,31 @@ it('reads only the selected Claude provider from a CC Switch database at launch'
         '{}'
       )
       expect(listTaskConsoleCCSwitchProviders(path)).toEqual([
-        { id: 'claude-provider', name: 'Test Claude', defaultModel: 'saved-model' },
-        { id: 'translated', name: 'Translated', defaultModel: 'saved-model' },
-        { id: 'unsafe', name: 'Unsafe', defaultModel: 'saved-model' }
+        {
+          id: 'claude-provider',
+          name: 'Test Claude',
+          defaultModel: 'saved-model',
+          models: ['saved-model', 'fast-model']
+        },
+        {
+          id: 'translated',
+          name: 'Translated',
+          defaultModel: 'saved-model',
+          models: ['saved-model', 'fast-model']
+        },
+        {
+          id: 'unsafe',
+          name: 'Unsafe',
+          defaultModel: 'saved-model',
+          models: ['saved-model', 'fast-model']
+        }
       ])
       expect(resolveTaskConsoleClaudeProviderConfig(marker, null, home)).toEqual({
         ANTHROPIC_BASE_URL: 'https://gateway.example.test',
         ANTHROPIC_AUTH_TOKEN: 'fake-provider-secret',
         ANTHROPIC_MODEL: 'saved-model',
+        ANTHROPIC_DEFAULT_SONNET_MODEL: 'saved-model',
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: 'fast-model',
         CLAUDE_CONFIG_DIR: join(home, '.claude')
       })
       expect(() =>

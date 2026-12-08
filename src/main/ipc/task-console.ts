@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import { join } from 'node:path'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import { listTaskConsoleCCSwitchProviders } from '../task-console/task-console-cc-switch'
+import { listTaskConsoleOpenCodeGoModels } from '../task-console/task-console-opencode-go-catalog'
 import { callTaskConsoleStorage } from '../task-console/task-console-storage-client'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type {
@@ -61,7 +61,10 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     ) => storage('resolvePromptLayers', args)
   )
 
-  ipc.handle('taskConsole:listCCSwitchProviders', () => listTaskConsoleCCSwitchProviders())
+  ipc.handle('taskConsole:listCCSwitchProviders', () => storage('listCCSwitchProviders'))
+  ipc.handle('taskConsole:listCCSwitchCatalogModels', async (_event, providerId: unknown) =>
+    (await storage('isCCSwitchOpenCodeGo', providerId)) ? listTaskConsoleOpenCodeGoModels() : []
+  )
   ipc.handle('taskConsole:listProfiles', () => storage('listProfiles'))
   ipc.handle('taskConsole:readAvatar', (_event, reference: unknown) =>
     readTaskConsoleAvatar(getTaskConsoleBaseDir(), reference)

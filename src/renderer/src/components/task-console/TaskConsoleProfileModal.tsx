@@ -83,10 +83,9 @@ export function TaskConsoleProfileModal({
       if (avatarReadId.current === id) {
         setAvatarError(true)
       }
-    } finally {
-      if (avatarReadId.current === id) {
-        setReadingAvatar(false)
-      }
+    }
+    if (avatarReadId.current === id) {
+      setReadingAvatar(false)
     }
   }
 
@@ -180,7 +179,7 @@ export function TaskConsoleProfileModal({
         data-testid="task-console-profile-modal"
         scrollable
         busy={saving}
-        className="sm:max-w-2xl"
+        className="w-[calc(100%-2rem)] sm:max-w-4xl"
       >
         <DialogHeader>
           <DialogTitle>
@@ -244,19 +243,19 @@ export function TaskConsoleProfileModal({
               </Button>
             ) : null}
           </div>
-          <TaskConsoleAvatarPicker
-            key={draft.id ?? 'new'}
-            value={draft.avatar}
-            readingAvatar={readingAvatar}
-            avatarError={avatarError}
-            disabled={saving}
-            onPick={(avatar) => {
-              cancelAvatarRead()
-              patch({ avatar })
-            }}
-            onUpload={(file) => void uploadAvatar(file)}
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <TaskConsoleAvatarPicker
+              key={draft.id ?? 'new'}
+              value={draft.avatar}
+              readingAvatar={readingAvatar}
+              avatarError={avatarError}
+              disabled={saving}
+              onPick={(avatar) => {
+                cancelAvatarRead()
+                patch({ avatar })
+              }}
+              onUpload={(file) => void uploadAvatar(file)}
+            />
             <label className="grid gap-1.5 text-sm">
               {t('settings.taskConsole.handle', 'Agent handle')}
               <Input
@@ -266,7 +265,6 @@ export function TaskConsoleProfileModal({
                 readOnly={Boolean(draft.id)}
                 value={draft.handle}
                 onChange={(e) => patch({ handle: e.target.value })}
-                placeholder="claude1"
               />
             </label>
             <label className="grid gap-1.5 text-sm">
@@ -277,29 +275,22 @@ export function TaskConsoleProfileModal({
                 onChange={(e) => patch({ displayName: e.target.value })}
               />
             </label>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm">
               {t('settings.taskConsole.agent', 'Base Agent')}
               <select
                 data-testid="profile-base-agent-select"
                 className={SELECT_STYLE}
                 value={draft.baseAgent}
-                onChange={(e) => patch({ baseAgent: e.target.value })}
+                onChange={(e) => patch({ baseAgent: e.target.value, defaultModel: '' })}
               >
                 {Array.from(new Set([draft.baseAgent, ...DEFAULT_CONSOLE_AGENTS])).map((agent) => (
                   <option key={agent}>{agent}</option>
                 ))}
               </select>
             </label>
-            <label className="grid gap-1.5 text-sm">
-              {t('settings.taskConsole.model', 'Default model')}
-              <Input
-                data-testid="profile-model-input"
-                value={draft.defaultModel}
-                onChange={(e) => patch({ defaultModel: e.target.value })}
-              />
-            </label>
+          </div>
+          <TaskConsoleCredentialSettings agent={draft.baseAgent} draft={draft} change={patch} />
+          <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="grid gap-1.5 text-sm">
               {t('settings.taskConsole.effort', 'Reasoning effort')}
               <select
@@ -340,16 +331,15 @@ export function TaskConsoleProfileModal({
                 </option>
               </select>
             </label>
+            <label className="grid gap-1.5 text-sm sm:col-span-2 lg:col-span-1">
+              {t('settings.taskConsole.instructionsFile', 'Instructions file')}
+              <Input
+                data-testid="profile-prompt-md-path-input"
+                value={draft.promptMdPath}
+                onChange={(e) => patch({ promptMdPath: e.target.value })}
+              />
+            </label>
           </div>
-          <TaskConsoleCredentialSettings agent={draft.baseAgent} draft={draft} change={patch} />
-          <label className="grid gap-1.5 text-sm">
-            {t('settings.taskConsole.instructionsFile', 'Instructions file')}
-            <Input
-              data-testid="profile-prompt-md-path-input"
-              value={draft.promptMdPath}
-              onChange={(e) => patch({ promptMdPath: e.target.value })}
-            />
-          </label>
           <label className="grid gap-1.5 text-sm">
             {t('settings.taskConsole.instructions', 'Role instructions')}
             <Textarea
