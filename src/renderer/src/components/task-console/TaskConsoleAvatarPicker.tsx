@@ -1,8 +1,15 @@
 import { ChevronDown } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { TASK_CONSOLE_MASCOT_AVATARS } from '../../../../shared/task-console/task-console-avatar'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import {
+  TASK_CONSOLE_AGENT_AVATARS,
+  TASK_CONSOLE_MASCOT_AVATARS
+} from '../../../../shared/task-console/task-console-avatar'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+
+const AGENT_AVATAR_PREFIX = 'agent:'
 
 export function TaskConsoleAvatarPicker({
   value,
@@ -29,24 +36,56 @@ export function TaskConsoleAvatarPicker({
           {t('settings.taskConsole.avatarChange', 'Change avatar')}
           <ChevronDown aria-hidden="true" className="ml-auto size-4 group-open/avatar:rotate-180" />
         </summary>
-        <div className="space-y-2 border-t border-border p-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {TASK_CONSOLE_MASCOT_AVATARS.map((avatar, index) => (
-              <label key={avatar} className="cursor-pointer">
-                <input
-                  type="radio"
-                  name="task-console-avatar"
-                  aria-label={`${t('settings.taskConsole.avatarBuiltin', 'Built-in avatar')} ${index + 1}`}
-                  checked={value === avatar}
-                  onChange={() => onPick(avatar)}
-                  className="peer sr-only"
-                />
-                <TaskConsoleAgentAvatar
-                  avatar={avatar}
-                  className="size-8 border-2 border-transparent peer-checked:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
-                />
-              </label>
-            ))}
+        <div className="space-y-3 border-t border-border p-2">
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium text-muted-foreground">
+              {t('settings.taskConsole.avatarMascots', 'Mascot avatars')}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TASK_CONSOLE_MASCOT_AVATARS.map((avatar, index) => (
+                <label key={avatar} className="cursor-pointer">
+                  <input
+                    type="radio"
+                    name="task-console-avatar"
+                    aria-label={`${t('settings.taskConsole.avatarBuiltin', 'Built-in avatar')} ${index + 1}`}
+                    checked={value === avatar}
+                    onChange={() => onPick(avatar)}
+                    className="peer sr-only"
+                  />
+                  <TaskConsoleAgentAvatar
+                    avatar={avatar}
+                    className="size-8 border-2 border-transparent peer-checked:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium text-muted-foreground">
+              {t('settings.taskConsole.avatarAgents', 'Agent icons')}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TASK_CONSOLE_AGENT_AVATARS.map((avatar) => {
+                const agent = avatar.slice(AGENT_AVATAR_PREFIX.length) as TuiAgent
+                const label = TUI_AGENT_DISPLAY_NAMES[agent]
+                return (
+                  <label key={avatar} className="cursor-pointer" title={label}>
+                    <input
+                      type="radio"
+                      name="task-console-avatar"
+                      aria-label={label}
+                      checked={value === avatar}
+                      onChange={() => onPick(avatar)}
+                      className="peer sr-only"
+                    />
+                    <TaskConsoleAgentAvatar
+                      avatar={avatar}
+                      className="size-8 border-2 border-transparent peer-checked:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+                    />
+                  </label>
+                )
+              })}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="min-w-0 max-w-full text-xs text-muted-foreground">

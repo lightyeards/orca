@@ -902,6 +902,8 @@
       "avatar": "Avatar",
       "avatarChange": "Change avatar",
       "avatarBuiltin": "Built-in avatar",
+      "avatarMascots": "Mascot avatars",
+      "avatarAgents": "Agent icons",
       "avatarUpload": "Upload a local image",
       "avatarReading": "Reading image…",
       "avatarInvalid": "Choose a supported image under 10 MB and at least 128 × 128 pixels.",

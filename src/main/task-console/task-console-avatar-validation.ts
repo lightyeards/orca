@@ -3,6 +3,7 @@ import { readPngDimensions } from '../../shared/file-preview/raster-image-dimens
 import {
   DEFAULT_TASK_CONSOLE_AVATAR,
   TASK_CONSOLE_AVATAR_SIZE,
+  taskConsoleAvatarAgentId,
   taskConsoleAvatarData,
   taskConsoleAvatarUploadId
 } from '../../shared/task-console/task-console-avatar'
@@ -32,6 +33,7 @@ export function normalizeTaskConsoleAvatar(value: string | undefined): string {
   const avatar = value?.trim() || DEFAULT_TASK_CONSOLE_AVATAR
   if (
     taskConsoleAvatarUploadId(avatar) ||
+    taskConsoleAvatarAgentId(avatar) ||
     (avatar.length <= 40 &&
       (!avatar.includes(':') || avatar.startsWith('mascot:')) &&
       isSettableBotAvatar(avatar))

@@ -48,6 +48,8 @@
       "avatar": "头像",
       "avatarChange": "更换头像",
       "avatarBuiltin": "内置头像",
+      "avatarMascots": "内置形象",
+      "avatarAgents": "智能体图标",
       "avatarUpload": "上传本地图片",
       "avatarReading": "正在读取图片…",
       "avatarInvalid": "请选择小于 10 MB 且至少为 128 × 128 像素的受支持图片。",

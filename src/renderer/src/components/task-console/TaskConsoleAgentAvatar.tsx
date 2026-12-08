@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Bot } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { BOT_MASCOT_URLS } from '@/components/bots/bot-mascots'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import {
+  taskConsoleAvatarAgentId,
   taskConsoleAvatarData,
   taskConsoleAvatarUploadId
 } from '../../../../shared/task-console/task-console-avatar'
@@ -34,6 +36,7 @@ export function TaskConsoleAgentAvatar({
       current = false
     }
   }, [reference])
+  const agent = avatar ? taskConsoleAvatarAgentId(avatar) : null
   const parsed = parseBotAvatar(avatar ?? null)
   const src =
     parsed?.kind === 'mascot'
@@ -51,7 +54,9 @@ export function TaskConsoleAgentAvatar({
         className
       )}
     >
-      {src ? (
+      {agent ? (
+        <AgentIcon agent={agent} size={24} className="size-full" />
+      ) : src ? (
         <img src={src} alt="" draggable={false} className="size-full object-cover" />
       ) : (
         <Bot className="size-3/5" />
