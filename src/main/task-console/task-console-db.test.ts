@@ -193,6 +193,15 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     }
     const preview = await loadTaskConsoleAttachmentPreview(tempDir, g1.id, storedAttachment)
     expect(preview.previewDataUrl).toBe('data:image/png;base64,iVBORw0KGgo=')
+    expect(detail?.group.masterModel).toBeNull()
+    expect(detail?.group.masterEffort).toBeNull()
+    db.updateGroup(g1.id, { masterModel: 'deepseek-v4-pro', masterEffort: 'max' })
+    db.close()
+    db = openTaskConsoleDatabase(tempDir)
+    expect(db.getGroupDetail(g1.id)?.group).toMatchObject({
+      masterModel: 'deepseek-v4-pro',
+      masterEffort: 'max'
+    })
     expect(db.listGroups('claude1-0001').map((g) => g.id)).toEqual([g1.id])
   })
 

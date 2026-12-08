@@ -46,6 +46,8 @@ export type GroupRow = {
   repo_path: string
   base_branch: string
   master_agent: string
+  master_model: string | null
+  master_effort: string | null
   master_session_id: string | null
   created_at: number
   updated_at: number
@@ -118,6 +120,8 @@ CREATE TABLE IF NOT EXISTS task_console_groups (
   repo_path TEXT NOT NULL,
   base_branch TEXT NOT NULL,
   master_agent TEXT NOT NULL,
+  master_model TEXT,
+  master_effort TEXT,
   master_session_id TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
@@ -213,6 +217,8 @@ export function mapGroup(row: GroupRow): TaskConsoleGroup {
     repoPath: row.repo_path,
     baseBranch: row.base_branch,
     masterAgent: row.master_agent,
+    masterModel: row.master_model ?? null,
+    masterEffort: row.master_effort ?? null,
     masterSessionId: row.master_session_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at

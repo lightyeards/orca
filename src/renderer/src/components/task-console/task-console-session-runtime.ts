@@ -270,12 +270,14 @@ export async function ensureMasterSession(
     return inFlight
   }
   const profile = resolveProfileByHandle(group.masterAgent, profiles)
+  const model = (group.masterModel ?? profile?.defaultModel) || undefined
+  const effort = (group.masterEffort ?? profile?.effort) || undefined
   const creation = (async () => {
     const { sessionId } = await createTaskConsoleSession({
       agent: profile?.baseAgent ?? group.masterAgent,
       worktreeId: group.workspaceId,
-      model: profile?.defaultModel,
-      effort: profile?.effort,
+      model,
+      effort,
       profile
     })
     const updated = await window.api.taskConsole.updateGroup({

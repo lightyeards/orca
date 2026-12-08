@@ -25,6 +25,7 @@ import type {
   PrepareGroupMergeInput,
   SaveTaskConsoleAttachmentInput,
   TaskConsoleRoutingConfig,
+  UpdateTaskConsoleGroupPatch,
   UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../shared/task-console/task-console-types'
@@ -148,7 +149,7 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       _event,
       args: {
         groupId: string
-        patch: { title?: string; masterAgent?: string; masterSessionId?: string | null }
+        patch: UpdateTaskConsoleGroupPatch
       }
     ) => storage('updateGroup', args.groupId, args.patch)
   )

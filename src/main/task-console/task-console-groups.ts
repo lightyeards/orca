@@ -3,7 +3,8 @@ import type { TaskConsoleStore } from './task-console-db'
 import type {
   CreateTaskConsoleGroupInput,
   TaskConsoleGroup,
-  TaskConsoleGroupDetail
+  TaskConsoleGroupDetail,
+  UpdateTaskConsoleGroupPatch
 } from '../../shared/task-console/task-console-types'
 import {
   mapGroup,
@@ -64,6 +65,8 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
       repoPath: input.repoPath,
       baseBranch: input.baseBranch ?? 'main',
       masterAgent: input.masterAgent || 'claude',
+      masterModel: input.masterModel ?? null,
+      masterEffort: input.masterEffort ?? null,
       masterSessionId: null,
       createdAt: now,
       updatedAt: now
@@ -72,8 +75,8 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
     if (db) {
       db.prepare(
         `INSERT INTO task_console_groups
-           (id, title, workspace_id, repo_id, repo_path, base_branch, master_agent, master_session_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, title, workspace_id, repo_id, repo_path, base_branch, master_agent, master_model, master_effort, master_session_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         group.id,
         group.title,
@@ -82,6 +85,8 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
         group.repoPath,
         group.baseBranch,
         group.masterAgent,
+        group.masterModel ?? null,
+        group.masterEffort ?? null,
         group.masterSessionId,
         group.createdAt,
         group.updatedAt
@@ -95,7 +100,7 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
 
   function updateGroup(
     groupId: string,
-    patch: { title?: string; masterAgent?: string; masterSessionId?: string | null }
+    patch: UpdateTaskConsoleGroupPatch
   ): TaskConsoleGroup | null {
     const existing = getGroup(groupId)
     if (!existing) {
@@ -105,15 +110,25 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
       ...existing,
       ...(patch.title !== undefined ? { title: patch.title } : {}),
       ...(patch.masterAgent !== undefined ? { masterAgent: patch.masterAgent } : {}),
+      ...(patch.masterModel !== undefined ? { masterModel: patch.masterModel } : {}),
+      ...(patch.masterEffort !== undefined ? { masterEffort: patch.masterEffort } : {}),
       ...(patch.masterSessionId !== undefined ? { masterSessionId: patch.masterSessionId } : {}),
       updatedAt: Date.now()
     }
     if (db) {
       db.prepare(
         `UPDATE task_console_groups
-           SET title = ?, master_agent = ?, master_session_id = ?, updated_at = ?
+           SET title = ?, master_agent = ?, master_model = ?, master_effort = ?, master_session_id = ?, updated_at = ?
            WHERE id = ?`
-      ).run(updated.title, updated.masterAgent, updated.masterSessionId, updated.updatedAt, groupId)
+      ).run(
+        updated.title,
+        updated.masterAgent,
+        updated.masterModel ?? null,
+        updated.masterEffort ?? null,
+        updated.masterSessionId,
+        updated.updatedAt,
+        groupId
+      )
     } else {
       const idx = snapshot.groups.findIndex((g) => g.id === groupId)
       if (idx !== -1) {

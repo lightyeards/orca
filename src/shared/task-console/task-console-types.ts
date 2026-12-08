@@ -87,6 +87,10 @@ export type TaskConsoleGroup = {
   baseBranch: string
   /** Can be a base agent (`claude`) or a custom profile handle (`claude1`) */
   masterAgent: string
+  /** Optional explicit model override (`null`/`undefined` inherits profile default, `''` forces provider default) */
+  masterModel?: string | null
+  /** Optional explicit effort override (`null`/`undefined` inherits profile default, `''` forces provider default) */
+  masterEffort?: TaskConsoleEffortLevel | null
   masterSessionId: string | null
   promptMdPath?: string | null
   createdAt: number
@@ -165,6 +169,16 @@ export type CreateTaskConsoleGroupInput = {
   repoPath: string
   baseBranch: string
   masterAgent: string
+  masterModel?: string | null
+  masterEffort?: TaskConsoleEffortLevel | null
+}
+
+export type UpdateTaskConsoleGroupPatch = {
+  title?: string
+  masterAgent?: string
+  masterModel?: string | null
+  masterEffort?: TaskConsoleEffortLevel | null
+  masterSessionId?: string | null
 }
 
 export type CreateTaskConsoleTaskInput = {

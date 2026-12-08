@@ -47,7 +47,15 @@
         "suggest": "智能建议",
         "auto": "全自动路由",
         "sending": "发送中…",
-        "send": "发送"
+        "send": "发送",
+        "masterAgentLabel": "主控",
+        "modelLabel": "模型",
+        "effortLabel": "推理等级",
+        "selectMasterAgent": "选择主控",
+        "selectModel": "选择模型",
+        "selectEffort": "推理等级",
+        "followDefault": "跟随默认",
+        "effortUnsupported": "不支持"
       },
       "groupForm": {
         "title": "集合任务名称",

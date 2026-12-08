@@ -901,7 +901,15 @@
         "suggest": "Suggestions",
         "auto": "Automatic routing",
         "sending": "Sending…",
-        "send": "Send"
+        "send": "Send",
+        "masterAgentLabel": "Master",
+        "modelLabel": "Model",
+        "effortLabel": "Reasoning effort",
+        "selectMasterAgent": "Select master",
+        "selectModel": "Select model",
+        "selectEffort": "Reasoning effort",
+        "followDefault": "Provider default",
+        "effortUnsupported": "Not supported"
       },
       "groupForm": {
         "title": "Collection name",

@@ -5,14 +5,16 @@ import { useTranslate } from '@/i18n/use-translate'
 import { buildTaskConsoleAutocomplete } from '../../../../shared/task-console/task-console-mention-parser'
 import type {
   TaskConsoleAttachment,
+  TaskConsoleGroup,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import { DEFAULT_CONSOLE_AGENTS, dispatchTaskConsoleMessage } from './task-console-dispatcher'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+import { TaskConsoleMasterModelPicker } from './TaskConsoleMasterModelPicker'
 import { useTaskConsoleStore } from './task-console-store'
 
 export function TaskConsoleComposer({
-  groupId,
+  group,
   tasks,
   input,
   setInput,
@@ -21,7 +23,7 @@ export function TaskConsoleComposer({
   persistImageFiles,
   textareaRef
 }: {
-  groupId: string
+  group: TaskConsoleGroup
   tasks: TaskConsoleTask[]
   input: string
   setInput: (value: string) => void
@@ -76,7 +78,7 @@ export function TaskConsoleComposer({
     setInput('')
     setAttachments([])
     await dispatchTaskConsoleMessage({
-      groupId,
+      groupId: group.id,
       rawInput: textToSend,
       attachments: filesToSend
     }).finally(() => setSending(false))
@@ -233,20 +235,23 @@ export function TaskConsoleComposer({
             </div>
           </div>
 
-          <button
-            data-testid="task-console-send-btn"
-            type="button"
-            disabled={sending || (!input.trim() && attachments.length === 0)}
-            onClick={() => void handleSend()}
-            className="flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
-          >
-            <Send className="size-3.5" />
-            <span>
-              {sending
-                ? t('settings.taskConsole.composer.sending', 'Sending…')
-                : t('settings.taskConsole.composer.send', 'Send')}
-            </span>
-          </button>
+          <div className="flex min-w-0 items-center gap-2">
+            <TaskConsoleMasterModelPicker group={group} />
+            <button
+              data-testid="task-console-send-btn"
+              type="button"
+              disabled={sending || (!input.trim() && attachments.length === 0)}
+              onClick={() => void handleSend()}
+              className="flex shrink-0 items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
+            >
+              <Send className="size-3.5" />
+              <span>
+                {sending
+                  ? t('settings.taskConsole.composer.sending', 'Sending…')
+                  : t('settings.taskConsole.composer.send', 'Send')}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

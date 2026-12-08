@@ -22,15 +22,16 @@ import {
   sendTaskConsoleFollowup,
   sendTaskConsoleTurn
 } from './task-console-session-runtime'
+import { resolveMasterSelection } from './task-console-master-config'
 import { useTaskConsoleStore } from './task-console-store'
 
 export const DEFAULT_CONSOLE_AGENTS = ['claude', 'codex', 'dsh', 'opencode', 'gemini'] as const
 
 export { triggerGroupWorktreeMerge } from './task-console-task-actions'
 
-/**
- * - plain text/images without `@` -> send directly to the Master Console's own model
- */
+const findReferencedTasks = (tasks: readonly TaskConsoleTask[], aliases: readonly string[]) =>
+  aliases.flatMap((alias) => tasks.filter((task) => task.alias === alias))
+
 export async function dispatchTaskConsoleMessage(
   params: Parameters<typeof dispatchMessage>[0]
 ): Promise<void> {
@@ -58,14 +59,17 @@ async function dispatchMessage(params: {
   const knownHandles = [...DEFAULT_CONSOLE_AGENTS, ...profiles.map((p) => p.handle)]
   const parsed = parseTaskConsoleInput(params.rawInput, existingAliases, knownHandles)
 
+  const append = async (input: Parameters<typeof api.appendMessage>[0]) => {
+    store.appendMessageLocal(await api.appendMessage(input))
+  }
+
   if (parsed.kind === 'conflict') {
-    const sysMsg = await api.appendMessage({
+    await append({
       groupId: detail.group.id,
       senderKind: 'system',
       senderAlias: 'system',
       content: parsed.message
     })
-    store.appendMessageLocal(sysMsg)
     return
   }
 
@@ -74,16 +78,16 @@ async function dispatchMessage(params: {
   }
 
   const effectiveKind =
-    parsed.kind === 'master'
-      ? store.routingMode === 'suggest'
+    parsed.kind !== 'master'
+      ? parsed.kind
+      : store.routingMode === 'suggest'
         ? 'route_suggest'
         : store.routingMode === 'auto'
           ? 'route_auto'
           : 'master'
-      : parsed.kind
 
   if (effectiveKind === 'route_suggest') {
-    const userMsg = await api.appendMessage({
+    await append({
       groupId: detail.group.id,
       senderKind: 'user',
       senderAlias: 'user',
@@ -91,8 +95,6 @@ async function dispatchMessage(params: {
       content: params.rawInput.trim() || '[图片]',
       attachments: params.attachments
     })
-    store.appendMessageLocal(userMsg)
-
     const candidates = rankAgentsForTask(parsed.prompt, profiles, DEFAULT_CONSOLE_AGENTS)
     const question = buildRouteSuggestionQuestion(parsed.prompt, candidates)
     const promptId = `tc_route_prompt_${Date.now()}`
@@ -120,14 +122,13 @@ async function dispatchMessage(params: {
     const candidates = rankAgentsForTask(parsed.prompt, profiles, DEFAULT_CONSOLE_AGENTS)
     const picked = candidates[0]
     if (picked) {
-      const sysMsg = await api.appendMessage({
+      await append({
         groupId: detail.group.id,
         senderKind: 'system',
         senderAlias: 'system',
         targetAlias: picked.handle,
         content: `已由全自动路由 [${store.routingConfig.autoModel || store.routingConfig.autoAgent}] 指派给 @${picked.handle}（${picked.reason}）。`
       })
-      store.appendMessageLocal(sysMsg)
       await dispatchMessage({
         groupId: detail.group.id,
         rawInput: `@${picked.handle} ${parsed.prompt}`,
@@ -145,9 +146,7 @@ async function dispatchMessage(params: {
     const title = deriveTaskTitle(alias, parsed.prompt || '图片任务')
 
     const referencedAliases = extractReferencedTaskAliases(parsed.prompt, existingAliases)
-    const referencedTasks = referencedAliases
-      .map((refAlias) => detail.tasks.find((t) => t.alias === refAlias))
-      .filter((t): t is TaskConsoleTask => Boolean(t))
+    const referencedTasks = findReferencedTasks(detail.tasks, referencedAliases)
     const readOnlyRef = isReadOnlyReferenceIntent(parsed.prompt, referencedAliases)
     const taskKind = readOnlyRef ? 'reference' : 'work'
 
@@ -295,9 +294,7 @@ async function dispatchMessage(params: {
     const followupRefAliases = extractReferencedTaskAliases(parsed.prompt, existingAliases).filter(
       (a) => a !== targetTask.alias
     )
-    const followupRefTasks = followupRefAliases
-      .map((refAlias) => detail.tasks.find((t) => t.alias === refAlias))
-      .filter((t): t is TaskConsoleTask => Boolean(t))
+    const followupRefTasks = findReferencedTasks(detail.tasks, followupRefAliases)
     const followupRefContext = buildCrossAgentReferenceContext(followupRefTasks, false)
     const followupBody = parsed.prompt || '请查看补充图片并继续。'
     const finalFollowupText = followupRefContext
@@ -308,7 +305,7 @@ async function dispatchMessage(params: {
     return
   }
 
-  const userMsg = await api.appendMessage({
+  await append({
     groupId: detail.group.id,
     senderKind: 'user',
     senderAlias: 'user',
@@ -316,11 +313,12 @@ async function dispatchMessage(params: {
     content: params.rawInput.trim() || '[图片]',
     attachments: params.attachments
   })
-  store.appendMessageLocal(userMsg)
 
-  const masterSessionId = await ensureMasterSession(detail.group, profiles)
+  const { baseAgent, model } = resolveMasterSelection(detail.group, profiles)
   await sendTaskConsoleTurn({
-    sessionId: masterSessionId,
+    sessionId: await ensureMasterSession(detail.group, profiles),
+    agent: baseAgent,
+    model: model || null,
     text: parsed.prompt || '请查看图片并协助处理。',
     attachments: params.attachments
   })

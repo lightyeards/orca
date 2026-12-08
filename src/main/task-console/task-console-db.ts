@@ -46,6 +46,18 @@ export function openTaskConsoleDatabase(baseDir: string) {
     db.exec('PRAGMA journal_mode = WAL;')
     db.exec('PRAGMA foreign_keys = ON;')
     db.exec(SCHEMA_SQL)
+    const groupColumns = new Set(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PRAGMA table_info rows expose a string name column.
+      (db.prepare('PRAGMA table_info(task_console_groups)').all() as { name: string }[]).map(
+        (col) => col.name
+      )
+    )
+    if (!groupColumns.has('master_model')) {
+      db.exec('ALTER TABLE task_console_groups ADD COLUMN master_model TEXT;')
+    }
+    if (!groupColumns.has('master_effort')) {
+      db.exec('ALTER TABLE task_console_groups ADD COLUMN master_effort TEXT;')
+    }
   }
   const snapshot = db ? { profiles: [], groups: [], tasks: [], messages: [] } : loadSnapshot(path)
   const store: TaskConsoleStore = {

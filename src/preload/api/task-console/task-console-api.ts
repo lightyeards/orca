@@ -16,6 +16,7 @@ import type {
   TaskConsoleMessage,
   TaskConsoleRoutingConfig,
   TaskConsoleTask,
+  UpdateTaskConsoleGroupPatch,
   UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../../shared/task-console/task-console-types'
@@ -53,7 +54,7 @@ export type TaskConsolePreloadApi = {
   createGroup: (input: CreateTaskConsoleGroupInput) => Promise<TaskConsoleGroup>
   updateGroup: (args: {
     groupId: string
-    patch: { title?: string; masterAgent?: string; masterSessionId?: string | null }
+    patch: UpdateTaskConsoleGroupPatch
   }) => Promise<TaskConsoleGroup | null>
   deleteGroup: (args: { groupId: string }) => Promise<boolean>
   createTask: (input: CreateTaskConsoleTaskInput) => Promise<TaskConsoleTask>
