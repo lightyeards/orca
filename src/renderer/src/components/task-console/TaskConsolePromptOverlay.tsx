@@ -1,6 +1,10 @@
 import React, { useState } from 'react'
 import { ChevronLeft, ChevronRight, MessageSquareWarning } from 'lucide-react'
 import { NativeChatStructuredQuestionCard } from '@/components/native-chat/prompts/NativeChatStructuredQuestionCard'
+import { NativeChatApprovalCard } from '@/components/native-chat/prompts/NativeChatApprovalCard'
+import { chatApprovalFromJournal } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { mutateTaskConsoleSession } from './task-console-session-runtime'
 import { submitMirroredPromptAnswer } from './task-console-answer-route'
 import { useTaskConsoleStore } from './task-console-store'
 
@@ -16,6 +20,8 @@ export function TaskConsolePromptOverlay({
 }): React.JSX.Element | null {
   const pendingPrompts = useTaskConsoleStore((s) => s.pendingPrompts)
   const removePendingPrompt = useTaskConsoleStore((s) => s.removePendingPrompt)
+  const consumePendingRouteContext = useTaskConsoleStore((s) => s.consumePendingRouteContext)
+  const setError = useTaskConsoleStore((s) => s.setError)
 
   const groupPrompts = pendingPrompts.filter((p) => p.groupId === groupId)
   const [index, setIndex] = useState(0)
@@ -27,6 +33,27 @@ export function TaskConsolePromptOverlay({
 
   const safeIndex = Math.min(index, groupPrompts.length - 1)
   const activePrompt = groupPrompts[safeIndex]
+  const runAction = async (action: () => Promise<void>): Promise<void> => {
+    setSubmitting(true)
+    try {
+      await action()
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error))
+    }
+    setSubmitting(false)
+  }
+  const answer = (response: AgentSessionPromptResponse): Promise<void> =>
+    runAction(() => submitMirroredPromptAnswer(activePrompt, response))
+  const cancel = (): void => {
+    void runAction(async () => {
+      if (!consumePendingRouteContext(activePrompt.id)) {
+        await mutateTaskConsoleSession(activePrompt.sessionId, 'agentSession.cancel', {
+          prompt: { itemId: activePrompt.itemId, expectedRevision: activePrompt.revision }
+        })
+      }
+      removePendingPrompt(activePrompt.id)
+    })
+  }
 
   return (
     <div
@@ -63,22 +90,24 @@ export function TaskConsolePromptOverlay({
         ) : null}
       </div>
 
-      <NativeChatStructuredQuestionCard
-        questions={activePrompt.questions}
-        memoryKey={`task-console:${activePrompt.id}`}
-        isSubmitting={submitting}
-        onAnswer={async (response) => {
-          setSubmitting(true)
-          try {
-            await submitMirroredPromptAnswer(activePrompt, response)
-          } finally {
-            setSubmitting(false)
-          }
-        }}
-        onCancel={() => {
-          removePendingPrompt(activePrompt.id)
-        }}
-      />
+      {activePrompt.approval ? (
+        <NativeChatApprovalCard
+          approval={chatApprovalFromJournal(activePrompt.approval)}
+          memoryKey={`task-console:${activePrompt.id}:${activePrompt.revision}`}
+          isSubmitting={submitting}
+          onChoose={(optionId) => void answer({ kind: 'option', optionId })}
+          onCancel={cancel}
+          placement="stacked"
+        />
+      ) : (
+        <NativeChatStructuredQuestionCard
+          questions={activePrompt.questions}
+          memoryKey={`task-console:${activePrompt.id}:${activePrompt.revision}`}
+          isSubmitting={submitting}
+          onAnswer={answer}
+          onCancel={cancel}
+        />
+      )}
     </div>
   )
 }

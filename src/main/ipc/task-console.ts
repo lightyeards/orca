@@ -1,10 +1,16 @@
 import { app, ipcMain } from 'electron'
 import { join } from 'node:path'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import { TaskConsoleDatabase } from '../task-console/task-console-db'
-import { saveTaskConsoleAttachment } from '../task-console/task-console-attachments'
+import { callTaskConsoleStorage } from '../task-console/task-console-storage-client'
+import type {
+  TaskConsoleStorage,
+  TaskConsoleStorageOperation
+} from '../task-console/task-console-storage-operations'
+import {
+  loadTaskConsoleAttachmentPreview,
+  saveTaskConsoleAttachment
+} from '../task-console/task-console-attachments'
 import { prepareGroupWorktreeMerge } from '../task-console/task-console-worktree-merge'
-import { readGlobalPromptConfig, resolveTaskConsolePromptLayers, saveGlobalPromptConfig } from '../task-console/task-console-prompt-resolver'
 import type {
   AppendTaskConsoleMessageInput,
   CreateTaskConsoleGroupInput,
@@ -17,30 +23,28 @@ import type {
   UpdateTaskConsoleTaskPatch
 } from '../../shared/task-console/task-console-types'
 
-let sharedDb: TaskConsoleDatabase | null = null
-
 function getTaskConsoleBaseDir(): string {
   return join(app.getPath('userData'), 'task-console')
 }
 
-function getTaskConsoleDb(): TaskConsoleDatabase {
-  if (!sharedDb) {
-    sharedDb = new TaskConsoleDatabase(getTaskConsoleBaseDir())
-  }
-  return sharedDb
+function storage<K extends TaskConsoleStorageOperation>(
+  operation: K,
+  ...args: Parameters<TaskConsoleStorage[K]>
+) {
+  return callTaskConsoleStorage(getTaskConsoleBaseDir(), operation, ...args)
 }
 
 export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
-  ipc.handle('taskConsole:getRoutingConfig', () => getTaskConsoleDb().getRoutingConfig())
+  ipc.handle('taskConsole:getRoutingConfig', () => storage('getRoutingConfig'))
 
   ipc.handle('taskConsole:saveRoutingConfig', (_event, patch: Partial<TaskConsoleRoutingConfig>) =>
-    getTaskConsoleDb().saveRoutingConfig(patch)
+    storage('saveRoutingConfig', patch)
   )
 
-  ipc.handle('taskConsole:getGlobalPrompt', () => readGlobalPromptConfig(getTaskConsoleBaseDir()))
+  ipc.handle('taskConsole:getGlobalPrompt', () => storage('getGlobalPrompt'))
 
   ipc.handle('taskConsole:saveGlobalPrompt', (_event, args: { content: string }) =>
-    saveGlobalPromptConfig(getTaskConsoleBaseDir(), args.content)
+    storage('saveGlobalPrompt', args.content)
   )
 
   ipc.handle(
@@ -48,48 +52,50 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     (
       _event,
       args: { worktreePath?: string | null; groupId?: string | null; profileId?: string | null }
-    ) => {
-      const db = getTaskConsoleDb()
-      const group = args.groupId ? db.getGroup(args.groupId) : null
-      const profile = args.profileId
-        ? db.listProfiles().find((p) => p.id === args.profileId) ?? null
-        : null
-      return resolveTaskConsolePromptLayers({
-        baseDir: getTaskConsoleBaseDir(),
-        worktreePath: args.worktreePath ?? group?.repoPath ?? null,
-        groupPromptMdPath: group?.promptMdPath ?? null,
-        profilePromptMdPath: profile?.promptMdPath ?? null,
-        profileSystemPrompt: profile?.systemPrompt ?? null
-      })
-    }
+    ) => storage('resolvePromptLayers', args)
   )
 
-  ipc.handle('taskConsole:listProfiles', () => getTaskConsoleDb().listProfiles())
+  ipc.handle('taskConsole:listProfiles', () => storage('listProfiles'))
 
   ipc.handle('taskConsole:createProfile', (_event, input: CreateTaskConsoleProfileInput) =>
-    getTaskConsoleDb().createProfile(input)
+    storage('createProfile', input)
   )
 
   ipc.handle(
     'taskConsole:updateProfile',
     (_event, args: { profileId: string; patch: UpdateTaskConsoleProfilePatch }) =>
-      getTaskConsoleDb().updateProfile(args.profileId, args.patch)
+      storage('updateProfile', args.profileId, args.patch)
   )
 
   ipc.handle('taskConsole:deleteProfile', (_event, args: { profileId: string }) =>
-    getTaskConsoleDb().deleteProfile(args.profileId)
+    storage('deleteProfile', args.profileId)
   )
 
   ipc.handle('taskConsole:listGroups', (_event, args?: { query?: string }) =>
-    getTaskConsoleDb().listGroups(args?.query)
+    storage('listGroups', args?.query)
   )
 
-  ipc.handle('taskConsole:getGroupDetail', (_event, args: { groupId: string }) =>
-    getTaskConsoleDb().getGroupDetail(args.groupId)
-  )
+  ipc.handle('taskConsole:getGroupDetail', async (_event, args: { groupId: string }) => {
+    const detail = await storage('getGroupDetail', args.groupId)
+    return (
+      detail && {
+        ...detail,
+        messages: await Promise.all(
+          detail.messages.map(async (message) => ({
+            ...message,
+            attachments: await Promise.all(
+              message.attachments.map((attachment) =>
+                loadTaskConsoleAttachmentPreview(getTaskConsoleBaseDir(), args.groupId, attachment)
+              )
+            )
+          }))
+        )
+      }
+    )
+  })
 
   ipc.handle('taskConsole:createGroup', (_event, input: CreateTaskConsoleGroupInput) =>
-    getTaskConsoleDb().createGroup(input)
+    storage('createGroup', input)
   )
 
   ipc.handle(
@@ -100,33 +106,42 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
         groupId: string
         patch: { title?: string; masterAgent?: string; masterSessionId?: string | null }
       }
-    ) => getTaskConsoleDb().updateGroup(args.groupId, args.patch)
+    ) => storage('updateGroup', args.groupId, args.patch)
   )
 
   ipc.handle('taskConsole:deleteGroup', (_event, args: { groupId: string }) =>
-    getTaskConsoleDb().deleteGroup(args.groupId)
+    storage('deleteGroup', args.groupId)
   )
 
   ipc.handle('taskConsole:createTask', (_event, input: CreateTaskConsoleTaskInput) =>
-    getTaskConsoleDb().createTask(input)
+    storage('createTask', input)
   )
 
   ipc.handle(
     'taskConsole:updateTask',
-    (_event, args: { taskId: string; patch: UpdateTaskConsoleTaskPatch }) =>
-      getTaskConsoleDb().updateTask(args.taskId, args.patch)
+    (
+      _event,
+      args: { taskId: string; patch: UpdateTaskConsoleTaskPatch; expectedSessionId?: string }
+    ) => storage('updateTask', args.taskId, args.patch, args.expectedSessionId)
   )
 
-  ipc.handle('taskConsole:appendMessage', (_event, input: AppendTaskConsoleMessageInput) =>
-    getTaskConsoleDb().appendMessage(input)
-  )
+  ipc.handle('taskConsole:appendMessage', async (_event, input: AppendTaskConsoleMessageInput) => {
+    const message = await storage('appendMessage', input)
+    return { ...message, attachments: input.attachments ?? message.attachments }
+  })
 
-  ipc.handle('taskConsole:saveAttachment', (_event, input: SaveTaskConsoleAttachmentInput) =>
-    saveTaskConsoleAttachment(getTaskConsoleBaseDir(), input)
+  ipc.handle(
+    'taskConsole:saveAttachment',
+    async (_event, input: SaveTaskConsoleAttachmentInput) => {
+      if (!(await storage('getGroup', input.groupId))) {
+        throw new Error('Task collection is missing')
+      }
+      return saveTaskConsoleAttachment(getTaskConsoleBaseDir(), input)
+    }
   )
 
   ipc.handle('taskConsole:prepareMerge', async (_event, input: PrepareGroupMergeInput) => {
-    const detail = getTaskConsoleDb().getGroupDetail(input.groupId)
+    const detail = await storage('getGroupDetail', input.groupId)
     if (!detail) {
       throw new Error(`Task console group not found: ${input.groupId}`)
     }

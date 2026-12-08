@@ -1,15 +1,12 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import type {
   PrepareGroupMergeInput,
   PrepareGroupMergeResult,
   TaskConsoleGroupDetail
 } from '../../shared/task-console/task-console-types'
 
-const execFileAsync = promisify(execFile)
-
 async function runGit(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, windowsHide: true })
+  const { stdout } = await gitExecFileAsync(args, { cwd })
   return stdout.trim()
 }
 
@@ -43,7 +40,10 @@ export async function prepareGroupWorktreeMerge(
   const worktreePath = group.repoPath
   const eligibleTasks = tasks.filter(
     (task) =>
-      task.taskKind !== 'reference' && task.branchName && task.worktreePath && task.status !== 'error'
+      task.taskKind !== 'reference' &&
+      task.branchName &&
+      task.worktreePath &&
+      task.status === 'completed'
   )
 
   const branchesToMerge = await Promise.all(
@@ -60,22 +60,15 @@ export async function prepareGroupWorktreeMerge(
   let targetBranch = group.baseBranch
   let createdIntegrationBranch = false
 
-  if (input.useIntegrationBranch) {
+  if (branchesToMerge.length > 0 && input.useIntegrationBranch) {
     const candidate =
       input.integrationBranchName?.trim() ||
       `merge/${slugifyGroupTitle(group.title, group.id)}-${Date.now().toString(36).slice(-4)}`
-    try {
-      await runGit(worktreePath, ['checkout', '-b', candidate, group.baseBranch])
-      targetBranch = candidate
-      createdIntegrationBranch = true
-    } catch {
-      // If branch already exists or base checkout is busy, stay on current branch and let master model handle it.
-      try {
-        targetBranch = await runGit(worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD'])
-      } catch {
-        targetBranch = group.baseBranch
-      }
-    }
+    await runGit(worktreePath, ['checkout', '-b', candidate, group.baseBranch])
+    targetBranch = candidate
+    createdIntegrationBranch = true
+  } else if (branchesToMerge.length > 0) {
+    targetBranch = await runGit(worktreePath, ['symbolic-ref', '--short', 'HEAD'])
   }
 
   return {

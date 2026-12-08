@@ -28,8 +28,8 @@ export function TaskConsoleTopTabs({
   tasks: TaskConsoleTask[]
   openTabIds: string[]
 }): React.JSX.Element {
-  const activeTabId = useTaskConsoleStore((s) => s.activeTabId)
-  const setActiveTabId = useTaskConsoleStore((s) => s.setActiveTabId)
+  const activeConsoleTabId = useTaskConsoleStore((s) => s.activeConsoleTabId)
+  const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
   const closeTaskTab = useTaskConsoleStore((s) => s.closeTaskTab)
 
   const openTasks = openTabIds
@@ -45,9 +45,9 @@ export function TaskConsoleTopTabs({
       <button
         data-testid="task-console-tab-master"
         type="button"
-        onClick={() => setActiveTabId(MASTER_TAB_ID)}
+        onClick={() => setActiveConsoleTabId(MASTER_TAB_ID)}
         className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
-          activeTabId === MASTER_TAB_ID
+          activeConsoleTabId === MASTER_TAB_ID
             ? 'bg-background text-foreground shadow-xs ring-1 ring-border'
             : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
         }`}
@@ -58,17 +58,17 @@ export function TaskConsoleTopTabs({
 
       {/* Dispatched agent task tabs */}
       {openTasks.map((task) => {
-        const isActive = activeTabId === task.tabId
+        const isActive = activeConsoleTabId === task.tabId
         return (
           <div
             key={task.tabId}
             data-testid={`task-console-tab-${task.alias}`}
-            onClick={() => setActiveTabId(task.tabId)}
+            onClick={() => setActiveConsoleTabId(task.tabId)}
             role="tab"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                setActiveTabId(task.tabId)
+                setActiveConsoleTabId(task.tabId)
               }
             }}
             className={`group flex h-7 max-w-52 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors ${

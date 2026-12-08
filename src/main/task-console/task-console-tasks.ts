@@ -1,0 +1,214 @@
+import { randomUUID } from 'node:crypto'
+import type { TaskConsoleStore } from './task-console-db'
+import type {
+  AppendTaskConsoleMessageInput,
+  CreateTaskConsoleTaskInput,
+  TaskConsoleMessage,
+  TaskConsoleTask,
+  UpdateTaskConsoleTaskPatch
+} from '../../shared/task-console/task-console-types'
+import { mapTask, mapMessage, type TaskRow, type MessageRow } from './task-console-db-schema'
+
+export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
+  function createTask(input: CreateTaskConsoleTaskInput): TaskConsoleTask {
+    const now = Date.now()
+    const task: TaskConsoleTask = {
+      id: `tct_${randomUUID().slice(0, 8)}`,
+      groupId: input.groupId,
+      alias: input.alias,
+      agent: input.agent,
+      profileId: input.profileId ?? null,
+      model: input.model ?? null,
+      effort: input.effort ?? 'high',
+      title: input.title,
+      prompt: input.prompt,
+      status: 'running',
+      worktreeId: input.worktreeId ?? null,
+      worktreePath: input.worktreePath ?? null,
+      branchName: input.branchName ?? null,
+      sessionId: input.sessionId ?? null,
+      tabId: input.tabId,
+      surface: input.surface ?? 'native-chat',
+      taskKind: input.taskKind ?? 'work',
+      lastSummary: null,
+      errorMessage: null,
+      createdAt: now,
+      updatedAt: now
+    }
+
+    if (db) {
+      db.prepare(
+        `INSERT INTO task_console_tasks
+           (id, group_id, alias, agent, profile_id, model, effort, title, prompt, status, worktree_id, worktree_path, branch_name, session_id, tab_id, surface, task_kind, last_summary, error_message, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        task.id,
+        task.groupId,
+        task.alias,
+        task.agent,
+        task.profileId,
+        task.model,
+        task.effort,
+        task.title,
+        task.prompt,
+        task.status,
+        task.worktreeId,
+        task.worktreePath,
+        task.branchName,
+        task.sessionId,
+        task.tabId,
+        task.surface,
+        task.taskKind,
+        task.lastSummary,
+        task.errorMessage,
+        task.createdAt,
+        task.updatedAt
+      )
+      db.prepare('UPDATE task_console_groups SET updated_at = ? WHERE id = ?').run(
+        now,
+        input.groupId
+      )
+    } else {
+      snapshot.tasks.push(task)
+      const g = snapshot.groups.find((item) => item.id === input.groupId)
+      if (g) {
+        g.updatedAt = now
+      }
+      persist()
+    }
+    return task
+  }
+
+  function updateTask(
+    taskId: string,
+    patch: UpdateTaskConsoleTaskPatch,
+    expectedSessionId?: string
+  ): TaskConsoleTask | null {
+    const now = Date.now()
+    if (db) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these task columns.
+      const existing = db.prepare('SELECT * FROM task_console_tasks WHERE id = ?').get(taskId) as
+        | TaskRow
+        | undefined
+      if (
+        !existing ||
+        (expectedSessionId !== undefined && existing.session_id !== expectedSessionId)
+      ) {
+        return null
+      }
+      const next: TaskConsoleTask = {
+        ...mapTask(existing),
+        ...patch,
+        updatedAt: now
+      }
+      db.prepare(
+        `UPDATE task_console_tasks
+           SET status = ?, agent = ?, profile_id = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, updated_at = ?
+           WHERE id = ?`
+      ).run(
+        next.status,
+        next.agent,
+        next.profileId,
+        next.model,
+        next.effort,
+        next.worktreeId,
+        next.worktreePath,
+        next.branchName,
+        next.sessionId,
+        next.surface,
+        next.lastSummary,
+        next.errorMessage,
+        next.updatedAt,
+        taskId
+      )
+      db.prepare('UPDATE task_console_groups SET updated_at = ? WHERE id = ?').run(
+        now,
+        next.groupId
+      )
+      return next
+    }
+
+    const idx = snapshot.tasks.findIndex((t) => t.id === taskId)
+    if (
+      idx === -1 ||
+      (expectedSessionId !== undefined && snapshot.tasks[idx].sessionId !== expectedSessionId)
+    ) {
+      return null
+    }
+    const next: TaskConsoleTask = {
+      ...snapshot.tasks[idx],
+      ...patch,
+      updatedAt: now
+    }
+    snapshot.tasks[idx] = next
+    const g = snapshot.groups.find((item) => item.id === next.groupId)
+    if (g) {
+      g.updatedAt = now
+    }
+    persist()
+    return next
+  }
+
+  function appendMessage(input: AppendTaskConsoleMessageInput): TaskConsoleMessage {
+    const now = Date.now()
+    const source = input.source
+    const message: TaskConsoleMessage = {
+      id: source
+        ? JSON.stringify([input.groupId, source.sessionId, source.itemId])
+        : `tcm_${randomUUID().slice(0, 8)}`,
+      groupId: input.groupId,
+      senderKind: input.senderKind,
+      senderAlias: input.senderAlias,
+      targetAlias: input.targetAlias ?? null,
+      content: input.content,
+      attachments: (input.attachments ?? []).map(
+        ({ previewDataUrl: _preview, ...metadata }) => metadata
+      ),
+      taskId: input.taskId ?? null,
+      createdAt: source?.observedAt ?? now
+    }
+
+    if (db) {
+      const inserted = db
+        .prepare(
+          `INSERT INTO task_console_messages
+           (id, group_id, sender_kind, sender_alias, target_alias, content, attachments_json, task_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`
+        )
+        .run(
+          message.id,
+          message.groupId,
+          message.senderKind,
+          message.senderAlias,
+          message.targetAlias,
+          message.content,
+          JSON.stringify(message.attachments),
+          message.taskId,
+          message.createdAt
+        )
+      if (inserted.changes === 0) {
+        const select = db.prepare('SELECT * FROM task_console_messages WHERE id = ?')
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the conflicting message already exists in this table.
+        return mapMessage(select.get(message.id) as MessageRow)
+      }
+      db.prepare('UPDATE task_console_groups SET updated_at = ? WHERE id = ?').run(
+        now,
+        input.groupId
+      )
+    } else {
+      const existing = snapshot.messages.find((item) => item.id === message.id)
+      if (existing) {
+        return existing
+      }
+      snapshot.messages.push(message)
+      const g = snapshot.groups.find((item) => item.id === input.groupId)
+      if (g) {
+        g.updatedAt = now
+      }
+      persist()
+    }
+    return message
+  }
+
+  return { createTask, updateTask, appendMessage }
+}

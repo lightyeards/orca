@@ -1,14 +1,13 @@
 import React, { useEffect } from 'react'
 import NativeChatView from '@/components/native-chat/NativeChatView'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
 import { TaskConsoleMasterChat } from './TaskConsoleMasterChat'
 import { TaskConsoleSidebar } from './TaskConsoleSidebar'
+import { TaskConsoleSessionObserver } from './TaskConsoleSessionObserver'
 import { TaskConsoleTaskModelBar } from './TaskConsoleTaskModelBar'
 import { TaskConsoleTopTabs } from './TaskConsoleTopTabs'
 import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
-
-const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 export function TaskConsolePage(): React.JSX.Element {
   const loadProfiles = useTaskConsoleStore((s) => s.loadProfiles)
@@ -16,7 +15,7 @@ export function TaskConsolePage(): React.JSX.Element {
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
   const detail = useTaskConsoleStore((s) => s.detail)
   const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
-  const activeTabId = useTaskConsoleStore((s) => s.activeTabId)
+  const activeConsoleTabId = useTaskConsoleStore((s) => s.activeConsoleTabId)
   const openTabIdsByGroup = useTaskConsoleStore((s) => s.openTabIdsByGroup)
   const error = useTaskConsoleStore((s) => s.error)
 
@@ -53,13 +52,32 @@ export function TaskConsolePage(): React.JSX.Element {
           </div>
         ) : (
           <>
+            {detail.group.masterSessionId ? (
+              <TaskConsoleSessionObserver
+                key={detail.group.masterSessionId}
+                groupId={detail.group.id}
+                sessionId={detail.group.masterSessionId}
+                alias="master"
+              />
+            ) : null}
+            {detail.tasks.map((task) =>
+              task.sessionId ? (
+                <TaskConsoleSessionObserver
+                  key={task.sessionId}
+                  groupId={task.groupId}
+                  taskId={task.id}
+                  sessionId={task.sessionId}
+                  alias={task.alias}
+                />
+              ) : null
+            )}
             <TaskConsoleTopTabs tasks={detail.tasks} openTabIds={openTabIds} />
 
             <div className="relative flex min-h-0 flex-1 flex-col">
               {/* Pinned Tab 1: Master Console */}
               <div
                 className={
-                  activeTabId === MASTER_TAB_ID
+                  activeConsoleTabId === MASTER_TAB_ID
                     ? 'flex h-full min-h-0 flex-1 flex-col'
                     : 'hidden'
                 }
@@ -69,7 +87,7 @@ export function TaskConsolePage(): React.JSX.Element {
 
               {/* Dispatched Agent Task Tabs (each includes live model/profile switcher bar) */}
               {openTasks.map((task) => {
-                const isVisible = activeTabId === task.tabId
+                const isVisible = activeConsoleTabId === task.tabId
                 return (
                   <div
                     key={task.tabId}
@@ -81,11 +99,12 @@ export function TaskConsolePage(): React.JSX.Element {
                     {task.sessionId && task.surface === 'native-chat' ? (
                       <div className="min-h-0 flex-1">
                         <NativeChatView
+                          key={task.sessionId}
                           mode="structured"
                           tabId={task.tabId}
                           groupId={detail.group.id}
                           sessionId={task.sessionId}
-                          target={LOCAL_TARGET}
+                          target={LOCAL_RUNTIME_TARGET}
                           agent={task.agent as AgentType}
                           isVisible={isVisible}
                           isFocusedGroup={isVisible}
@@ -99,7 +118,7 @@ export function TaskConsolePage(): React.JSX.Element {
                         <p>Worktree 路径：{task.worktreePath || '未分配'}</p>
                         <p>分支：{task.branchName || '未分配'}</p>
                         <p className="max-w-md text-center">
-                          当前会话尚未绑定原生 Structured Chat（可能正在初始化或该 Agent 需使用终端模式）。
+                          {task.errorMessage ?? '正在初始化会话…'}
                         </p>
                       </div>
                     )}

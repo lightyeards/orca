@@ -47,6 +47,7 @@ export type TaskConsolePreloadApi = {
   createTask: (input: CreateTaskConsoleTaskInput) => Promise<TaskConsoleTask>
   updateTask: (args: {
     taskId: string
+    expectedSessionId?: string
     patch: UpdateTaskConsoleTaskPatch
   }) => Promise<TaskConsoleTask | null>
   appendMessage: (input: AppendTaskConsoleMessageInput) => Promise<TaskConsoleMessage>

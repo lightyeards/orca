@@ -1,14 +1,13 @@
-import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { buildGroupMergePrompt } from '../../../../shared/task-console/task-console-merge-prompt'
 import type {
   TaskConsoleEffortLevel,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import {
-  LOCAL_RUNTIME_TARGET,
-  createStructuredSessionSafe,
+  createTaskConsoleSession,
   ensureMasterSession,
-  sendTurnToSessionSafe
+  mutateTaskConsoleSession,
+  sendTaskConsoleTurn
 } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
 
@@ -30,52 +29,57 @@ export async function switchTaskModelOrProfile(params: {
     return
   }
 
-  const prevProfile = params.task.profileId
-    ? (store.profiles.find((p) => p.id === params.task.profileId) ?? null)
-    : null
   const nextProfile = params.profileId
     ? (store.profiles.find((p) => p.id === params.profileId) ?? null)
     : null
 
-  const needsProcessRestart =
-    Boolean(nextProfile && nextProfile.id !== prevProfile?.id) &&
-    JSON.stringify(nextProfile?.envOverrides ?? {}) !==
-      JSON.stringify(prevProfile?.envOverrides ?? {})
+  const { task } = params
+  if (task.taskKind === 'reference' || !task.worktreeId || !task.sessionId) {
+    throw new Error('任务尚未绑定可切换模型的会话。')
+  }
+  const model = params.model || nextProfile?.defaultModel || null
+  const nextAgent = nextProfile?.baseAgent ?? task.agent
+  const handoff = params.profileId !== task.profileId
+  let nextSessionId = task.sessionId
 
-  let nextSessionId = params.task.sessionId
-  let nextSurface = params.task.surface
-
-  if (needsProcessRestart && nextProfile) {
-    const handoffSession = await createStructuredSessionSafe({
-      agent: nextProfile.baseAgent,
-      cwd: params.task.worktreePath ?? store.detail?.group.repoPath ?? '',
-      worktreeId: params.task.worktreeId,
-      title: params.task.title,
-      model: params.model ?? nextProfile.defaultModel,
+  if (handoff) {
+    if (task.status === 'running' || task.status === 'waiting_input') {
+      throw new Error('请等当前回合结束后再切换预设。')
+    }
+    nextSessionId = await createTaskConsoleSession({
+      agent: nextAgent,
+      worktreeId: task.worktreeId,
+      model,
       effort: params.effort,
-      envOverrides: nextProfile.envOverrides
+      profile: nextProfile,
+      requestWriteApproval: true
     })
-    if (handoffSession.sessionId) {
-      nextSessionId = handoffSession.sessionId
-      nextSurface = handoffSession.surface
-      await sendTurnToSessionSafe({
-        sessionId: handoffSession.sessionId,
-        text: `你已接手任务 @${params.task.alias}（当前目录与分支 \`${params.task.branchName ?? ''}\` 中已有之前模型的全部改动）。请先检查 \`git status\` 与 \`git diff\`，然后继续完成原任务：\n${params.task.prompt}`,
-        attachments: [],
-        model: params.model ?? nextProfile.defaultModel,
-        effort: params.effort
+    const layers = await api.resolvePromptLayers({
+      worktreePath: task.worktreePath,
+      groupId: task.groupId,
+      profileId: params.profileId
+    })
+    const text = [
+      '可读取宿主允许访问的其他目录。若需写入当前 Worktree 以外的路径，请发出原生审批并等待总控面板中的用户确认。',
+      layers.composedSystemBlock,
+      `你已接手 @${task.alias}。请查看当前 worktree 的改动并继续原任务。\n${task.prompt}`,
+      task.lastSummary ? `上一会话的结论\n${task.lastSummary}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    await sendTaskConsoleTurn({ sessionId: nextSessionId, text, attachments: [] })
+  } else {
+    if (model !== task.model) {
+      await mutateTaskConsoleSession(task.sessionId, 'agentSession.setOption', {
+        key: 'model',
+        value: model ?? ''
       })
     }
-  } else if (params.task.sessionId && (params.model || params.effort)) {
-    // In-place model/effort switch preserving full conversation context
-    try {
-      await callStructuredAgentSession(LOCAL_RUNTIME_TARGET, 'agentSession.options', {
-        sessionId: params.task.sessionId,
-        ...(params.model ? { model: params.model } : {}),
-        effort: params.effort
+    if (params.effort !== task.effort) {
+      await mutateTaskConsoleSession(task.sessionId, 'agentSession.setOption', {
+        key: 'effort',
+        value: params.effort
       })
-    } catch {
-      // Model/effort will also be applied on the next `agentSession.send` turn.
     }
   }
 
@@ -83,10 +87,11 @@ export async function switchTaskModelOrProfile(params: {
     taskId: params.task.id,
     patch: {
       profileId: params.profileId,
-      model: params.model,
+      agent: nextAgent,
+      model,
       effort: params.effort,
       sessionId: nextSessionId,
-      surface: nextSurface
+      ...(handoff ? { status: 'running', errorMessage: null } : {})
     }
   })
   if (updated) {
@@ -99,7 +104,7 @@ export async function switchTaskModelOrProfile(params: {
     senderAlias: 'system',
     targetAlias: params.task.alias,
     taskId: params.task.id,
-    content: `@${params.task.alias} 已切换模型为 ${params.model || nextProfile?.defaultModel || '默认模型'}（档位：${params.effort}${needsProcessRestart ? '，已在原 worktree 无缝接力新会话' : '，保留原会话上下文'}）。`
+    content: `@${task.alias} 已切换模型为 ${model || '默认模型'}（档位：${params.effort}${handoff ? '，已在原 Worktree 启动接力会话' : '，保留原会话上下文'}）。`
   })
   store.appendMessageLocal(sysMsg)
 }
@@ -108,6 +113,17 @@ export async function switchTaskModelOrProfile(params: {
  * Trigger one-click merge of all completed child worktree branches via the Master Console model.
  */
 export async function triggerGroupWorktreeMerge(params: {
+  groupId: string
+  useIntegrationBranch: boolean
+}): Promise<void> {
+  try {
+    await mergeGroupWorktrees(params)
+  } catch (error) {
+    useTaskConsoleStore.getState().setError(error instanceof Error ? error.message : String(error))
+  }
+}
+
+async function mergeGroupWorktrees(params: {
   groupId: string
   useIntegrationBranch: boolean
 }): Promise<void> {
@@ -135,6 +151,12 @@ export async function triggerGroupWorktreeMerge(params: {
   }
 
   const mergePrompt = buildGroupMergePrompt(detail.group.title, mergePlan)
+  const masterSessionId = await ensureMasterSession(detail.group, store.profiles)
+  await sendTaskConsoleTurn({
+    sessionId: masterSessionId,
+    text: mergePrompt,
+    attachments: []
+  })
   const sysMsg = await api.appendMessage({
     groupId: params.groupId,
     senderKind: 'system',
@@ -143,13 +165,4 @@ export async function triggerGroupWorktreeMerge(params: {
     content: `已发起一键合并（目标分支：${mergePlan.targetBranch}，共 ${mergePlan.branchesToMerge.length} 个子分支），交由主控模型 ${detail.group.masterAgent} 执行；若遇冲突将弹出提问卡片征求你的意见。`
   })
   store.appendMessageLocal(sysMsg)
-
-  const masterSessionId = await ensureMasterSession(detail.group, store.profiles)
-  if (masterSessionId) {
-    await sendTurnToSessionSafe({
-      sessionId: masterSessionId,
-      text: mergePrompt,
-      attachments: []
-    })
-  }
 }

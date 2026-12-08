@@ -8,8 +8,7 @@ import type {
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
   TaskConsolePendingPrompt,
-  TaskConsoleTask,
-  TaskConsoleTaskStatus
+  TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 
 export const MASTER_TAB_ID = 'master' as const
@@ -28,7 +27,7 @@ type TaskConsoleState = {
   detail: TaskConsoleGroupDetail | null
   /** Task tabIds currently open in the top tab bar (Master tab is always pinned first). */
   openTabIdsByGroup: Record<string, string[]>
-  activeTabId: string
+  activeConsoleTabId: string
   previewTaskId: string | null
   routingMode: TaskConsoleRoutingMode
   routingConfig: TaskConsoleRoutingConfig
@@ -45,16 +44,17 @@ type TaskConsoleState = {
   loadRoutingConfig: () => Promise<void>
   saveRoutingConfig: (patch: Partial<TaskConsoleRoutingConfig>) => Promise<void>
   loadGroups: (query?: string) => Promise<void>
+  upsertGroup: (group: TaskConsoleGroup) => void
   selectGroup: (groupId: string) => Promise<void>
-  setActiveTabId: (tabId: string) => void
+  setActiveConsoleTabId: (tabId: string) => void
   openTaskPreview: (taskId: string) => void
   closeTaskPreview: () => void
   openAndFocusTaskTab: (task: TaskConsoleTask) => void
   closeTaskTab: (tabId: string) => void
   upsertTask: (task: TaskConsoleTask) => void
-  updateTaskStatusLocal: (taskId: string, status: TaskConsoleTaskStatus, summary?: string) => void
   appendMessageLocal: (message: TaskConsoleMessage) => void
   pushPendingPrompt: (prompt: TaskConsolePendingPrompt) => void
+  replaceSessionPrompts: (sessionId: string, prompts: TaskConsolePendingPrompt[]) => void
   removePendingPrompt: (promptId: string) => void
   setError: (error: string | null) => void
 }
@@ -66,7 +66,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   activeGroupId: null,
   detail: null,
   openTabIdsByGroup: {},
-  activeTabId: MASTER_TAB_ID,
+  activeConsoleTabId: MASTER_TAB_ID,
   previewTaskId: null,
   routingMode: 'master',
   routingConfig: {
@@ -156,7 +156,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
       if (nextActive && nextActive !== get().detail?.group.id) {
         await get().selectGroup(nextActive)
       } else if (!nextActive) {
-        set({ activeGroupId: null, detail: null, activeTabId: MASTER_TAB_ID })
+        set({ activeGroupId: null, detail: null, activeConsoleTabId: MASTER_TAB_ID })
       }
     } catch (err) {
       set({
@@ -171,9 +171,12 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
     if (!api) {
       return
     }
-    set({ activeGroupId: groupId, activeTabId: MASTER_TAB_ID, error: null })
+    set({ activeGroupId: groupId, activeConsoleTabId: MASTER_TAB_ID, error: null })
     try {
       const detail = await api.getGroupDetail({ groupId })
+      if (get().activeGroupId !== groupId) {
+        return
+      }
       if (!detail) {
         set({ detail: null })
         return
@@ -194,22 +197,26 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
     }
   },
 
-  setActiveTabId: (tabId) => set({ activeTabId: tabId }),
+  upsertGroup: (group) =>
+    set((state) => ({
+      groups: state.groups.map((existing) => (existing.id === group.id ? group : existing)),
+      detail: state.detail?.group.id === group.id ? { ...state.detail, group } : state.detail
+    })),
+
+  setActiveConsoleTabId: (tabId) => set({ activeConsoleTabId: tabId }),
   openTaskPreview: (taskId) => set({ previewTaskId: taskId }),
   closeTaskPreview: () => set({ previewTaskId: null }),
 
   openAndFocusTaskTab: (task) =>
     set((state) => {
       const currentOpen = state.openTabIdsByGroup[task.groupId] ?? []
-      const nextOpen = currentOpen.includes(task.tabId)
-        ? currentOpen
-        : [...currentOpen, task.tabId]
+      const nextOpen = currentOpen.includes(task.tabId) ? currentOpen : [...currentOpen, task.tabId]
       return {
         openTabIdsByGroup: {
           ...state.openTabIdsByGroup,
           [task.groupId]: nextOpen
         },
-        activeTabId: task.tabId
+        activeConsoleTabId: task.tabId
       }
     }),
 
@@ -221,13 +228,14 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
       }
       const currentOpen = state.openTabIdsByGroup[groupId] ?? []
       const nextOpen = currentOpen.filter((id) => id !== tabId)
-      const nextActive = state.activeTabId === tabId ? MASTER_TAB_ID : state.activeTabId
+      const nextActive =
+        state.activeConsoleTabId === tabId ? MASTER_TAB_ID : state.activeConsoleTabId
       return {
         openTabIdsByGroup: {
           ...state.openTabIdsByGroup,
           [groupId]: nextOpen
         },
-        activeTabId: nextActive
+        activeConsoleTabId: nextActive
       }
     }),
 
@@ -252,24 +260,6 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
       }
     }),
 
-  updateTaskStatusLocal: (taskId, status, summary) =>
-    set((state) => {
-      if (!state.detail) {
-        return state
-      }
-      const tasks = state.detail.tasks.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              status,
-              ...(summary !== undefined ? { lastSummary: summary } : {}),
-              updatedAt: Date.now()
-            }
-          : t
-      )
-      return { detail: { ...state.detail, tasks } }
-    }),
-
   appendMessageLocal: (message) =>
     set((state) => {
       if (!state.detail || state.detail.group.id !== message.groupId) {
@@ -292,6 +282,26 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
         return state
       }
       return { pendingPrompts: [...state.pendingPrompts, prompt] }
+    }),
+
+  replaceSessionPrompts: (sessionId, prompts) =>
+    set((state) => {
+      const existing = state.pendingPrompts.filter((prompt) => prompt.sessionId === sessionId)
+      if (
+        existing.length === prompts.length &&
+        existing.every(
+          (prompt, index) =>
+            prompt.id === prompts[index].id && prompt.revision === prompts[index].revision
+        )
+      ) {
+        return state
+      }
+      return {
+        pendingPrompts: [
+          ...state.pendingPrompts.filter((prompt) => prompt.sessionId !== sessionId),
+          ...prompts
+        ]
+      }
     }),
 
   removePendingPrompt: (promptId) =>

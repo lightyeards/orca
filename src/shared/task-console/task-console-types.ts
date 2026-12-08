@@ -1,4 +1,7 @@
-import type { AgentJournalQuestion } from '../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalApprovalItem,
+  AgentJournalQuestion
+} from '../agent-session/journal/agent-session-journal-types'
 
 export type TaskConsoleTaskStatus = 'pending' | 'running' | 'waiting_input' | 'completed' | 'error'
 
@@ -139,6 +142,7 @@ export type TaskConsolePendingPrompt = {
   itemId: string
   revision: number
   kind: 'question' | 'approval'
+  approval?: AgentJournalApprovalItem
   questions: readonly AgentJournalQuestion[]
   createdAt: number
 }
@@ -171,6 +175,7 @@ export type CreateTaskConsoleTaskInput = {
 }
 
 export type UpdateTaskConsoleTaskPatch = {
+  agent?: string
   status?: TaskConsoleTaskStatus
   profileId?: string | null
   model?: string | null
@@ -192,6 +197,7 @@ export type AppendTaskConsoleMessageInput = {
   content: string
   attachments?: TaskConsoleAttachment[]
   taskId?: string | null
+  source?: { sessionId: string; itemId: string; observedAt: number }
 }
 
 export type SaveTaskConsoleAttachmentInput = {
@@ -212,14 +218,14 @@ export type PrepareGroupMergeResult = {
   targetBranch: string
   createdIntegrationBranch: boolean
   worktreePath: string
-  branchesToMerge: Array<{
+  branchesToMerge: {
     alias: string
     agent: string
     branchName: string
     worktreePath: string
     prompt: string
     hasUncommittedChanges: boolean
-  }>
+  }[]
 }
 
 export type TaskConsoleGlobalPromptConfig = {

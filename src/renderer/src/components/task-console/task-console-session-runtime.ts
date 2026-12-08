@@ -1,4 +1,22 @@
-import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { structuredAgentSessionCreateParams } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  structuredAgentSessionMessageSendMutation,
+  structuredAgentSessionSendBody
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type {
+  AgentSessionAttachResult,
+  AgentSessionHistoryResult,
+  AgentSessionMutationResult,
+  AgentSessionSendResult
+} from '../../../../shared/agent-session/agent-session-wire'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   TaskConsoleAgentProfile,
@@ -6,119 +24,191 @@ import type {
   TaskConsoleEffortLevel,
   TaskConsoleGroup
 } from '../../../../shared/task-console/task-console-types'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
+import { useTaskConsoleStore } from './task-console-store'
 
 export const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
-
-export function buildAttachmentBody(attachments: TaskConsoleAttachment[]): {
-  path: string
-  mimeType: string
-  name: string
-}[] {
-  return attachments.map((att) => ({
-    path: att.localPath,
-    mimeType: att.mimeType,
-    name: att.fileName
-  }))
-}
 
 export function resolveProfileByHandle(
   handle: string,
   profiles: readonly TaskConsoleAgentProfile[]
 ): TaskConsoleAgentProfile | null {
   const lower = handle.trim().toLowerCase()
-  return profiles.find((p) => p.handle.toLowerCase() === lower) ?? null
+  return profiles.find((profile) => profile.handle.toLowerCase() === lower) ?? null
 }
 
-export async function createStructuredSessionSafe(params: {
+function sessionOptions(model?: string | null, effort?: TaskConsoleEffortLevel) {
+  return {
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {})
+  }
+}
+
+export async function createTaskConsoleSession(params: {
   agent: string
-  cwd: string
-  worktreeId?: string | null
-  title: string
+  worktreeId: string
   model?: string | null
   effort?: TaskConsoleEffortLevel
-  envOverrides?: Record<string, string>
-}): Promise<{ sessionId: string | null; surface: 'native-chat' | 'terminal' }> {
-  try {
-    const result = await callStructuredAgentSession<{
-      ok?: boolean
-      value?: { sessionId?: string }
-      sessionId?: string
-    }>(LOCAL_RUNTIME_TARGET, 'agentSession.create', {
-      agent: params.agent,
-      cwd: params.cwd,
-      ...(params.worktreeId ? { worktreeId: params.worktreeId } : {}),
-      title: params.title,
-      ...(params.model ? { model: params.model } : {}),
-      ...(params.effort ? { effort: params.effort } : {}),
-      ...(params.envOverrides && Object.keys(params.envOverrides).length > 0
-        ? { env: params.envOverrides }
-        : {})
-    })
-    const sessionId = result?.value?.sessionId ?? result?.sessionId ?? null
-    if (sessionId) {
-      return { sessionId, surface: 'native-chat' }
-    }
-  } catch {
-    // Fallback to terminal surface when the selected agent does not support native structured chat.
+  profile?: TaskConsoleAgentProfile | null
+  requestWriteApproval?: boolean
+}): Promise<string> {
+  const { profile } = params
+  if (
+    profile &&
+    Object.keys(profile.envOverrides).some(
+      (key) => key !== 'ANTHROPIC_MODEL' && key !== 'CLAUDE_CODE_SUBAGENT_MODEL'
+    )
+  ) {
+    throw new Error('当前 Structured Chat 无法应用此预设的进程环境变量。')
   }
-  return { sessionId: null, surface: 'terminal' }
+  if (
+    params.requestWriteApproval &&
+    !agentChatPermissionModes(params.agent)?.modes.includes('ask')
+  ) {
+    throw new Error(`${params.agent} 的 Structured Chat 不支持人工审批，无法派发此任务。`)
+  }
+  const profilePermission = profile?.permissionMode
+  const permission = params.requestWriteApproval
+    ? 'ask'
+    : profilePermission === 'full'
+      ? 'full-access'
+      : profilePermission === 'auto'
+        ? 'auto'
+        : undefined
+  const options = {
+    ...sessionOptions(params.model, params.effort),
+    ...(permission ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : {})
+  }
+  const request = structuredAgentSessionCreateParams({
+    sessionId: createOrcaSessionId(createNonSecureContextUuid),
+    worktree: toRuntimeWorktreeSelector(params.worktreeId),
+    agent: params.agent,
+    ...(Object.keys(options).length ? { options } : {}),
+    randomUuid: createNonSecureContextUuid
+  })
+  const result = await callStructuredAgentSession<
+    AgentSessionMutationResult<AgentSessionAttachResult>
+  >(LOCAL_RUNTIME_TARGET, 'agentSession.create', request)
+  return acceptMutation(result).sessionId
 }
 
-export async function sendTurnToSessionSafe(params: {
+function acceptMutation<T>(result: AgentSessionMutationResult<T>): T {
+  if (!result.ok) {
+    throw new Error(result.refusal.message || result.refusal.code)
+  }
+  return result.value
+}
+
+async function readFence(sessionId: string): Promise<number> {
+  const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
+    LOCAL_RUNTIME_TARGET,
+    'agentSession.history',
+    { sessionId, direction: 'tail', limit: 1 }
+  )
+  const fence = result.page.fence ?? (result.ok ? undefined : result.fence)
+  if (!fence) {
+    throw new Error('无法获取当前会话的写入凭据。')
+  }
+  return fence
+}
+
+export async function mutateTaskConsoleSession<T>(
+  sessionId: string,
+  method: string,
+  fields: Record<string, unknown>,
+  fingerprintMethod = method
+): Promise<T> {
+  const expectedRuntimeFence = await readFence(sessionId)
+  return acceptMutation(
+    await callStructuredAgentSession<AgentSessionMutationResult<T>>(LOCAL_RUNTIME_TARGET, method, {
+      ...fields,
+      envelope: {
+        sessionId,
+        expectedRuntimeFence,
+        clientOperationId: createStructuredAgentSessionOperationId(createNonSecureContextUuid),
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method: fingerprintMethod,
+          sessionId,
+          fields
+        })
+      }
+    })
+  )
+}
+
+export async function sendTaskConsoleTurn(params: {
   sessionId: string
   text: string
   attachments: TaskConsoleAttachment[]
   model?: string | null
   effort?: TaskConsoleEffortLevel
-}): Promise<boolean> {
-  try {
-    const clientOperationId = `tc_op_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-    await callStructuredAgentSession(LOCAL_RUNTIME_TARGET, 'agentSession.send', {
-      sessionId: params.sessionId,
-      clientOperationId,
-      ...(params.model || params.effort
-        ? {
-            options: {
-              ...(params.model ? { model: params.model } : {}),
-              ...(params.effort ? { effort: params.effort } : {})
-            }
-          }
-        : {}),
-      body: {
-        text: params.text,
-        ...(params.attachments.length > 0
-          ? { attachments: buildAttachmentBody(params.attachments) }
-          : {})
-      }
-    })
-    return true
-  } catch {
-    return false
-  }
+}): Promise<void> {
+  const { sessionId } = params
+  const body = structuredAgentSessionSendBody(
+    params.text,
+    params.attachments.map((attachment) => ({
+      path: attachment.localPath,
+      previewUri: ''
+    }))
+  )
+  const options = sessionOptions(params.model, params.effort)
+  const request = structuredAgentSessionMessageSendMutation({
+    sessionId,
+    expectedRuntimeFence: await readFence(sessionId),
+    clientOperationId: createStructuredAgentSessionOperationId(createNonSecureContextUuid),
+    body,
+    delivery: 'queue-if-active',
+    ...(Object.keys(options).length ? { options } : {})
+  })
+  acceptMutation(
+    await callStructuredAgentSession<AgentSessionMutationResult<AgentSessionSendResult>>(
+      LOCAL_RUNTIME_TARGET,
+      'agentSession.send',
+      request
+    )
+  )
 }
+
+const creatingMaster = new Map<string, Promise<string>>()
 
 export async function ensureMasterSession(
   group: TaskConsoleGroup,
   profiles: readonly TaskConsoleAgentProfile[]
-): Promise<string | null> {
-  if (group.masterSessionId) {
-    return group.masterSessionId
+): Promise<string> {
+  const store = useTaskConsoleStore.getState()
+  const current = store.detail?.group
+  const existing = current?.id === group.id ? current.masterSessionId : group.masterSessionId
+  if (existing) {
+    return existing
+  }
+  const inFlight = creatingMaster.get(group.id)
+  if (inFlight) {
+    return inFlight
   }
   const profile = resolveProfileByHandle(group.masterAgent, profiles)
-  const created = await createStructuredSessionSafe({
-    agent: profile?.baseAgent ?? group.masterAgent,
-    cwd: group.repoPath,
-    worktreeId: group.workspaceId,
-    title: `总控 · ${group.title}`,
-    model: profile?.defaultModel ?? null,
-    effort: profile?.effort ?? 'high',
-    envOverrides: profile?.envOverrides
-  })
-  if (created.sessionId && window.api?.taskConsole) {
-    await window.api.taskConsole.updateGroup({
-      groupId: group.id,
-      patch: { masterSessionId: created.sessionId }
+  const creation = (async () => {
+    const sessionId = await createTaskConsoleSession({
+      agent: profile?.baseAgent ?? group.masterAgent,
+      worktreeId: group.workspaceId,
+      model: profile?.defaultModel,
+      effort: profile?.effort,
+      profile
     })
+    const updated = await window.api.taskConsole.updateGroup({
+      groupId: group.id,
+      patch: { masterSessionId: sessionId }
+    })
+    if (!updated) {
+      throw new Error('任务集合体已不存在。')
+    }
+    store.upsertGroup(updated)
+    return sessionId
+  })()
+  creatingMaster.set(group.id, creation)
+  try {
+    return await creation
+  } finally {
+    creatingMaster.delete(group.id)
   }
-  return created.sessionId
 }

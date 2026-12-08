@@ -1,8 +1,7 @@
-import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { TaskConsolePendingPrompt } from '../../../../shared/task-console/task-console-types'
 import { dispatchTaskConsoleMessage } from './task-console-dispatcher'
-import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
+import { mutateTaskConsoleSession } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
 
 /**
@@ -14,9 +13,8 @@ export async function submitMirroredPromptAnswer(
   response: AgentSessionPromptResponse
 ): Promise<void> {
   const store = useTaskConsoleStore.getState()
-  const routeCtx = store.consumePendingRouteContext(prompt.id)
+  const routeCtx = store.pendingRouteContexts[prompt.id]
   if (routeCtx) {
-    store.removePendingPrompt(prompt.id)
     const selectedHandle =
       response.kind === 'option'
         ? response.optionId
@@ -29,6 +27,8 @@ export async function submitMirroredPromptAnswer(
         rawInput: `@${selectedHandle} ${routeCtx.prompt}`,
         attachments: routeCtx.attachments
       })
+      store.consumePendingRouteContext(prompt.id)
+      store.removePendingPrompt(prompt.id)
     }
     return
   }
@@ -46,21 +46,11 @@ export async function submitMirroredPromptAnswer(
       : { answers: response.answers })
   }
 
-  await callStructuredAgentSession(LOCAL_RUNTIME_TARGET, method, {
-    sessionId: prompt.sessionId,
-    ...fields
-  })
-
+  await mutateTaskConsoleSession(
+    prompt.sessionId,
+    method,
+    fields,
+    `agentSession.respondTo:${prompt.kind}`
+  )
   store.removePendingPrompt(prompt.id)
-
-  const matchingTask = store.detail?.tasks.find((t) => t.sessionId === prompt.sessionId)
-  if (matchingTask && window.api?.taskConsole) {
-    const updated = await window.api.taskConsole.updateTask({
-      taskId: matchingTask.id,
-      patch: { status: 'running' }
-    })
-    if (updated) {
-      store.upsertTask(updated)
-    }
-  }
 }

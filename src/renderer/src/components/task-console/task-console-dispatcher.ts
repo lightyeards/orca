@@ -15,10 +15,10 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import {
-  createStructuredSessionSafe,
+  createTaskConsoleSession,
   ensureMasterSession,
   resolveProfileByHandle,
-  sendTurnToSessionSafe
+  sendTaskConsoleTurn
 } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
 
@@ -32,7 +32,17 @@ export { switchTaskModelOrProfile, triggerGroupWorktreeMerge } from './task-cons
  * - `@claude0001 补充...` / `@claude1-0001 补充...` -> route follow-up + images into existing session
  * - plain text/images without `@` -> send directly to the Master Console's own model
  */
-export async function dispatchTaskConsoleMessage(params: {
+export async function dispatchTaskConsoleMessage(
+  params: Parameters<typeof dispatchMessage>[0]
+): Promise<void> {
+  try {
+    await dispatchMessage(params)
+  } catch (error) {
+    useTaskConsoleStore.getState().setError(error instanceof Error ? error.message : String(error))
+  }
+}
+
+async function dispatchMessage(params: {
   groupId: string
   rawInput: string
   attachments: TaskConsoleAttachment[]
@@ -99,7 +109,7 @@ export async function dispatchTaskConsoleMessage(params: {
       groupId: detail.group.id,
       sourceAlias: 'master',
       sourceLabel: `智能建议 (${store.routingConfig.suggestModel || store.routingConfig.suggestAgent || detail.group.masterAgent})`,
-      sessionId: detail.group.masterSessionId ?? 'master-router',
+      sessionId: 'master-router',
       itemId: promptId,
       revision: 1,
       kind: 'question',
@@ -122,7 +132,7 @@ export async function dispatchTaskConsoleMessage(params: {
         content: `已由全自动路由 [${store.routingConfig.autoModel || store.routingConfig.autoAgent}] 指派给 @${picked.handle}（${picked.reason}）。`
       })
       store.appendMessageLocal(sysMsg)
-      await dispatchTaskConsoleMessage({
+      await dispatchMessage({
         groupId: detail.group.id,
         rawInput: `@${picked.handle} ${parsed.prompt}`,
         attachments: params.attachments
@@ -146,43 +156,6 @@ export async function dispatchTaskConsoleMessage(params: {
     const readOnlyRef = isReadOnlyReferenceIntent(parsed.prompt, referencedAliases)
     const taskKind = readOnlyRef ? 'reference' : 'work'
 
-    let branchName: string | null = readOnlyRef
-      ? null
-      : `tc/${detail.group.id.replace(/^tcg_/, '')}/${alias}`
-    let worktreeId: string | null = readOnlyRef
-      ? (referencedTasks[0]?.worktreeId ?? detail.group.workspaceId)
-      : detail.group.workspaceId
-    let worktreePath: string | null = readOnlyRef
-      ? (referencedTasks[0]?.worktreePath ?? detail.group.repoPath)
-      : detail.group.repoPath
-
-    if (!readOnlyRef && branchName) {
-      try {
-        const worktreeResult = (await window.api?.worktrees?.create({
-          repoId: detail.group.repoId,
-          name: `${detail.group.id.slice(-4)}-${alias}`,
-          branchName,
-          baseBranch: detail.group.baseBranch
-        } as Parameters<typeof window.api.worktrees.create>[0])) as
-          | { worktree?: { id?: string; path?: string }; id?: string; path?: string }
-          | undefined
-        worktreeId = worktreeResult?.worktree?.id ?? worktreeResult?.id ?? worktreeId
-        worktreePath = worktreeResult?.worktree?.path ?? worktreeResult?.path ?? worktreePath
-      } catch {
-        // Offline/dev mock fallback
-      }
-    }
-
-    const session = await createStructuredSessionSafe({
-      agent: underlyingAgent,
-      cwd: worktreePath ?? detail.group.repoPath,
-      worktreeId,
-      title,
-      model: profile?.defaultModel ?? null,
-      effort: profile?.effort ?? 'high',
-      envOverrides: profile?.envOverrides
-    })
-
     const task = await api.createTask({
       groupId: detail.group.id,
       alias,
@@ -192,12 +165,7 @@ export async function dispatchTaskConsoleMessage(params: {
       effort: profile?.effort ?? 'high',
       title,
       prompt: parsed.prompt,
-      worktreeId,
-      worktreePath,
-      branchName,
-      sessionId: session.sessionId,
       tabId,
-      surface: session.surface,
       taskKind
     })
     store.upsertTask(task)
@@ -213,40 +181,82 @@ export async function dispatchTaskConsoleMessage(params: {
     })
     store.appendMessageLocal(userMsg)
 
-    let composedSystemBlock = profile?.systemPrompt ? `[角色指令]\n${profile.systemPrompt}` : ''
     try {
+      if (readOnlyRef) {
+        throw new Error('当前会话宿主未提供只读 Worktree 挂载，暂停派发此引用任务。')
+      }
+      const { worktree } = await window.api.worktrees.create({
+        repoId: detail.group.repoId,
+        name: `${detail.group.id.slice(-4)}-${alias}`,
+        branchNameOverride: `tc/${detail.group.id.replace(/^tcg_/, '')}/${alias}`,
+        branchIntent: 'create-exact',
+        baseBranch: detail.group.baseBranch
+      })
+      const workspaceTask = await api.updateTask({
+        taskId: task.id,
+        patch: {
+          worktreeId: worktree.id,
+          worktreePath: worktree.path,
+          branchName: worktree.branch.replace(/^refs\/heads\//, '')
+        }
+      })
+      if (!workspaceTask) {
+        return
+      }
+      store.upsertTask(workspaceTask)
+
       const layers = await api.resolvePromptLayers({
-        worktreePath: worktreePath ?? detail.group.repoPath,
+        worktreePath: worktree.path,
         groupId: detail.group.id,
         profileId: profile?.id ?? null
       })
-      if (layers.composedSystemBlock) {
-        composedSystemBlock = layers.composedSystemBlock
-      }
-    } catch {
-      // Fall back to inline profile systemPrompt if IPC resolution is unavailable.
-    }
-    const refContext = buildCrossAgentReferenceContext(referencedTasks, readOnlyRef)
-    const taskBody = parsed.prompt || '请结合附带图片完成任务。'
-    const promptParts = [composedSystemBlock, refContext, `[当前任务]\n${taskBody}`].filter(Boolean)
-    const fullPrompt = promptParts.join('\n\n---\n')
+      const refContext = buildCrossAgentReferenceContext(referencedTasks, false)
+      const taskBody = parsed.prompt || '请结合附带图片完成任务。'
+      const directoryInstructions =
+        '当前任务的工作目录是此 Worktree。可按任务需要读取宿主允许访问的其他目录。' +
+        '如需在 Worktree 外创建、修改、移动或删除任何文件，先通过原生审批请求说明目标路径、操作和原因，等待总控面板中的用户批准。'
+      const fullPrompt = [
+        directoryInstructions,
+        layers.composedSystemBlock,
+        refContext,
+        `[当前任务]\n${taskBody}`
+      ]
+        .filter(Boolean)
+        .join('\n\n---\n')
 
-    if (session.sessionId) {
-      const sent = await sendTurnToSessionSafe({
-        sessionId: session.sessionId,
+      const sessionId = await createTaskConsoleSession({
+        agent: underlyingAgent,
+        worktreeId: worktree.id,
+        model: profile?.defaultModel,
+        effort: profile?.effort,
+        profile,
+        requestWriteApproval: true
+      })
+      const sessionTask = await api.updateTask({
+        taskId: task.id,
+        patch: { sessionId, surface: 'native-chat' }
+      })
+      if (!sessionTask) {
+        return
+      }
+      store.upsertTask(sessionTask)
+      await sendTaskConsoleTurn({
+        sessionId,
         text: fullPrompt,
         attachments: params.attachments,
-        model: profile?.defaultModel ?? null,
-        effort: profile?.effort ?? 'high'
+        model: profile?.defaultModel,
+        effort: profile?.effort
       })
-      if (!sent) {
-        const updated = await api.updateTask({
-          taskId: task.id,
-          patch: { status: 'error', errorMessage: '无法向会话发送初始消息，请点击跳转检查。' }
-        })
-        if (updated) {
-          store.upsertTask(updated)
+    } catch (error) {
+      const updated = await api.updateTask({
+        taskId: task.id,
+        patch: {
+          status: 'error',
+          errorMessage: error instanceof Error ? error.message : String(error)
         }
+      })
+      if (updated) {
+        store.upsertTask(updated)
       }
     }
     return
@@ -280,14 +290,6 @@ export async function dispatchTaskConsoleMessage(params: {
       return
     }
 
-    const updatedRunning = await api.updateTask({
-      taskId: targetTask.id,
-      patch: { status: 'running', errorMessage: null }
-    })
-    if (updatedRunning) {
-      store.upsertTask(updatedRunning)
-    }
-
     const followupRefAliases = extractReferencedTaskAliases(parsed.prompt, existingAliases).filter(
       (a) => a !== targetTask.alias
     )
@@ -300,15 +302,16 @@ export async function dispatchTaskConsoleMessage(params: {
       ? `${followupRefContext}\n\n---\n[补充指令]\n${followupBody}`
       : followupBody
 
-    if (targetTask.sessionId) {
-      await sendTurnToSessionSafe({
-        sessionId: targetTask.sessionId,
-        text: finalFollowupText,
-        attachments: params.attachments,
-        model: targetTask.model,
-        effort: targetTask.effort
-      })
+    if (!targetTask.sessionId) {
+      throw new Error(`@${targetTask.alias} 尚未绑定可用会话。`)
     }
+    await sendTaskConsoleTurn({
+      sessionId: targetTask.sessionId,
+      text: finalFollowupText,
+      attachments: params.attachments,
+      model: targetTask.model,
+      effort: targetTask.effort
+    })
     return
   }
 
@@ -324,11 +327,9 @@ export async function dispatchTaskConsoleMessage(params: {
   store.appendMessageLocal(userMsg)
 
   const masterSessionId = await ensureMasterSession(detail.group, profiles)
-  if (masterSessionId) {
-    await sendTurnToSessionSafe({
-      sessionId: masterSessionId,
-      text: parsed.prompt || '请查看图片并协助处理。',
-      attachments: params.attachments
-    })
-  }
+  await sendTaskConsoleTurn({
+    sessionId: masterSessionId,
+    text: parsed.prompt || '请查看图片并协助处理。',
+    attachments: params.attachments
+  })
 }

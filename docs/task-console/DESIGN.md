@@ -22,6 +22,9 @@
      - 点击任务卡片上的 **「跳转」** 按钮，立刻切到 `claude0001` 顶栏标签页亲自交互（如果该标签页此前被手动关闭，会自动重新打开并恢复上下文）。
    - **直接与主控模型对话（不带 `@`）**：
      - 输入框不带 `@` 直接发送文字或图片，默认发送给当前集合体的 **主控模型**，可用于拆解思路、汇总各子任务进度或直接发起合并。
+   - **子任务的工作目录与审批**：
+     - 普通子任务从独立 Worktree 启动，任务标签页显示实际路径。Agent 可以读取其宿主允许访问的其他目录。
+     - 子任务使用 Agent 的人工审批模式。需要写入 Worktree 之外时，Agent 应说明路径、操作及原因，并通过原生审批卡片等待用户确认。实际允许读取的范围、工作区内是否也需审批，以及可授予的权限取决于 Agent 宿主。
 4. **多模态图片支持**
    - 总控面板输入框支持 `Ctrl+V` 粘贴剪贴板图片、拖拽图片、点击按钮选择本地图片。
    - 图片统一落盘到 `<userData>/task-console/attachments/<groupId>/`，数据库仅记录元数据与本地路径；无论是派发新任务、追加引导还是发给主控模型，图片均随消息一并传递。
@@ -44,17 +47,18 @@
 
 ### 核心数据表 Schema
 
-| 表名 | 主要字段 | 说明 |
-| :--- | :--- | :--- |
-| `task_console_groups` | `id`, `title`, `workspace_id`, `repo_id`, `repo_path`, `base_branch`, `master_agent`, `master_session_id`, `created_at`, `updated_at` | 任务集合体（左侧列表项） |
-| `task_console_tasks` | `id`, `group_id`, `alias`, `agent`, `title`, `prompt`, `status`, `worktree_id`, `worktree_path`, `branch_name`, `session_id`, `tab_id`, `surface`, `last_summary`, `error_message`, `created_at`, `updated_at` | 已分发的子任务（`UNIQUE(group_id, alias)`） |
-| `task_console_messages` | `id`, `group_id`, `sender_kind`, `sender_alias`, `target_alias`, `content`, `attachments_json`, `task_id`, `created_at` | 总控群聊消息流与多模态附件索引 |
+| 表名                    | 主要字段                                                                                                                                                                                                       | 说明                                        |
+| :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------ |
+| `task_console_groups`   | `id`, `title`, `workspace_id`, `repo_id`, `repo_path`, `base_branch`, `master_agent`, `master_session_id`, `created_at`, `updated_at`                                                                          | 任务集合体（左侧列表项）                    |
+| `task_console_tasks`    | `id`, `group_id`, `alias`, `agent`, `title`, `prompt`, `status`, `worktree_id`, `worktree_path`, `branch_name`, `session_id`, `tab_id`, `surface`, `last_summary`, `error_message`, `created_at`, `updated_at` | 已分发的子任务（`UNIQUE(group_id, alias)`） |
+| `task_console_messages` | `id`, `group_id`, `sender_kind`, `sender_alias`, `target_alias`, `content`, `attachments_json`, `task_id`, `created_at`                                                                                        | 总控群聊消息流与多模态附件索引              |
 
 ---
 
 ## 3. 代码结构与上游极简侵入点
 
 ### 新增独立模块目录
+
 - `src/shared/task-console/`：共享类型、`@agent` 路由与编号解析器、合并提示词生成器及单元测试。
 - `src/main/task-console/`：独立 SQLite/JSON 存储层、多模态图片附件落盘服务、Git 集成分支与冲突检测工具。
 - `src/main/ipc/task-console.ts`：主进程 IPC 处理器（`taskConsole:*`）。
@@ -63,7 +67,9 @@
 - `tests/e2e/task-console.spec.ts`：面向 Electron Playwright 的端到端测试骨架。
 
 ### 对 Orca 原生文件的最小挂载修改
+
 仅在以下入口文件增加极少量注册/挂载行，后续 `git rebase` 上游冲突极低：
+
 1. `src/shared/settings/global-settings-types.ts` & `default-global-settings.ts`：新增 `showTaskConsoleButton` 开关（默认 `true`）。
 2. `src/shared/ui-chrome/ui-chrome-types.ts`：`TopLevelView` 新增 `'task-console'`。
 3. `src/renderer/src/store/slices/ui/`（`ui-slice-contract-core.ts`、`ui-slice-task-actions.ts`、`ui-slice-view-actions.ts`）：新增 `openTaskConsolePage` / `closeTaskConsolePage`。
@@ -89,6 +95,7 @@
 ## 5. 三层 Markdown 提示词优先级（`项目 > 控制台 > 通用`）
 
 由 `src/main/task-console/task-console-prompt-resolver.ts` 在派发任务时实时解析并叠加注入，若存在规则冲突严格按以下优先级裁决：
+
 1. **优先级 1（最高）· 项目下 `.md`**：自动读取当前 worktree 根目录的 `AGENTS.md`（若不存在则回退查找 `AGENT.md`、`CLAUDE.md`）。
 2. **优先级 2 · 控制台/智能体设置 `.md`**：读取集合体或自定义智能体预设绑定的 `promptMdPath` 文件内容及内联 `systemPrompt`。
 3. **优先级 3（兜底）· 全局通用 `.md`**：读取 `<userData>/task-console/GLOBAL_AGENTS.md`（可在「新建 / 管理」弹窗底部直接编辑保存）。

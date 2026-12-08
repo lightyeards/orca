@@ -22,7 +22,8 @@ const QUICK_FLAGSHIP_MODELS = [
  */
 export function TaskConsoleTaskModelBar({ task }: { task: TaskConsoleTask }): React.JSX.Element {
   const profiles = useTaskConsoleStore((s) => s.profiles)
-  const setActiveTabId = useTaskConsoleStore((s) => s.setActiveTabId)
+  const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
+  const setError = useTaskConsoleStore((s) => s.setError)
 
   const [selectedProfileId, setSelectedProfileId] = useState<string>(task.profileId ?? '')
   const [modelInput, setModelInput] = useState<string>(task.model ?? '')
@@ -41,9 +42,10 @@ export function TaskConsoleTaskModelBar({ task }: { task: TaskConsoleTask }): Re
         model: modelInput.trim() || null,
         effort
       })
-    } finally {
-      setSwitching(false)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error))
     }
+    setSwitching(false)
   }
 
   return (
@@ -54,7 +56,7 @@ export function TaskConsoleTaskModelBar({ task }: { task: TaskConsoleTask }): Re
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => setActiveTabId(MASTER_TAB_ID)}
+          onClick={() => setActiveConsoleTabId(MASTER_TAB_ID)}
           className="flex items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" />
@@ -68,6 +70,11 @@ export function TaskConsoleTaskModelBar({ task }: { task: TaskConsoleTask }): Re
           </span>
         ) : null}
       </div>
+      {task.worktreePath ? (
+        <p className="basis-full truncate text-muted-foreground" title={task.worktreePath}>
+          工作目录 {task.worktreePath}
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-1.5">
         <Sparkles className="size-3.5 text-amber-500" />

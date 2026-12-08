@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { Bot, FolderGit2, Plus, Search, Trash2 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
 import { TaskConsoleProfileModal } from './TaskConsoleProfileModal'
 import { useTaskConsoleStore } from './task-console-store'
@@ -21,45 +23,64 @@ export function TaskConsoleSidebar(): React.JSX.Element {
   const setSearchQuery = useTaskConsoleStore((s) => s.setSearchQuery)
   const selectGroup = useTaskConsoleStore((s) => s.selectGroup)
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
+  const setError = useTaskConsoleStore((s) => s.setError)
 
   const repos = useAppStore((s) => s.repos)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const [creating, setCreating] = useState(false)
   const [profileModalOpen, setProfileModalOpen] = useState(false)
   const [title, setTitle] = useState('')
-  const [selectedRepoId, setSelectedRepoId] = useState('')
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('')
   const [masterAgent, setMasterAgent] = useState<string>('claude')
 
-  const workspaceOptions = useMemo<WorkspaceOption[]>(() => {
-    const list = Array.isArray(repos) ? repos : []
-    return list.map((repo) => ({
-      workspaceId: `${repo.id}::${repo.path}`,
-      repoId: repo.id,
-      repoPath: repo.path,
-      baseBranch: 'main',
-      label: repo.displayName || repo.path.split(/[\\/]/).pop() || repo.path
-    }))
-  }, [repos])
+  const workspaceOptions = useMemo<WorkspaceOption[]>(
+    () =>
+      repos.flatMap((repo) => {
+        if (
+          isFolderRepo(repo) ||
+          repo.connectionId ||
+          (repo.executionHostId && repo.executionHostId !== 'local')
+        ) {
+          return []
+        }
+        return (worktreesByRepo[repo.id] ?? [])
+          .filter((worktree) => worktree.branch.startsWith('refs/heads/'))
+          .map((worktree) => ({
+            workspaceId: worktree.id,
+            repoId: repo.id,
+            repoPath: worktree.path,
+            baseBranch: worktree.branch.slice('refs/heads/'.length),
+            label: `${repo.displayName} / ${worktree.displayName}`
+          }))
+      }),
+    [repos, worktreesByRepo]
+  )
+  const picked =
+    workspaceOptions.find((workspace) => workspace.workspaceId === selectedWorkspaceId) ??
+    workspaceOptions[0]
 
   const handleCreateGroup = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     const api = window.api?.taskConsole
-    if (!api) {
+    if (!api || !picked) {
       return
     }
-    const picked =
-      workspaceOptions.find((w) => w.repoId === selectedRepoId) ?? workspaceOptions[0] ?? null
-    const group = await api.createGroup({
-      title: title.trim() || `集合任务 ${groups.length + 1}`,
-      workspaceId: picked?.workspaceId ?? 'local-default',
-      repoId: picked?.repoId ?? 'local-default',
-      repoPath: picked?.repoPath ?? '',
-      baseBranch: picked?.baseBranch ?? 'main',
-      masterAgent
-    })
-    setTitle('')
-    setCreating(false)
-    await loadGroups()
-    await selectGroup(group.id)
+    try {
+      const group = await api.createGroup({
+        title: title.trim() || `集合任务 ${groups.length + 1}`,
+        workspaceId: picked.workspaceId,
+        repoId: picked.repoId,
+        repoPath: picked.repoPath,
+        baseBranch: picked.baseBranch,
+        masterAgent
+      })
+      setTitle('')
+      setCreating(false)
+      await loadGroups()
+      await selectGroup(group.id)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error))
+    }
   }
 
   const handleDeleteGroup = async (e: React.MouseEvent, groupId: string): Promise<void> => {
@@ -133,15 +154,15 @@ export function TaskConsoleSidebar(): React.JSX.Element {
           />
           <select
             data-testid="task-console-workspace-select"
-            value={selectedRepoId || workspaceOptions[0]?.repoId || ''}
-            onChange={(e) => setSelectedRepoId(e.target.value)}
+            value={picked?.workspaceId ?? ''}
+            onChange={(e) => setSelectedWorkspaceId(e.target.value)}
             className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none"
           >
             {workspaceOptions.length === 0 ? (
-              <option value="">当前默认工作区</option>
+              <option value="">没有可用的本地 Git 工作区</option>
             ) : (
               workspaceOptions.map((opt) => (
-                <option key={opt.repoId} value={opt.repoId}>
+                <option key={opt.workspaceId} value={opt.workspaceId}>
                   工作区：{opt.label}
                 </option>
               ))
@@ -175,7 +196,8 @@ export function TaskConsoleSidebar(): React.JSX.Element {
             <button
               data-testid="task-console-create-group-submit"
               type="submit"
-              className="rounded bg-primary px-2.5 py-1 text-primary-foreground hover:opacity-90"
+              disabled={!picked}
+              className="rounded bg-primary px-2.5 py-1 text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
               创建
             </button>
@@ -183,7 +205,7 @@ export function TaskConsoleSidebar(): React.JSX.Element {
         </form>
       ) : null}
 
-      <div className="flex-1 overflow-y-auto p-2">
+      <div className="scrollbar-sleek flex-1 overflow-y-auto p-2">
         {groups.length === 0 ? (
           <div className="px-2 py-6 text-center text-xs text-muted-foreground">
             暂无任务集合体，点击右上角「+」新建
@@ -192,9 +214,7 @@ export function TaskConsoleSidebar(): React.JSX.Element {
           <ul className="space-y-1">
             {groups.map((group) => {
               const active = group.id === activeGroupId
-              const repoLabel = group.repoPath
-                ? group.repoPath.split(/[\\/]/).pop()
-                : '默认工作区'
+              const repoLabel = group.repoPath ? group.repoPath.split(/[\\/]/).pop() : '默认工作区'
               return (
                 <li key={group.id}>
                   <button
@@ -239,10 +259,7 @@ export function TaskConsoleSidebar(): React.JSX.Element {
         )}
       </div>
 
-      <TaskConsoleProfileModal
-        open={profileModalOpen}
-        onClose={() => setProfileModalOpen(false)}
-      />
+      <TaskConsoleProfileModal open={profileModalOpen} onClose={() => setProfileModalOpen(false)} />
     </aside>
   )
 }

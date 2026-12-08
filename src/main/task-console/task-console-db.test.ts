@@ -2,8 +2,11 @@ import { mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { TaskConsoleDatabase } from './task-console-db'
-import { saveTaskConsoleAttachment } from './task-console-attachments'
+import { openTaskConsoleDatabase, type TaskConsoleDatabase } from './task-console-db'
+import {
+  loadTaskConsoleAttachmentPreview,
+  saveTaskConsoleAttachment
+} from './task-console-attachments'
 
 describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
   let tempDir: string
@@ -11,7 +14,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
 
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), 'orca-task-console-test-'))
-    db = new TaskConsoleDatabase(tempDir)
+    db = openTaskConsoleDatabase(tempDir)
   })
 
   afterEach(() => {
@@ -19,7 +22,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     rmSync(tempDir, { recursive: true, force: true })
   })
 
-  it('persists Bot-style agent profiles (e.g. claude1 DeepSeek, claude2 GLM), groups, tasks, model switches, and attachments across restart', () => {
+  it('persists Bot-style agent profiles (e.g. claude1 DeepSeek, claude2 GLM), groups, tasks, model switches, and attachments across restart', async () => {
     const p1 = db.createProfile({
       handle: 'claude1',
       displayName: 'Claude1 (DeepSeek)',
@@ -68,7 +71,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     expect(db.listGroups()).toHaveLength(2)
     expect(db.listGroups('第二次').map((g) => g.id)).toEqual([g2.id])
 
-    const attachment = saveTaskConsoleAttachment(tempDir, {
+    const attachment = await saveTaskConsoleAttachment(tempDir, {
       groupId: g1.id,
       fileName: 'ui-mock.png',
       mimeType: 'image/png',
@@ -117,7 +120,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
 
     // Simulate Orca restart
     db.close()
-    db = new TaskConsoleDatabase(tempDir)
+    db = openTaskConsoleDatabase(tempDir)
 
     expect(db.getRoutingConfig()).toEqual({
       suggestAgent: 'claude',
@@ -137,6 +140,13 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     expect(detail?.tasks[0].status).toBe('completed')
     expect(detail?.messages).toHaveLength(1)
     expect(detail?.messages[0].attachments[0].fileName).toBe('ui-mock.png')
+    const storedAttachment = detail?.messages[0].attachments[0]
+    expect(storedAttachment?.previewDataUrl).toBeUndefined()
+    if (!storedAttachment) {
+      throw new Error('Image metadata did not survive reopening the database')
+    }
+    const preview = await loadTaskConsoleAttachmentPreview(tempDir, g1.id, storedAttachment)
+    expect(preview.previewDataUrl).toBe('data:image/png;base64,iVBORw0KGgo=')
     expect(db.listGroups('claude1-0001').map((g) => g.id)).toEqual([g1.id])
   })
 })
