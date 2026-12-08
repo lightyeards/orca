@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   AgentSessionAttachResult,
+  AgentSessionHistoryPage,
   AgentSessionHistoryResult,
   AgentSessionMutationResult,
   AgentSessionSendResult
@@ -21,13 +22,15 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import {
   filterSupportedTaskConsoleEnvOverrides,
   TASK_CONSOLE_ENV_SESSION_PREFIX,
+  TASK_CONSOLE_CC_SWITCH_SOURCE,
   validateTaskConsoleEnvOverrides
 } from '../../../../shared/task-console/task-console-env-overrides'
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
   TaskConsoleEffortLevel,
-  TaskConsoleGroup
+  TaskConsoleGroup,
+  TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -56,10 +59,14 @@ export async function createTaskConsoleSession(params: {
   model?: string | null
   effort?: TaskConsoleEffortLevel
   profile?: TaskConsoleAgentProfile | null
+  ccSwitchProviderId?: string
   requestWriteApproval?: boolean
 }): Promise<string> {
   const { profile } = params
-  const envError = validateTaskConsoleEnvOverrides(params.agent, profile?.envOverrides)
+  const overrides = params.ccSwitchProviderId
+    ? { [TASK_CONSOLE_CC_SWITCH_SOURCE]: params.ccSwitchProviderId }
+    : profile?.envOverrides
+  const envError = validateTaskConsoleEnvOverrides(params.agent, overrides)
   if (envError) {
     throw new Error(envError)
   }
@@ -81,18 +88,21 @@ export async function createTaskConsoleSession(params: {
     ...sessionOptions(params.model, params.effort),
     ...(permission ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : {})
   }
-  const supportedEnv = filterSupportedTaskConsoleEnvOverrides(profile?.envOverrides)
-  const sessionProfile = Object.keys(supportedEnv).length > 0 ? profile : null
+  const needsBinding = Object.keys(filterSupportedTaskConsoleEnvOverrides(overrides)).length > 0
   const sessionId = createOrcaSessionId(() =>
-    sessionProfile
+    needsBinding
       ? `${TASK_CONSOLE_ENV_SESSION_PREFIX}${createNonSecureContextUuid()}`
       : createNonSecureContextUuid()
   )
-  if (sessionProfile) {
+  if (needsBinding) {
     if (!window.api?.taskConsole?.bindSessionEnv) {
       throw new Error('当前运行环境无法绑定预设环境变量，暂停派发以避免串用默认网关。')
     }
-    await window.api.taskConsole.bindSessionEnv({ sessionId, profileId: sessionProfile.id })
+    await window.api.taskConsole.bindSessionEnv({
+      sessionId,
+      profileId: profile?.id ?? null,
+      ...(params.ccSwitchProviderId ? { ccSwitchProviderId: params.ccSwitchProviderId } : {})
+    })
   }
   const request = structuredAgentSessionCreateParams({
     sessionId,
@@ -112,6 +122,18 @@ function acceptMutation<T>(result: AgentSessionMutationResult<T>): T {
     throw new Error(result.refusal.message || result.refusal.code)
   }
   return result.value
+}
+
+export async function readTaskConsoleHistory(sessionId: string): Promise<AgentSessionHistoryPage> {
+  const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
+    LOCAL_RUNTIME_TARGET,
+    'agentSession.history',
+    { sessionId, direction: 'tail', limit: 200 }
+  )
+  if (!result.ok) {
+    throw new Error('当前会话历史暂不可读，请稍后再切换模型。')
+  }
+  return result.page
 }
 
 async function readFence(sessionId: string): Promise<number> {
@@ -149,6 +171,34 @@ export async function mutateTaskConsoleSession<T>(
       }
     })
   )
+}
+
+export function assertTaskConsoleFollowupSession(task: TaskConsoleTask): void {
+  const state = useTaskConsoleStore.getState()
+  if (
+    state.modelSwitchTaskIds.includes(task.id) ||
+    state.detail?.tasks.find((item) => item.id === task.id)?.sessionId !== task.sessionId
+  ) {
+    throw new Error(`@${task.alias} 的模型正在切换或会话已变更，请重试。`)
+  }
+}
+
+export async function sendTaskConsoleFollowup(
+  task: TaskConsoleTask,
+  text: string,
+  attachments: TaskConsoleAttachment[]
+): Promise<void> {
+  if (!task.sessionId) {
+    throw new Error(`@${task.alias} 尚未绑定可用会话。`)
+  }
+  assertTaskConsoleFollowupSession(task)
+  await sendTaskConsoleTurn({
+    sessionId: task.sessionId,
+    text,
+    attachments,
+    model: task.model,
+    effort: task.effort
+  })
 }
 
 export async function sendTaskConsoleTurn(params: {

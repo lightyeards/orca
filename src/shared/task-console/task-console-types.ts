@@ -11,7 +11,7 @@ export type TaskConsoleTaskKind = 'work' | 'reference'
 
 export type TaskConsoleEffortLevel = 'low' | 'medium' | 'high' | 'max'
 
-export type TaskConsoleCCSwitchProvider = { id: string; name: string }
+export type TaskConsoleCCSwitchProvider = { id: string; name: string; defaultModel?: string }
 
 export type TaskConsolePermissionMode = 'default' | 'auto' | 'full'
 
@@ -91,7 +91,7 @@ export type TaskConsoleTask = {
   alias: string
   /** Underlying agent identifier, e.g. `claude`, `codex`, `dsh` */
   agent: string
-  /** Optional custom Bot-style profile id */
+  /** Bot that owns this task; model switches must not change it. */
   profileId: string | null
   /** Active model id (editable mid-task in the task tab to escalate to flagship models) */
   model: string | null
@@ -177,9 +177,7 @@ export type CreateTaskConsoleTaskInput = {
 }
 
 export type UpdateTaskConsoleTaskPatch = {
-  agent?: string
   status?: TaskConsoleTaskStatus
-  profileId?: string | null
   model?: string | null
   effort?: TaskConsoleEffortLevel
   worktreeId?: string | null

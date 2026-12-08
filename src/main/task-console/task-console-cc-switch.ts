@@ -28,12 +28,26 @@ export function listTaskConsoleCCSwitchProviders(
   return queryCCSwitch(path, (db) =>
     db
       .prepare(
-        "SELECT id, name FROM providers WHERE app_type = 'claude' AND length(id) BETWEEN 1 AND 200 ORDER BY name, id LIMIT 500"
+        `SELECT id, name, CASE WHEN length(settings_config) <= 262144 AND json_valid(settings_config) THEN json_extract(settings_config, '$.env.ANTHROPIC_MODEL') END AS model FROM providers WHERE app_type = 'claude' AND length(id) BETWEEN 1 AND 200 ORDER BY name, id LIMIT 500`
       )
       .all()
-      .flatMap(({ id, name }) =>
-        typeof id === 'string' && typeof name === 'string' ? [{ id, name: name.slice(0, 200) }] : []
-      )
+      .flatMap(({ id, name, model }) => {
+        if (typeof id !== 'string' || typeof name !== 'string') {
+          return []
+        }
+        return [
+          {
+            id,
+            name: name.slice(0, 200),
+            ...(typeof model === 'string' &&
+            model.trim() &&
+            model.length <= 512 &&
+            !hasControl(model)
+              ? { defaultModel: model.trim() }
+              : {})
+          }
+        ]
+      })
   )
 }
 

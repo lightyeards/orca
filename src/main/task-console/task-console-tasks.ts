@@ -85,6 +85,9 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     expectedSessionId?: string
   ): TaskConsoleTask | null {
     const now = Date.now()
+    if ('agent' in patch || 'profileId' in patch) {
+      throw new Error('任务创建后不能更换 Agent 或 Bot。')
+    }
     if (db) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these task columns.
       const existing = db.prepare('SELECT * FROM task_console_tasks WHERE id = ?').get(taskId) as
@@ -103,12 +106,10 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
       }
       db.prepare(
         `UPDATE task_console_tasks
-           SET status = ?, agent = ?, profile_id = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, updated_at = ?
+           SET status = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, updated_at = ?
            WHERE id = ?`
       ).run(
         next.status,
-        next.agent,
-        next.profileId,
         next.model,
         next.effort,
         next.worktreeId,

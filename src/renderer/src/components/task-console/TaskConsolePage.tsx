@@ -17,6 +17,7 @@ export function TaskConsolePage(): React.JSX.Element {
   const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
   const activeConsoleTabId = useTaskConsoleStore((s) => s.activeConsoleTabId)
   const openTabIdsByGroup = useTaskConsoleStore((s) => s.openTabIdsByGroup)
+  const modelSwitchTaskIds = useTaskConsoleStore((s) => s.modelSwitchTaskIds)
   const error = useTaskConsoleStore((s) => s.error)
 
   useEffect(() => {
@@ -85,7 +86,7 @@ export function TaskConsolePage(): React.JSX.Element {
                 <TaskConsoleMasterChat detail={detail} />
               </div>
 
-              {/* Dispatched Agent Task Tabs (each includes live model/profile switcher bar) */}
+              {/* Dispatched Agent Task Tabs (each includes model switcher bar) */}
               {openTasks.map((task) => {
                 const isVisible = activeConsoleTabId === task.tabId
                 return (
@@ -94,10 +95,10 @@ export function TaskConsolePage(): React.JSX.Element {
                     data-testid={`task-console-pane-${task.alias}`}
                     className={isVisible ? 'flex h-full min-h-0 flex-1 flex-col' : 'hidden'}
                   >
-                    <TaskConsoleTaskModelBar task={task} />
+                    <TaskConsoleTaskModelBar task={task} visible={isVisible} />
 
                     {task.sessionId && task.surface === 'native-chat' ? (
-                      <div className="min-h-0 flex-1">
+                      <div className="min-h-0 flex-1" inert={modelSwitchTaskIds.includes(task.id)}>
                         <NativeChatView
                           key={task.sessionId}
                           mode="structured"

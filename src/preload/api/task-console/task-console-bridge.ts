@@ -14,6 +14,8 @@ export const taskConsoleApi: TaskConsolePreloadApi = {
   updateProfile: (args) => ipcRenderer.invoke('taskConsole:updateProfile', args),
   deleteProfile: (args) => ipcRenderer.invoke('taskConsole:deleteProfile', args),
   bindSessionEnv: (args) => ipcRenderer.invoke('taskConsole:bindSessionEnv', args),
+  getSessionCCSwitchProvider: (sessionId) =>
+    ipcRenderer.invoke('taskConsole:getSessionCCSwitchProvider', sessionId),
   listGroups: (args) => ipcRenderer.invoke('taskConsole:listGroups', args),
   getGroupDetail: (args) => ipcRenderer.invoke('taskConsole:getGroupDetail', args),
   createGroup: (input) => ipcRenderer.invoke('taskConsole:createGroup', input),

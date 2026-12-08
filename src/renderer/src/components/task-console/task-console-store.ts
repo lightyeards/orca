@@ -33,6 +33,8 @@ type TaskConsoleState = {
   routingConfig: TaskConsoleRoutingConfig
   pendingPrompts: TaskConsolePendingPrompt[]
   pendingRouteContexts: Record<string, PendingRouteContext>
+  modelSwitchTaskIds: string[]
+  setTaskModelSwitching: (taskId: string, switching: boolean) => void
   loading: boolean
   error: string | null
 
@@ -77,6 +79,13 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   },
   pendingPrompts: [],
   pendingRouteContexts: {},
+  modelSwitchTaskIds: [],
+  setTaskModelSwitching: (taskId, switching) =>
+    set((state) => ({
+      modelSwitchTaskIds: switching
+        ? [...new Set([...state.modelSwitchTaskIds, taskId])]
+        : state.modelSwitchTaskIds.filter((id) => id !== taskId)
+    })),
   loading: false,
   error: null,
 

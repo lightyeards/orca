@@ -87,8 +87,11 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
 
   ipc.handle(
     'taskConsole:bindSessionEnv',
-    (_event, args: { sessionId: string; profileId: string }) =>
-      storage('bindSessionEnv', args.sessionId, args.profileId)
+    (_event, args: { sessionId: string; profileId: string | null; ccSwitchProviderId?: string }) =>
+      storage('bindSessionEnv', args.sessionId, args.profileId, args.ccSwitchProviderId)
+  )
+  ipc.handle('taskConsole:getSessionCCSwitchProvider', (_event, sessionId: string) =>
+    storage('getSessionCCSwitchProvider', sessionId)
   )
 
   ipc.handle('taskConsole:listGroups', (_event, args?: { query?: string }) =>

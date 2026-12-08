@@ -15,21 +15,20 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import {
+  assertTaskConsoleFollowupSession,
   createTaskConsoleSession,
   ensureMasterSession,
   resolveProfileByHandle,
+  sendTaskConsoleFollowup,
   sendTaskConsoleTurn
 } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
 
 export const DEFAULT_CONSOLE_AGENTS = ['claude', 'codex', 'dsh', 'opencode', 'gemini'] as const
 
-export { switchTaskModelOrProfile, triggerGroupWorktreeMerge } from './task-console-task-actions'
+export { triggerGroupWorktreeMerge } from './task-console-task-actions'
 
 /**
- * Main entry point for submitting text + multimodal images from the Master Console composer:
- * - `@claude 任务A` / `@claude1 任务A` -> create isolated child worktree + new top tab + numbered alias
- * - `@claude0001 补充...` / `@claude1-0001 补充...` -> route follow-up + images into existing session
  * - plain text/images without `@` -> send directly to the Master Console's own model
  */
 export async function dispatchTaskConsoleMessage(
@@ -74,7 +73,6 @@ async function dispatchMessage(params: {
     return
   }
 
-  // Determine effective route kind when user omits @mention based on the 3-state mutually exclusive switch
   const effectiveKind =
     parsed.kind === 'master'
       ? store.routingMode === 'suggest'
@@ -84,7 +82,6 @@ async function dispatchMessage(params: {
           : 'master'
       : parsed.kind
 
-  // 0a. Smart Suggest Mode (@suggest / @智能建议 or switch = 'suggest') -> pop up native Question Card
   if (effectiveKind === 'route_suggest') {
     const userMsg = await api.appendMessage({
       groupId: detail.group.id,
@@ -119,7 +116,6 @@ async function dispatchMessage(params: {
     return
   }
 
-  // 0b. Full Auto Routing Mode (@auto / @全自动 or switch = 'auto') -> pick best agent & immediately spawn
   if (effectiveKind === 'route_auto') {
     const candidates = rankAgentsForTask(parsed.prompt, profiles, DEFAULT_CONSOLE_AGENTS)
     const picked = candidates[0]
@@ -141,7 +137,6 @@ async function dispatchMessage(params: {
     }
   }
 
-  // 1. Spawn a brand-new task in an isolated child worktree + top tab
   if (parsed.kind === 'spawn') {
     const profile = resolveProfileByHandle(parsed.agent, profiles)
     const underlyingAgent = profile?.baseAgent ?? parsed.agent
@@ -262,11 +257,13 @@ async function dispatchMessage(params: {
     return
   }
 
-  // 2. Follow up on an existing numbered task (`@claude0001 ...` or `@claude1-0001 ...`)
   if (parsed.kind === 'followup') {
     const targetTask: TaskConsoleTask | undefined = detail.tasks.find(
       (t) => t.alias.toLowerCase() === parsed.alias.toLowerCase()
     )
+    if (targetTask) {
+      assertTaskConsoleFollowupSession(targetTask)
+    }
     const userMsg = await api.appendMessage({
       groupId: detail.group.id,
       senderKind: 'user',
@@ -302,20 +299,10 @@ async function dispatchMessage(params: {
       ? `${followupRefContext}\n\n---\n[补充指令]\n${followupBody}`
       : followupBody
 
-    if (!targetTask.sessionId) {
-      throw new Error(`@${targetTask.alias} 尚未绑定可用会话。`)
-    }
-    await sendTaskConsoleTurn({
-      sessionId: targetTask.sessionId,
-      text: finalFollowupText,
-      attachments: params.attachments,
-      model: targetTask.model,
-      effort: targetTask.effort
-    })
+    await sendTaskConsoleFollowup(targetTask, finalFollowupText, params.attachments)
     return
   }
 
-  // 3. No @mention -> send directly to the Master Console's own model
   const userMsg = await api.appendMessage({
     groupId: detail.group.id,
     senderKind: 'user',
