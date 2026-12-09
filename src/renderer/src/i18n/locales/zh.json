@@ -91,6 +91,20 @@
         "unavailable": "无法更新任务归档状态，请刷新集合体后重试。"
       },
       "executionTime": "累计执行 {{duration}}",
+      "timeline": {
+        "filter": "群聊记录筛选",
+        "all": "全部",
+        "chat": "主控对话",
+        "tasks": "任务动态",
+        "emptyChat": "暂无主控对话。",
+        "emptyTasks": "暂无任务动态。",
+        "dispatch": "任务派发",
+        "followup": "补充给 @{{alias}}",
+        "routing": "任务路由",
+        "original": "原始指令",
+        "preview": "预览",
+        "jump": "跳转"
+      },
       "masterChat": {
         "sender": "主控",
         "working": "主控正在处理…",

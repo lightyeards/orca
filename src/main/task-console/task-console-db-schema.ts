@@ -88,6 +88,7 @@ export type MessageRow = {
   content: string
   attachments_json: string
   task_id: string | null
+  activity_kind: TaskConsoleMessage['activityKind'] | null
   created_at: number
 }
 
@@ -166,6 +167,7 @@ CREATE TABLE IF NOT EXISTS task_console_messages (
   content TEXT NOT NULL,
   attachments_json TEXT NOT NULL DEFAULT '[]',
   task_id TEXT,
+  activity_kind TEXT,
   created_at INTEGER NOT NULL,
   FOREIGN KEY (group_id) REFERENCES task_console_groups(id) ON DELETE CASCADE
 );
@@ -280,6 +282,7 @@ export function mapMessage(row: MessageRow): TaskConsoleMessage {
     content: row.content,
     attachments: parseAttachments(row.attachments_json),
     taskId: row.task_id,
+    ...(row.activity_kind ? { activityKind: row.activity_kind } : {}),
     createdAt: row.created_at
   }
 }

@@ -67,6 +67,7 @@ async function dispatchMessage(params: {
       groupId: detail.group.id,
       senderKind: 'system',
       senderAlias: 'system',
+      activityKind: 'routing',
       content: parsed.message
     })
     return
@@ -91,6 +92,7 @@ async function dispatchMessage(params: {
       senderKind: 'user',
       senderAlias: 'user',
       targetAlias: 'master',
+      activityKind: 'routing',
       content: params.rawInput.trim() || '[图片]',
       attachments: params.attachments
     })
@@ -126,6 +128,7 @@ async function dispatchMessage(params: {
         senderKind: 'system',
         senderAlias: 'system',
         targetAlias: picked.handle,
+        activityKind: 'routing',
         content: `已由全自动路由 [${store.routingConfig.autoModel || store.routingConfig.autoAgent}] 指派给 @${picked.handle}（${picked.reason}）。`
       })
       await dispatchMessage({
@@ -163,16 +166,16 @@ async function dispatchMessage(params: {
     })
     store.upsertTask(task)
 
-    const userMsg = await api.appendMessage({
+    await append({
       groupId: detail.group.id,
       senderKind: 'user',
       senderAlias: 'user',
       targetAlias: alias,
+      activityKind: 'dispatch',
       content: params.rawInput.trim() || `@${alias} [图片]`,
       attachments: params.attachments,
       taskId: task.id
     })
-    store.appendMessageLocal(userMsg)
 
     try {
       if (readOnlyRef) {
@@ -267,26 +270,25 @@ async function dispatchMessage(params: {
     if (targetTask) {
       assertTaskConsoleFollowupSession(targetTask)
     }
-    const userMsg = await api.appendMessage({
+    await append({
       groupId: detail.group.id,
       senderKind: 'user',
       senderAlias: 'user',
       targetAlias: targetTask?.alias ?? parsed.alias,
+      activityKind: 'followup',
       content: params.rawInput.trim(),
       attachments: params.attachments,
       taskId: targetTask?.id ?? null
     })
-    store.appendMessageLocal(userMsg)
 
     if (!targetTask) {
-      const sysMsg = await api.appendMessage({
+      await append({
         groupId: detail.group.id,
         senderKind: 'system',
         senderAlias: 'system',
-        targetAlias: null,
+        targetAlias: parsed.alias,
         content: `未找到编号为 @${parsed.alias} 的任务实例。如需新建任务，请直接输入 @${parsed.agent} + 任务描述。`
       })
-      store.appendMessageLocal(sysMsg)
       return
     }
 

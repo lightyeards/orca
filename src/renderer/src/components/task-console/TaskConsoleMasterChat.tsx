@@ -196,6 +196,7 @@ export function TaskConsoleMasterChat({
             messages={timeline}
             visible={visible}
             working={working}
+            onPreview={openTaskPreview}
             onJump={openAndFocusTaskTab}
           />
           {/* Mirrored Native Question Card Overlay */}

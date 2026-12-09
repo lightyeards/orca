@@ -945,6 +945,20 @@
         "unavailable": "Could not update the task archive. Refresh the collection and try again."
       },
       "executionTime": "Total execution time {{duration}}",
+      "timeline": {
+        "filter": "Conversation filter",
+        "all": "All",
+        "chat": "Master chat",
+        "tasks": "Task activity",
+        "emptyChat": "No master chat messages yet.",
+        "emptyTasks": "No task activity yet.",
+        "dispatch": "Task dispatch",
+        "followup": "Follow-up for @{{alias}}",
+        "routing": "Task routing",
+        "original": "Original instructions",
+        "preview": "Preview",
+        "jump": "Open task"
+      },
       "masterChat": {
         "sender": "Master",
         "working": "Master agent is working…",

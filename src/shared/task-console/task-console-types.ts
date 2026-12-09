@@ -129,6 +129,7 @@ export type TaskConsoleTask = {
 }
 
 export type TaskConsoleMessageSenderKind = 'user' | 'master' | 'agent' | 'system'
+export type TaskConsoleActivityKind = 'dispatch' | 'followup' | 'routing'
 
 export type TaskConsoleMessage = {
   id: string
@@ -141,6 +142,7 @@ export type TaskConsoleMessage = {
   content: string
   attachments: TaskConsoleAttachment[]
   taskId: string | null
+  activityKind?: TaskConsoleActivityKind
   createdAt: number
 }
 
@@ -224,6 +226,7 @@ export type AppendTaskConsoleMessageInput = {
   content: string
   attachments?: TaskConsoleAttachment[]
   taskId?: string | null
+  activityKind?: TaskConsoleActivityKind
   source?: { sessionId: string; itemId: string; observedAt: number }
 }
 

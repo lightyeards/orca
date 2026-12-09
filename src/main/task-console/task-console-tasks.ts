@@ -204,6 +204,7 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
         ({ previewDataUrl: _preview, ...metadata }) => metadata
       ),
       taskId: input.taskId ?? null,
+      ...(input.activityKind ? { activityKind: input.activityKind } : {}),
       createdAt: source?.observedAt ?? now
     }
 
@@ -211,8 +212,8 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
       const inserted = db
         .prepare(
           `INSERT INTO task_console_messages
-           (id, group_id, sender_kind, sender_alias, target_alias, content, attachments_json, task_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`
+           (id, group_id, sender_kind, sender_alias, target_alias, content, attachments_json, task_id, activity_kind, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`
         )
         .run(
           message.id,
@@ -223,6 +224,7 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
           message.content,
           JSON.stringify(message.attachments),
           message.taskId,
+          message.activityKind ?? null,
           message.createdAt
         )
       if (inserted.changes === 0) {

@@ -77,6 +77,15 @@ export function openTaskConsoleDatabase(baseDir: string) {
           "ALTER TABLE task_console_tasks ADD COLUMN execution_turn_ms_json TEXT NOT NULL DEFAULT '{}';"
         )
       }
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM pragma_table_info('task_console_messages') WHERE name = 'activity_kind'"
+          )
+          .get()
+      ) {
+        db.exec('ALTER TABLE task_console_messages ADD COLUMN activity_kind TEXT;')
+      }
       db.exec('COMMIT;')
     } catch (error) {
       db.close()
