@@ -4,6 +4,7 @@ import type {
   CreateTaskConsoleGroupInput,
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
+  TaskConsoleTask,
   UpdateTaskConsoleGroupPatch
 } from '../../shared/task-console/task-console-types'
 import {
@@ -163,27 +164,35 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
     return snapshot.groups.find((g) => g.id === groupId) ?? null
   }
 
+  function listGroupTasks(groupId: string): TaskConsoleTask[] {
+    if (db) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these task columns.
+      const rows = db
+        .prepare('SELECT * FROM task_console_tasks WHERE group_id = ? ORDER BY created_at ASC')
+        .all(groupId) as TaskRow[]
+      return rows.map(mapTask)
+    }
+    return snapshot.tasks
+      .filter((task) => task.groupId === groupId)
+      .sort((a, b) => a.createdAt - b.createdAt)
+  }
+
   function getGroupDetail(groupId: string): TaskConsoleGroupDetail | null {
     const group = getGroup(groupId)
     if (!group) {
       return null
     }
+    const tasks = listGroupTasks(groupId)
     if (db) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these task columns.
-      const tasks = db
-        .prepare('SELECT * FROM task_console_tasks WHERE group_id = ? ORDER BY created_at ASC')
-        .all(groupId) as TaskRow[]
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these message columns.
       const messages = db
         .prepare('SELECT * FROM task_console_messages WHERE group_id = ? ORDER BY created_at ASC')
         .all(groupId) as MessageRow[]
-      return { group, tasks: tasks.map(mapTask), messages: messages.map(mapMessage) }
+      return { group, tasks, messages: messages.map(mapMessage) }
     }
     return {
       group,
-      tasks: snapshot.tasks
-        .filter((t) => t.groupId === groupId)
-        .sort((a, b) => a.createdAt - b.createdAt),
+      tasks,
       messages: snapshot.messages
         .filter((m) => m.groupId === groupId)
         .sort((a, b) => a.createdAt - b.createdAt)
@@ -192,5 +201,13 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
 
   // --- Dispatched Tasks ---
 
-  return { listGroups, createGroup, updateGroup, deleteGroup, getGroup, getGroupDetail }
+  return {
+    listGroups,
+    createGroup,
+    updateGroup,
+    deleteGroup,
+    getGroup,
+    getGroupDetail,
+    listGroupTasks
+  }
 }

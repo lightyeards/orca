@@ -34,11 +34,12 @@ export async function callTaskConsoleStorage<K extends TaskConsoleStorageOperati
   baseDir: string,
   operation: K,
   ...args: Parameters<TaskConsoleStorage[K]>
-): Promise<ReturnType<TaskConsoleStorage[K]>> {
-  const response = await queue.dispatch((id) => ({ id, baseDir, operation, args }), 15_000)
+): Promise<Awaited<ReturnType<TaskConsoleStorage[K]>>> {
+  const timeoutMs = operation === 'readTokenFile' ? 60_000 : 15_000
+  const response = await queue.dispatch((id) => ({ id, baseDir, operation, args }), timeoutMs)
   if (!response.ok) {
     throw new Error(response.error)
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the serial worker returns the value of this named operation.
-  return response.value as ReturnType<TaskConsoleStorage[K]>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker returns the resolved value of this named operation.
+  return response.value as Awaited<ReturnType<TaskConsoleStorage[K]>>
 }

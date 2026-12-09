@@ -945,6 +945,16 @@
         "unavailable": "Could not update the task archive. Refresh the collection and try again."
       },
       "executionTime": "Total execution time {{duration}}",
+      "tokens": {
+        "label": "{{value}} Token",
+        "total": "{{value}} Token total",
+        "input": "Input {{value}}",
+        "output": "Output {{value}}",
+        "cacheRead": "Cache read {{value}}",
+        "cacheWrite": "Cache write {{value}}",
+        "partial": "Incomplete",
+        "unavailable": "The agent has not reported Token usage for this task."
+      },
       "review": {
         "changes": "View changes",
         "worktreeMissing": "This worktree is no longer available.",

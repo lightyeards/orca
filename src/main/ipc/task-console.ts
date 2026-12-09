@@ -18,6 +18,10 @@ import {
 } from '../task-console/task-console-avatar-files'
 import { prepareGroupWorktreeMerge } from '../task-console/task-console-worktree-merge'
 import { readTaskConsoleReviewMaterials } from '../task-console/task-console-review-materials'
+import {
+  collectTaskConsoleTokenHistories,
+  readTaskConsoleLiveTokens
+} from '../task-console/task-console-token-usage'
 import type {
   AppendTaskConsoleMessageInput,
   CreateTaskConsoleGroupInput,
@@ -139,6 +143,22 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       }
     )
   })
+
+  ipc.handle(
+    'taskConsole:refreshTokenHistory',
+    async (_event, args: { groupId: string; taskIds: string[] }) => {
+      const ids = new Set(args.taskIds)
+      const tasks = (await storage('listGroupTasks', args.groupId)).filter((task) =>
+        ids.has(task.id)
+      )
+      const updates = await collectTaskConsoleTokenHistories(getTaskConsoleBaseDir(), tasks)
+      return updates.length > 0 ? storage('saveTokenHistories', args.groupId, updates) : {}
+    }
+  )
+
+  ipc.handle('taskConsole:readLiveTokens', (_event, sessionIds: string[]) =>
+    readTaskConsoleLiveTokens(sessionIds)
+  )
 
   ipc.handle('taskConsole:createGroup', (_event, input: CreateTaskConsoleGroupInput) =>
     storage('createGroup', input)

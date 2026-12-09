@@ -2,6 +2,7 @@ import type {
   AgentJournalApprovalItem,
   AgentJournalQuestion
 } from '../agent-session/journal/agent-session-journal-types'
+import type { TaskConsoleTokenHistory } from './task-console-token-usage'
 
 export type TaskConsoleTaskStatus = 'pending' | 'running' | 'waiting_input' | 'completed' | 'error'
 
@@ -124,6 +125,7 @@ export type TaskConsoleTask = {
   errorMessage: string | null
   /** Settled duration per [session ID, turn ID] so resumed tasks never double-count a turn. */
   executionTurnMs?: Record<string, number>
+  tokenHistory?: TaskConsoleTokenHistory
   createdAt: number
   updatedAt: number
 }

@@ -1,4 +1,5 @@
 import { openTaskConsoleDatabase } from './task-console-db'
+import type { TaskConsoleTokenFileSource } from './task-console-token-file-reader'
 import {
   listTaskConsoleDshProviders,
   resolveTaskConsoleDshProvider
@@ -19,6 +20,12 @@ export function openTaskConsoleStorage(baseDir: string) {
   const database = openTaskConsoleDatabase(baseDir)
   return {
     ...database,
+    readTokenFile: async (provider: TaskConsoleTokenFileSource, path: string, nativeId: string) =>
+      (await import('./task-console-token-file-reader')).readTaskConsoleTokenFile(
+        provider,
+        path,
+        nativeId
+      ),
     listCCSwitchProviders: (agent: 'claude' | 'dsh' = 'claude') =>
       agent === 'dsh' ? listTaskConsoleDshProviders() : listTaskConsoleCCSwitchProviders(),
     resolveDshSessionProvider: (sessionId: string, model?: string) => {

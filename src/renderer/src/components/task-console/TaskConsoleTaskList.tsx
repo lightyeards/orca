@@ -4,7 +4,6 @@ import {
   ArchiveRestore,
   ArrowUpRight,
   ChevronRight,
-  Clock,
   Ellipsis,
   Eye,
   Forward
@@ -18,27 +17,27 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useNow } from '@/lib/window-activity/use-now'
-import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-duration'
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
+import { TaskConsoleTaskMetrics } from './TaskConsoleTaskMetrics'
 import { openTaskConsoleChanges } from './task-console-open-changes'
-import { useTaskConsoleRunningStarts } from './task-console-execution-time'
 import { setTaskConsoleTaskArchived } from './task-console-task-actions'
 import { useTaskConsoleStore } from './task-console-store'
 
 export function TaskConsoleTaskList({
   tasks,
+  visible,
   profiles,
   onPreview,
   onReference,
   onJump
 }: {
   tasks: readonly TaskConsoleTask[]
+  visible: boolean
   profiles: readonly TaskConsoleAgentProfile[]
   onPreview: (taskId: string) => void
   onReference: (alias: string) => void
@@ -46,11 +45,6 @@ export function TaskConsoleTaskList({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const modelSwitchTaskIds = useTaskConsoleStore((state) => state.modelSwitchTaskIds)
-  const runningStarts = useTaskConsoleRunningStarts()
-  const now = useNow(
-    1000,
-    tasks.some((task) => task.sessionId && runningStarts[task.sessionId] !== undefined)
-  )
   const [pendingTaskIds, setPendingTaskIds] = useState<string[]>([])
   const [archiveError, setArchiveError] = useState<string | null>(null)
 
@@ -78,15 +72,6 @@ export function TaskConsoleTaskList({
 
   const renderTask = (task: TaskConsoleTask): React.JSX.Element => {
     const profile = profiles.find((p) => p.id === task.profileId)
-    const runningSince = task.sessionId ? runningStarts[task.sessionId] : undefined
-    const settledTimes = Object.values(task.executionTurnMs ?? {})
-    const elapsedMs =
-      settledTimes.reduce((sum, time) => sum + time, 0) +
-      (runningSince === undefined ? 0 : Math.max(0, now - runningSince))
-    const duration =
-      settledTimes.length > 0 || runningSince !== undefined
-        ? formatNativeChatDuration(elapsedMs / 1000)
-        : '—'
     const running = task.status !== 'completed' && task.status !== 'error'
     const canArchive = !running && !modelSwitchTaskIds.includes(task.id)
     return (
@@ -151,12 +136,7 @@ export function TaskConsoleTaskList({
           </span>
         ) : null}
         <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-border/60 pt-1">
-          <div className="flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
-            <Clock aria-hidden="true" className="size-3" />
-            {t('settings.taskConsole.executionTime', 'Total execution time {{duration}}', {
-              duration
-            })}
-          </div>
+          <TaskConsoleTaskMetrics task={task} visible={visible} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button

@@ -92,6 +92,9 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     if ('archived' in patch) {
       throw new Error('Use the task archive operation to change archive state.')
     }
+    if ('tokenHistory' in patch) {
+      throw new Error('Token history is updated from provider sessions.')
+    }
     const { executionTurnMs, ...fields } = patch
     if (executionTurnMs && expectedSessionId === undefined) {
       throw new Error('Task execution timing requires the originating session ID.')
@@ -102,6 +105,17 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
       ...fields,
       ...(executionTurnMs
         ? { executionTurnMs: { ...task.executionTurnMs, ...executionTurnMs } }
+        : {}),
+      ...(task.sessionId && fields.sessionId !== undefined && fields.sessionId !== task.sessionId
+        ? {
+            tokenHistory: {
+              ...task.tokenHistory,
+              previousSessionIds: [
+                ...new Set([...(task.tokenHistory?.previousSessionIds ?? []), task.sessionId])
+              ],
+              incomplete: true
+            }
+          }
         : {}),
       updatedAt: timingOnly ? task.updatedAt : now
     })
@@ -119,7 +133,7 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
       const next = applyPatch(mapTask(existing))
       db.prepare(
         `UPDATE task_console_tasks
-           SET status = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, execution_turn_ms_json = ?, updated_at = ?
+           SET status = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, execution_turn_ms_json = ?, token_history_json = ?, updated_at = ?
            WHERE id = ?`
       ).run(
         next.status,
@@ -133,6 +147,7 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
         next.lastSummary,
         next.errorMessage,
         JSON.stringify(next.executionTurnMs ?? {}),
+        JSON.stringify(next.tokenHistory ?? {}),
         next.updatedAt,
         taskId
       )

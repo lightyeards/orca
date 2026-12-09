@@ -5,6 +5,7 @@ import { SCHEMA_SQL, type PersistedSnapshot } from './task-console-db-schema'
 import { taskConsoleGroups } from './task-console-groups'
 import { taskConsoleProfiles } from './task-console-profiles'
 import { taskConsoleTasks } from './task-console-tasks'
+import { taskConsoleTokenStorage } from './task-console-token-storage'
 
 export type TaskConsoleStore = {
   db: SyncDatabase | null
@@ -69,6 +70,17 @@ export function openTaskConsoleDatabase(baseDir: string) {
       if (
         !db
           .prepare(
+            "SELECT 1 FROM pragma_table_info('task_console_tasks') WHERE name = 'token_history_json'"
+          )
+          .get()
+      ) {
+        db.exec(
+          "ALTER TABLE task_console_tasks ADD COLUMN token_history_json TEXT NOT NULL DEFAULT '{}';"
+        )
+      }
+      if (
+        !db
+          .prepare(
             "SELECT 1 FROM pragma_table_info('task_console_tasks') WHERE name = 'execution_turn_ms_json'"
           )
           .get()
@@ -102,6 +114,7 @@ export function openTaskConsoleDatabase(baseDir: string) {
     ...taskConsoleProfiles(store),
     ...taskConsoleGroups(store),
     ...taskConsoleTasks(store),
+    ...taskConsoleTokenStorage(store),
     close: () => db?.close()
   }
 }

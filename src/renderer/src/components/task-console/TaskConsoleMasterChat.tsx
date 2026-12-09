@@ -13,6 +13,7 @@ import { TaskConsoleSessionObserver } from './TaskConsoleSessionObserver'
 import { TaskConsoleTaskList } from './TaskConsoleTaskList'
 import type { TaskConsoleMasterActivity } from './task-console-master-replies'
 import { useTaskConsoleStore } from './task-console-store'
+import { useTaskConsoleTokenUsage } from './use-task-console-token-usage'
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -42,6 +43,7 @@ export function TaskConsoleMasterChat({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   const { group, tasks, messages } = detail
+  useTaskConsoleTokenUsage(group.id, tasks, visible)
   const activity = masterActivity?.sessionId === group.masterSessionId ? masterActivity : null
   const timeline = useMemo(() => {
     const saved = new Set(messages.map(({ id }) => id))
@@ -133,6 +135,7 @@ export function TaskConsoleMasterChat({
         <TaskConsoleTaskList
           key={group.id}
           tasks={tasks}
+          visible={visible}
           profiles={profiles}
           onPreview={openTaskPreview}
           onReference={insertReferenceInComposer}

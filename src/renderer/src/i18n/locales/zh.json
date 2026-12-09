@@ -91,6 +91,16 @@
         "unavailable": "无法更新任务归档状态，请刷新集合体后重试。"
       },
       "executionTime": "累计执行 {{duration}}",
+      "tokens": {
+        "label": "{{value}} Token",
+        "total": "累计 {{value}} Token",
+        "input": "输入 {{value}}",
+        "output": "输出 {{value}}",
+        "cacheRead": "缓存读取 {{value}}",
+        "cacheWrite": "缓存写入 {{value}}",
+        "partial": "部分统计",
+        "unavailable": "此任务的 Agent 暂未报告 Token 用量。"
+      },
       "review": {
         "changes": "查看改动",
         "worktreeMissing": "此工作树已不可用。",

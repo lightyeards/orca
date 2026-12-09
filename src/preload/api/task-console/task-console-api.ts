@@ -20,6 +20,10 @@ import type {
   UpdateTaskConsoleProfilePatch,
   UpdateTaskConsoleTaskPatch
 } from '../../../shared/task-console/task-console-types'
+import type {
+  TaskConsoleTokenHistory,
+  TaskConsoleTokenSamples
+} from '../../../shared/task-console/task-console-token-usage'
 
 export type TaskConsolePreloadApi = {
   getRoutingConfig: () => Promise<TaskConsoleRoutingConfig>
@@ -51,6 +55,11 @@ export type TaskConsolePreloadApi = {
   getSessionCCSwitchProvider: (sessionId: string) => Promise<string | null>
   listGroups: (args?: { query?: string }) => Promise<TaskConsoleGroup[]>
   getGroupDetail: (args: { groupId: string }) => Promise<TaskConsoleGroupDetail | null>
+  refreshTokenHistory: (args: {
+    groupId: string
+    taskIds: string[]
+  }) => Promise<Record<string, TaskConsoleTokenHistory>>
+  readLiveTokens: (sessionIds: string[]) => Promise<Record<string, TaskConsoleTokenSamples>>
   createGroup: (input: CreateTaskConsoleGroupInput) => Promise<TaskConsoleGroup>
   updateGroup: (args: {
     groupId: string

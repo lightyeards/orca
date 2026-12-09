@@ -11,7 +11,7 @@ installWorkerSendLedger('orca-task-console-storage')
 
 const stores = new Map<string, TaskConsoleStorage>()
 
-function run(request: TaskConsoleStorageRequest): TaskConsoleStorageResponse {
+async function run(request: TaskConsoleStorageRequest): Promise<TaskConsoleStorageResponse> {
   const { baseDir, id, operation, args } = request
   try {
     let store = stores.get(baseDir)
@@ -21,7 +21,7 @@ function run(request: TaskConsoleStorageRequest): TaskConsoleStorageResponse {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the client pairs the operation name and arguments using its storage signature.
     const call = store[operation] as (...parameters: unknown[]) => unknown
-    const value = call(...args)
+    const value = await call(...args)
     return { id, ok: true, value }
   } catch (error) {
     return { id, ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -30,7 +30,9 @@ function run(request: TaskConsoleStorageRequest): TaskConsoleStorageResponse {
 
 const port = parentPort
 if (port) {
-  port.on('message', (request: TaskConsoleStorageRequest) => port.postMessage(run(request)))
+  port.on('message', (request: TaskConsoleStorageRequest) => {
+    void run(request).then((response) => port.postMessage(response))
+  })
   port.on('close', () => {
     for (const store of stores.values()) {
       store.close()

@@ -75,6 +75,7 @@ export type TaskRow = {
   last_summary: string | null
   error_message: string | null
   execution_turn_ms_json: string
+  token_history_json: string
   created_at: number
   updated_at: number
 }
@@ -152,6 +153,7 @@ CREATE TABLE IF NOT EXISTS task_console_tasks (
   last_summary TEXT,
   error_message TEXT,
   execution_turn_ms_json TEXT NOT NULL DEFAULT '{}',
+  token_history_json TEXT NOT NULL DEFAULT '{}',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   UNIQUE(group_id, alias),
@@ -236,6 +238,9 @@ export function mapTask(row: TaskRow): TaskConsoleTask {
   const executionTurnMs = JSON.parse(row.execution_turn_ms_json) as NonNullable<
     TaskConsoleTask['executionTurnMs']
   >
+  const tokenHistory: NonNullable<TaskConsoleTask['tokenHistory']> = JSON.parse(
+    row.token_history_json
+  )
   return {
     id: row.id,
     groupId: row.group_id,
@@ -249,6 +254,7 @@ export function mapTask(row: TaskRow): TaskConsoleTask {
     status: row.status,
     archived: row.is_archived === 1,
     ...(Object.keys(executionTurnMs).length > 0 ? { executionTurnMs } : {}),
+    ...(Object.keys(tokenHistory).length > 0 ? { tokenHistory } : {}),
     worktreeId: row.worktree_id,
     worktreePath: row.worktree_path,
     branchName: row.branch_name,
