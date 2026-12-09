@@ -45,18 +45,31 @@ export function openTaskConsoleDatabase(baseDir: string) {
   if (db) {
     db.exec('PRAGMA journal_mode = WAL;')
     db.exec('PRAGMA foreign_keys = ON;')
-    db.exec(SCHEMA_SQL)
-    const groupColumns = new Set(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PRAGMA table_info rows expose a string name column.
-      (db.prepare('PRAGMA table_info(task_console_groups)').all() as { name: string }[]).map(
-        (col) => col.name
+    db.exec('BEGIN IMMEDIATE;')
+    try {
+      db.exec(SCHEMA_SQL)
+      const groupColumns = new Set(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PRAGMA table_info rows expose a string name column.
+        (db.prepare('PRAGMA table_info(task_console_groups)').all() as { name: string }[]).map(
+          (col) => col.name
+        )
       )
-    )
-    if (!groupColumns.has('master_model')) {
-      db.exec('ALTER TABLE task_console_groups ADD COLUMN master_model TEXT;')
-    }
-    if (!groupColumns.has('master_effort')) {
-      db.exec('ALTER TABLE task_console_groups ADD COLUMN master_effort TEXT;')
+      if (!groupColumns.has('master_model')) {
+        db.exec('ALTER TABLE task_console_groups ADD COLUMN master_model TEXT;')
+      }
+      if (!groupColumns.has('master_effort')) {
+        db.exec('ALTER TABLE task_console_groups ADD COLUMN master_effort TEXT;')
+      }
+      const archivedColumn = db
+        .prepare("SELECT 1 FROM pragma_table_info('task_console_tasks') WHERE name = 'is_archived'")
+        .get()
+      if (!archivedColumn) {
+        db.exec('ALTER TABLE task_console_tasks ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0;')
+      }
+      db.exec('COMMIT;')
+    } catch (error) {
+      db.close()
+      throw error
     }
   }
   const snapshot = db ? { profiles: [], groups: [], tasks: [], messages: [] } : loadSnapshot(path)

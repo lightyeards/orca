@@ -82,6 +82,14 @@
         "base": "基准 {{ref}}",
         "master": "主控 {{agent}}"
       },
+      "taskArchive": {
+        "actions": "@{{alias}} 的任务操作",
+        "archive": "归档任务",
+        "restore": "恢复任务",
+        "archived": "已归档（{{total}}）",
+        "busy": "任务结束后可归档。",
+        "unavailable": "无法更新任务归档状态，请刷新集合体后重试。"
+      },
       "presetsDescription": "为任务总控的新会话设置默认值。在任务标签页切换模型只影响当前会话。",
       "manage": "管理预设",
       "profileMissing": "此 Agent 预设已被移除。",

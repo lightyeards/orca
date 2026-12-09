@@ -64,6 +64,7 @@ export type TaskRow = {
   title: string
   prompt: string
   status: TaskConsoleTask['status']
+  is_archived: number
   worktree_id: string | null
   worktree_path: string | null
   branch_name: string | null
@@ -138,6 +139,7 @@ CREATE TABLE IF NOT EXISTS task_console_tasks (
   title TEXT NOT NULL,
   prompt TEXT NOT NULL,
   status TEXT NOT NULL,
+  is_archived INTEGER NOT NULL DEFAULT 0,
   worktree_id TEXT,
   worktree_path TEXT,
   branch_name TEXT,
@@ -237,6 +239,7 @@ export function mapTask(row: TaskRow): TaskConsoleTask {
     title: row.title,
     prompt: row.prompt,
     status: row.status,
+    archived: row.is_archived === 1,
     worktreeId: row.worktree_id,
     worktreePath: row.worktree_path,
     branchName: row.branch_name,

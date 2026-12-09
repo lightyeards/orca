@@ -63,6 +63,11 @@ export type TaskConsolePreloadApi = {
     expectedSessionId?: string
     patch: UpdateTaskConsoleTaskPatch
   }) => Promise<TaskConsoleTask | null>
+  setTaskArchived: (args: {
+    groupId: string
+    taskId: string
+    archived: boolean
+  }) => Promise<boolean>
   appendMessage: (input: AppendTaskConsoleMessageInput) => Promise<TaskConsoleMessage>
   saveAttachment: (input: SaveTaskConsoleAttachmentInput) => Promise<TaskConsoleAttachment>
   prepareMerge: (input: PrepareGroupMergeInput) => Promise<PrepareGroupMergeResult>

@@ -170,6 +170,12 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     ) => storage('updateTask', args.taskId, args.patch, args.expectedSessionId)
   )
 
+  ipc.handle(
+    'taskConsole:setTaskArchived',
+    (_event, args: { groupId: string; taskId: string; archived: boolean }) =>
+      storage('setTaskArchived', args.groupId, args.taskId, args.archived)
+  )
+
   ipc.handle('taskConsole:appendMessage', async (_event, input: AppendTaskConsoleMessageInput) => {
     const message = await storage('appendMessage', input)
     return { ...message, attachments: input.attachments ?? message.attachments }

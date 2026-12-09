@@ -23,6 +23,7 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
       title: input.title,
       prompt: input.prompt,
       status: 'running',
+      archived: false,
       worktreeId: input.worktreeId ?? null,
       worktreePath: input.worktreePath ?? null,
       branchName: input.branchName ?? null,
@@ -88,6 +89,9 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     if ('agent' in patch || 'profileId' in patch) {
       throw new Error('任务创建后不能更换 Agent 或 Bot。')
     }
+    if ('archived' in patch) {
+      throw new Error('Use the task archive operation to change archive state.')
+    }
     if (db) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these task columns.
       const existing = db.prepare('SELECT * FROM task_console_tasks WHERE id = ?').get(taskId) as
@@ -148,6 +152,32 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     }
     persist()
     return next
+  }
+
+  function setTaskArchived(groupId: string, taskId: string, archived: boolean): boolean {
+    if (db) {
+      const flag = archived ? 1 : 0
+      const changed = db
+        .prepare(
+          `UPDATE task_console_tasks SET is_archived = ?
+           WHERE group_id = ? AND id = ? AND (? = 0 OR status IN ('completed', 'error'))`
+        )
+        .run(flag, groupId, taskId, flag)
+      return Number(changed.changes) > 0
+    }
+    const task = snapshot.tasks.find((item) => item.groupId === groupId && item.id === taskId)
+    if (!task || (archived && task.status !== 'completed' && task.status !== 'error')) {
+      return false
+    }
+    const previous = task.archived
+    task.archived = archived
+    try {
+      persist()
+    } catch (error) {
+      task.archived = previous
+      throw error
+    }
+    return true
   }
 
   function appendMessage(input: AppendTaskConsoleMessageInput): TaskConsoleMessage {
@@ -211,5 +241,5 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     return message
   }
 
-  return { createTask, updateTask, appendMessage }
+  return { createTask, updateTask, setTaskArchived, appendMessage }
 }

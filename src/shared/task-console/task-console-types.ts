@@ -112,6 +112,7 @@ export type TaskConsoleTask = {
   title: string
   prompt: string
   status: TaskConsoleTaskStatus
+  archived?: boolean
   worktreeId: string | null
   worktreePath: string | null
   branchName: string | null

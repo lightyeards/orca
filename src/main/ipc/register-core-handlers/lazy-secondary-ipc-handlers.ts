@@ -73,6 +73,7 @@ export const TASK_CONSOLE_IPC_CHANNELS = [
   'taskConsole:deleteGroup',
   'taskConsole:createTask',
   'taskConsole:updateTask',
+  'taskConsole:setTaskArchived',
   'taskConsole:appendMessage',
   'taskConsole:saveAttachment',
   'taskConsole:prepareMerge'

@@ -157,6 +157,7 @@ export function TaskConsoleMasterChat({
       {/* Left dispatched task cards + right master conversation + optional preview drawer */}
       <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
         <TaskConsoleTaskList
+          key={group.id}
           tasks={tasks}
           profiles={profiles}
           onPreview={openTaskPreview}

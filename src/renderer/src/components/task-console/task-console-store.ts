@@ -54,7 +54,7 @@ export type TaskConsoleState = {
   openTaskPreview: (taskId: string) => void
   closeTaskPreview: () => void
   openAndFocusTaskTab: (task: TaskConsoleTask) => void
-  closeTaskTab: (tabId: string) => void
+  closeTaskTab: (tabId: string, groupId?: string) => void
   upsertTask: (task: TaskConsoleTask) => void
   appendMessageLocal: (message: TaskConsoleMessage) => void
   pushPendingPrompt: (prompt: TaskConsolePendingPrompt) => void
@@ -169,7 +169,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
       }
       set((state) => {
         const existingOpen = state.openTabIdsByGroup[groupId]
-        const openTabs = existingOpen ?? detail.tasks.map((t) => t.tabId)
+        const openTabs = existingOpen ?? detail.tasks.filter((t) => !t.archived).map((t) => t.tabId)
         return {
           detail,
           openTabIdsByGroup: {
@@ -216,16 +216,21 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
       }
     }),
 
-  closeTaskTab: (tabId) =>
+  closeTaskTab: (tabId, targetGroupId) =>
     set((state) => {
-      const groupId = state.activeGroupId
+      const groupId = targetGroupId ?? state.activeGroupId
       if (!groupId || tabId === MASTER_TAB_ID) {
         return state
       }
-      const currentOpen = state.openTabIdsByGroup[groupId] ?? []
+      const currentOpen = state.openTabIdsByGroup[groupId]
+      if (!currentOpen) {
+        return state
+      }
       const nextOpen = currentOpen.filter((id) => id !== tabId)
       const nextActive =
-        state.activeConsoleTabId === tabId ? MASTER_TAB_ID : state.activeConsoleTabId
+        state.activeGroupId === groupId && state.activeConsoleTabId === tabId
+          ? MASTER_TAB_ID
+          : state.activeConsoleTabId
       return {
         openTabIdsByGroup: {
           ...state.openTabIdsByGroup,
@@ -242,11 +247,13 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
       }
       const exists = state.detail.tasks.some((t) => t.id === task.id)
       const tasks = exists
-        ? state.detail.tasks.map((t) => (t.id === task.id ? task : t))
+        ? state.detail.tasks.map((t) => (t.id === task.id ? { ...task, archived: t.archived } : t))
         : [...state.detail.tasks, task]
       const currentOpen = state.openTabIdsByGroup[task.groupId] ?? []
       const nextOpen =
-        !exists && !currentOpen.includes(task.tabId) ? [...currentOpen, task.tabId] : currentOpen
+        !exists && !task.archived && !currentOpen.includes(task.tabId)
+          ? [...currentOpen, task.tabId]
+          : currentOpen
       return {
         detail: { ...state.detail, tasks },
         openTabIdsByGroup: {
