@@ -17,6 +17,7 @@ import {
   saveWithTaskConsoleAvatar
 } from '../task-console/task-console-avatar-files'
 import { prepareGroupWorktreeMerge } from '../task-console/task-console-worktree-merge'
+import { readTaskConsoleReviewMaterials } from '../task-console/task-console-review-materials'
 import type {
   AppendTaskConsoleMessageInput,
   CreateTaskConsoleGroupInput,
@@ -198,4 +199,14 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     }
     return prepareGroupWorktreeMerge(detail, input)
   })
+  ipc.handle(
+    'taskConsole:readReviewMaterials',
+    async (_event, input: { groupId: string; taskIds: string[] }) => {
+      const detail = await storage('getGroupDetail', input.groupId)
+      if (!detail) {
+        throw new Error(`Task console group not found: ${input.groupId}`)
+      }
+      return readTaskConsoleReviewMaterials(detail, input.taskIds)
+    }
+  )
 }

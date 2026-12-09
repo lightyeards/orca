@@ -7,7 +7,7 @@ export type TaskConsoleTaskStatus = 'pending' | 'running' | 'waiting_input' | 'c
 
 export type TaskConsoleTaskSurface = 'native-chat' | 'terminal'
 
-export type TaskConsoleTaskKind = 'work' | 'reference'
+export type TaskConsoleTaskKind = 'work' | 'reference' | 'integration'
 
 /** An opaque provider option ID; an empty value follows the provider's default. */
 export type TaskConsoleEffortLevel = string
@@ -248,6 +248,20 @@ export type PrepareGroupMergeResult = {
   targetBranch: string
   createdIntegrationBranch: boolean
   worktreePath: string
+  targetCommit?: string
+  targetProblem?: 'unavailable' | 'dirty' | 'conflict' | 'integration-active'
+  skipped?: {
+    alias: string
+    branchName: string | null
+    reason:
+      | 'reference'
+      | 'unfinished'
+      | 'unavailable'
+      | 'branch-changed'
+      | 'dirty'
+      | 'conflict'
+      | 'already-merged'
+  }[]
   branchesToMerge: {
     alias: string
     agent: string
@@ -255,6 +269,7 @@ export type PrepareGroupMergeResult = {
     worktreePath: string
     prompt: string
     hasUncommittedChanges: boolean
+    commit?: string
   }[]
 }
 

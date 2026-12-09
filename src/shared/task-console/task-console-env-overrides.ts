@@ -1,4 +1,12 @@
 export const TASK_CONSOLE_ENV_SESSION_PREFIX = 'tc-env-'
+export const TASK_CONSOLE_REVIEW_SESSION_PREFIX = 'tc-review-'
+
+export function isTaskConsoleReviewSessionId(sessionId: string): boolean {
+  return (
+    sessionId.startsWith(TASK_CONSOLE_REVIEW_SESSION_PREFIX) ||
+    sessionId.startsWith(`${TASK_CONSOLE_ENV_SESSION_PREFIX}${TASK_CONSOLE_REVIEW_SESSION_PREFIX}`)
+  )
+}
 // Preset reference; only the resolved settings reach the Claude launch environment.
 export const TASK_CONSOLE_CC_SWITCH_SOURCE = 'TASK_CONSOLE_CC_SWITCH_SOURCE'
 export const TASK_CONSOLE_DSH_CC_SWITCH_SOURCE = 'TASK_CONSOLE_DSH_CC_SWITCH_SOURCE'

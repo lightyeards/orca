@@ -22,11 +22,10 @@ import {
   sendTaskConsoleTurn
 } from './task-console-session-runtime'
 import { sendTaskConsoleMasterMessage } from './task-console-master-send'
+import { dispatchTaskConsoleReference } from './task-console-reference-session'
 import { useTaskConsoleStore } from './task-console-store'
 
 export const DEFAULT_CONSOLE_AGENTS = ['claude', 'codex', 'dsh', 'opencode', 'gemini'] as const
-
-export { triggerGroupWorktreeMerge } from './task-console-task-actions'
 
 const findReferencedTasks = (tasks: readonly TaskConsoleTask[], aliases: readonly string[]) =>
   aliases.flatMap((alias) => tasks.filter((task) => task.alias === alias))
@@ -58,9 +57,8 @@ async function dispatchMessage(params: {
   const knownHandles = [...DEFAULT_CONSOLE_AGENTS, ...profiles.map((p) => p.handle)]
   const parsed = parseTaskConsoleInput(params.rawInput, existingAliases, knownHandles)
 
-  const append = async (input: Parameters<typeof api.appendMessage>[0]) => {
+  const append = async (input: Parameters<typeof api.appendMessage>[0]) =>
     store.appendMessageLocal(await api.appendMessage(input))
-  }
 
   if (parsed.kind === 'conflict') {
     await append({
@@ -179,7 +177,14 @@ async function dispatchMessage(params: {
 
     try {
       if (readOnlyRef) {
-        throw new Error('当前会话宿主未提供只读 Worktree 挂载，暂停派发此引用任务。')
+        await dispatchTaskConsoleReference({
+          task,
+          group: detail.group,
+          referencedTasks,
+          profile,
+          attachments: params.attachments
+        })
+        return
       }
       const { group } = detail
       const { worktree } = await window.api.worktrees.create({

@@ -71,4 +71,5 @@ export type TaskConsolePreloadApi = {
   appendMessage: (input: AppendTaskConsoleMessageInput) => Promise<TaskConsoleMessage>
   saveAttachment: (input: SaveTaskConsoleAttachmentInput) => Promise<TaskConsoleAttachment>
   prepareMerge: (input: PrepareGroupMergeInput) => Promise<PrepareGroupMergeResult>
+  readReviewMaterials: (input: { groupId: string; taskIds: string[] }) => Promise<string>
 }

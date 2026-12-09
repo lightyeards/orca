@@ -165,7 +165,7 @@ export function TaskConsoleMasterFeed({
                           : 'border border-border bg-card text-foreground'
                     }`}
                   >
-                    {msg.senderKind === 'master' ? (
+                    {msg.senderKind === 'master' || msg.senderKind === 'agent' ? (
                       <CommentMarkdown
                         content={msg.content}
                         variant="document"

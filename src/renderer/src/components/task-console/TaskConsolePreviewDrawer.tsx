@@ -11,6 +11,7 @@ import type {
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
+import { openTaskConsoleChanges } from './task-console-open-changes'
 import { useTaskConsoleStore } from './task-console-store'
 
 /**
@@ -153,7 +154,17 @@ export function TaskConsolePreviewDrawer({
         ) : null}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2.5 text-xs">
+        {task.worktreeId && task.branchName ? (
+          <button
+            type="button"
+            onClick={() => void openTaskConsoleChanges(task)}
+            className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 hover:bg-accent"
+          >
+            <GitBranch aria-hidden="true" className="size-3.5" />
+            {t('settings.taskConsole.review.changes', 'View changes')}
+          </button>
+        ) : null}
         <button
           data-testid={`task-console-preview-ref-${task.alias}`}
           type="button"

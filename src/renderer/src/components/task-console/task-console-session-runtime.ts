@@ -25,6 +25,7 @@ import {
   isTaskConsoleEnvSessionId,
   taskConsoleDshModelId,
   TASK_CONSOLE_ENV_SESSION_PREFIX,
+  TASK_CONSOLE_REVIEW_SESSION_PREFIX,
   TASK_CONSOLE_CC_SWITCH_SOURCE,
   TASK_CONSOLE_DSH_CC_SWITCH_SOURCE,
   validateTaskConsoleEnvOverrides
@@ -66,6 +67,7 @@ export async function createTaskConsoleSession(params: {
   profile?: TaskConsoleAgentProfile | null
   ccSwitchProviderId?: string
   requestWriteApproval?: boolean
+  replyOnly?: boolean
 }): Promise<{ sessionId: string; effort: string }> {
   const { profile } = params
   const overrides = params.ccSwitchProviderId
@@ -86,18 +88,19 @@ export async function createTaskConsoleSession(params: {
     throw new Error(`${params.agent} 的 Structured Chat 不支持人工审批，无法派发此任务。`)
   }
   const profilePermission = profile?.permissionMode
-  const permission = params.requestWriteApproval
-    ? 'ask'
-    : profilePermission === 'full'
-      ? 'full-access'
-      : profilePermission === 'auto'
-        ? 'auto'
-        : undefined
+  const permission =
+    params.requestWriteApproval || params.replyOnly
+      ? 'ask'
+      : profilePermission === 'full'
+        ? 'full-access'
+        : profilePermission === 'auto'
+          ? 'auto'
+          : undefined
   const needsBinding = Object.keys(filterSupportedTaskConsoleEnvOverrides(overrides)).length > 0
-  const sessionId = createOrcaSessionId(() =>
-    needsBinding
-      ? `${TASK_CONSOLE_ENV_SESSION_PREFIX}${createNonSecureContextUuid()}`
-      : createNonSecureContextUuid()
+  const envPrefix = needsBinding ? TASK_CONSOLE_ENV_SESSION_PREFIX : ''
+  const reviewPrefix = params.replyOnly ? TASK_CONSOLE_REVIEW_SESSION_PREFIX : ''
+  const sessionId = createOrcaSessionId(
+    () => `${envPrefix}${reviewPrefix}${createNonSecureContextUuid()}`
   )
   const effort = await resolveTaskConsoleLaunchEffort({ ...params, overrides })
   const options = {

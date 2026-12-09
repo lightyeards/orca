@@ -36,7 +36,8 @@ export type TaskConsoleAutocompleteItem = {
   description: string
 }
 
-const LEADING_MENTION_RE = /^\s*@([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-\u4e00-\u9fa5]*)(?:\s+([\s\S]*))?$/
+const LEADING_MENTION_RE =
+  /^\s*@([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-\u4e00-\u9fa5]*)(?:\s+([\s\S]*))?$/
 /** Matches both `claude0001` and `claude1-0001` (for handles ending with a digit like `claude1`). */
 const NUMBERED_ALIAS_RE = /^([a-zA-Z][a-zA-Z0-9_-]*?)(?:-)?(\d{4,})$/
 
@@ -323,7 +324,7 @@ export function buildCrossAgentReferenceContext(
     return lines.join('\n')
   })
   const guard = readOnly
-    ? '[只读核验约束] 本次为跨智能体核验/评审任务，请直接在被引用任务的工作目录只读检查（可运行 git diff / 只读测试），不要修改业务代码或新建分支。'
+    ? '[只读核验约束] 本次为跨智能体核验任务，依据随附的 Git 快照和参考结论评审，只输出核验结论及建议。'
     : '[跨智能体参考上下文] 请结合以下被引用任务的结论继续执行。'
   return `${guard}\n\n${blocks.join('\n\n')}`
 }

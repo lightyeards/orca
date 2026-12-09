@@ -1,13 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { GitMerge } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleAttachment,
   TaskConsoleGroupDetail
 } from '../../../../shared/task-console/task-console-types'
-import { triggerGroupWorktreeMerge } from './task-console-dispatcher'
 import { TaskConsoleComposer } from './TaskConsoleComposer'
 import { TaskConsoleMasterFeed } from './TaskConsoleMasterFeed'
+import { TaskConsoleMergeDialog } from './TaskConsoleMergeDialog'
 import { TaskConsolePreviewDrawer } from './TaskConsolePreviewDrawer'
 import { TaskConsolePromptOverlay } from './TaskConsolePromptOverlay'
 import { TaskConsoleSessionObserver } from './TaskConsoleSessionObserver'
@@ -39,8 +38,6 @@ export function TaskConsoleMasterChat({
   const closeTaskPreview = useTaskConsoleStore((s) => s.closeTaskPreview)
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
-  const [merging, setMerging] = useState(false)
-  const [useIntegrationBranch, setUseIntegrationBranch] = useState(true)
   const [masterActivity, setMasterActivity] = useState<TaskConsoleMasterActivity | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -90,20 +87,6 @@ export function TaskConsoleMasterChat({
     }
   }
 
-  const handleMerge = async (): Promise<void> => {
-    if (merging) {
-      return
-    }
-    setMerging(true)
-    await triggerGroupWorktreeMerge({ groupId: group.id, useIntegrationBranch }).finally(() =>
-      setMerging(false)
-    )
-  }
-
-  const completedCount = tasks.filter(
-    (t) => t.taskKind !== 'reference' && t.status === 'completed'
-  ).length
-  const mergeableCount = tasks.filter((t) => t.taskKind !== 'reference').length
   const previewTask = previewTaskId ? (tasks.find((t) => t.id === previewTaskId) ?? null) : null
 
   const insertReferenceInComposer = (alias: string): void => {
@@ -138,31 +121,10 @@ export function TaskConsoleMasterChat({
           </p>
         </div>
         {group.baseBranch ? (
-          <div className="flex items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={useIntegrationBranch}
-                onChange={(e) => setUseIntegrationBranch(e.target.checked)}
-                className="rounded border-border"
-              />
-              <span>新建集成分支合并</span>
-            </label>
-            <button
-              data-testid="task-console-merge-btn"
-              type="button"
-              disabled={merging || tasks.length === 0}
-              onClick={() => void handleMerge()}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
-            >
-              <GitMerge className="size-3.5" />
-              <span>
-                {merging
-                  ? '正在发起合并...'
-                  : `合并本组 Worktree (${completedCount}/${mergeableCount})`}
-              </span>
-            </button>
-          </div>
+          <TaskConsoleMergeDialog
+            groupId={group.id}
+            disabled={!tasks.some((task) => task.taskKind === 'work')}
+          />
         ) : null}
       </div>
 

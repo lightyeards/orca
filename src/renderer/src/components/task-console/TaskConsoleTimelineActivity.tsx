@@ -9,6 +9,7 @@ import type {
 import { TaskConsoleMessageAttachments } from './TaskConsoleMessageAttachments'
 import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
+import { openTaskConsoleChanges } from './task-console-open-changes'
 
 export function TaskConsoleTimelineActivity({
   kind,
@@ -41,7 +42,9 @@ export function TaskConsoleTimelineActivity({
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <ListTodo aria-hidden="true" className="size-3.5" />
-              {t('settings.taskConsole.timeline.dispatch', 'Task dispatch')}
+              {task?.taskKind === 'integration'
+                ? t('settings.taskConsole.merge.activity', 'Worktree integration')
+                : t('settings.taskConsole.timeline.dispatch', 'Task dispatch')}
             </span>
             {alias ? (
               <span className="wrap-anywhere font-mono text-foreground">@{alias}</span>
@@ -65,11 +68,21 @@ export function TaskConsoleTimelineActivity({
             {original}
           </details>
           {task ? (
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <Button type="button" size="xs" variant="outline" onClick={() => onPreview(task.id)}>
                 <Eye aria-hidden="true" />
                 {t('settings.taskConsole.timeline.preview', 'Preview')}
               </Button>
+              {task.worktreeId && task.branchName ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => void openTaskConsoleChanges(task)}
+                >
+                  {t('settings.taskConsole.review.changes', 'View changes')}
+                </Button>
+              ) : null}
               <Button type="button" size="xs" variant="ghost" onClick={() => onJump(task)}>
                 {t('settings.taskConsole.timeline.jump', 'Open task')}
                 <ArrowUpRight aria-hidden="true" />

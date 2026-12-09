@@ -28,5 +28,6 @@ export const taskConsoleApi: TaskConsolePreloadApi = {
   setTaskArchived: (args) => ipcRenderer.invoke('taskConsole:setTaskArchived', args),
   appendMessage: (input) => ipcRenderer.invoke('taskConsole:appendMessage', input),
   saveAttachment: (input) => ipcRenderer.invoke('taskConsole:saveAttachment', input),
-  prepareMerge: (input) => ipcRenderer.invoke('taskConsole:prepareMerge', input)
+  prepareMerge: (input) => ipcRenderer.invoke('taskConsole:prepareMerge', input),
+  readReviewMaterials: (input) => ipcRenderer.invoke('taskConsole:readReviewMaterials', input)
 }

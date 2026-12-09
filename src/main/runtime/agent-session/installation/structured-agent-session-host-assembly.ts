@@ -34,6 +34,7 @@ import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-sessi
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { toolFreeSession } from '../../../bots/bot-look-around-policy'
+import { isTaskConsoleReviewSessionId } from '../../../../shared/task-console/task-console-env-overrides'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -41,6 +42,12 @@ export async function installOnJournal(
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
   const envResolvers = catalogOwner.environment
+  const readOnlySession: NonNullable<StructuredAgentSessionRuntimeDeps['readOnlySession']> = (
+    sessionId
+  ) =>
+    isTaskConsoleReviewSessionId(sessionId)
+      ? 'reply-only'
+      : (deps.readOnlySession?.(sessionId) ?? null)
   let host: StructuredAgentSessionHost | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
     handle: (event) => host?.handleAdapterEvent(event),
@@ -53,7 +60,7 @@ export async function installOnJournal(
     }
   })
   const context: StructuredAgentAdapterContext = {
-    deps,
+    deps: { ...deps, readOnlySession },
     store,
     journalDatabase,
     environment: envResolvers,
@@ -75,8 +82,7 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const isToolFree = (sessionId: string): boolean =>
-    toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
+  const isToolFree = (sessionId: string): boolean => toolFreeSession(readOnlySession(sessionId))
   const nameProvider = (record: AgentSessionRecord): void => {
     if (!isToolFree(record.sessionId)) {
       void providerNaming.push(record)

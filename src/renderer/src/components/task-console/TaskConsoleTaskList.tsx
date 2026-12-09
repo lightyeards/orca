@@ -26,6 +26,7 @@ import type {
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
+import { openTaskConsoleChanges } from './task-console-open-changes'
 import { useTaskConsoleRunningStarts } from './task-console-execution-time'
 import { setTaskConsoleTaskArchived } from './task-console-task-actions'
 import { useTaskConsoleStore } from './task-console-store'
@@ -113,6 +114,15 @@ export function TaskConsoleTaskList({
               <Eye className="size-3" />
               <span>预览</span>
             </button>
+            {task.worktreeId && task.branchName ? (
+              <button
+                type="button"
+                onClick={() => void openTaskConsoleChanges(task)}
+                className="rounded border border-border px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent"
+              >
+                {t('settings.taskConsole.review.changes', 'View changes')}
+              </button>
+            ) : null}
             <button
               data-testid={`task-console-ref-btn-${task.alias}`}
               type="button"

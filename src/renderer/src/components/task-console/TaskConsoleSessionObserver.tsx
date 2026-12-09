@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useStructuredAgentSessionRead } from '@/components/native-chat/session/structured/read/use-structured-agent-session-read'
+import { translate } from '@/i18n/i18n'
 import { pendingStructuredSessionPrompts } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { projectStructuredAgentSessionStatusSummary } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { agentSessionPromptQuestions } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
@@ -173,6 +174,46 @@ export function TaskConsoleSessionObserver({
         ? currentStructuredAgentSessionAnswer(state.items, [], undefined, false, state.fence) ||
           task.lastSummary
         : task.lastSummary
+    if (
+      task.taskKind === 'integration' &&
+      latestTurn?.turn.state !== 'running' &&
+      latestTurn &&
+      !working
+    ) {
+      const itemId = `integration-report:${latestTurn.itemId}`
+      const messageId = JSON.stringify([groupId, sessionId, itemId])
+      const report =
+        status === 'completed'
+          ? summary
+          : status === 'error'
+            ? (task.errorMessage ??
+              translate(
+                'settings.taskConsole.merge.runFailed',
+                'The integration session did not complete.'
+              ))
+            : null
+      if (report && !store.detail?.messages.some((message) => message.id === messageId)) {
+        const label = translate(
+          'settings.taskConsole.merge.report',
+          'Master agent’s integration report'
+        )
+        void api
+          .appendMessage({
+            groupId,
+            taskId,
+            senderKind: 'agent',
+            senderAlias: alias,
+            targetAlias: 'master',
+            content: `${label}\n\n${report}`,
+            source: {
+              sessionId,
+              itemId,
+              observedAt: latestTurn.turn.completedAt ?? latestTurn.observedAt
+            }
+          })
+          .then(store.appendMessageLocal, reportError)
+      }
+    }
     const changedStatus = status !== task.status || summary !== task.lastSummary
     const changedTiming = Object.keys(executionTurnMs).length > 0
     if (changedStatus || changedTiming) {
