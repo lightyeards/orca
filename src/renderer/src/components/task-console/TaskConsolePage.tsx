@@ -53,14 +53,6 @@ export function TaskConsolePage(): React.JSX.Element {
           </div>
         ) : (
           <>
-            {detail.group.masterSessionId ? (
-              <TaskConsoleSessionObserver
-                key={detail.group.masterSessionId}
-                groupId={detail.group.id}
-                sessionId={detail.group.masterSessionId}
-                alias="master"
-              />
-            ) : null}
             {detail.tasks.map((task) =>
               task.sessionId ? (
                 <TaskConsoleSessionObserver
@@ -83,7 +75,11 @@ export function TaskConsolePage(): React.JSX.Element {
                     : 'hidden'
                 }
               >
-                <TaskConsoleMasterChat detail={detail} />
+                <TaskConsoleMasterChat
+                  key={detail.group.id}
+                  detail={detail}
+                  visible={activeConsoleTabId === MASTER_TAB_ID}
+                />
               </div>
 
               {/* Dispatched Agent Task Tabs (each includes model switcher bar) */}

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useStructuredAgentSessionRead } from '@/components/native-chat/session/structured/read/use-structured-agent-session-read'
 import { pendingStructuredSessionPrompts } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { projectStructuredAgentSessionStatusSummary } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -12,23 +12,33 @@ import {
 import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
 import { useTaskConsoleExecutionHistory } from './use-task-console-execution-history'
+import {
+  projectTaskConsoleMasterReplies,
+  type TaskConsoleMasterActivity
+} from './task-console-master-replies'
 
 export function TaskConsoleSessionObserver({
   groupId,
   sessionId,
   alias,
-  taskId
+  taskId,
+  showMasterReplyText,
+  onMasterActivity
 }: {
   groupId: string
   sessionId: string
   alias: string
   taskId?: string
+  showMasterReplyText?: boolean
+  onMasterActivity?: (activity: TaskConsoleMasterActivity) => void
 }): null {
   const { state, readCurrent } = useStructuredAgentSessionRead({
     sessionId,
     target: LOCAL_RUNTIME_TARGET,
-    isViewed: false
+    isViewed: false,
+    showsReplyText: showMasterReplyText
   })
+  const pendingMasterWrites = useRef(new Set<string>())
   useTaskConsoleExecutionHistory(taskId, sessionId, readCurrent && state.hasOlder)
 
   useEffect(() => {
@@ -46,6 +56,7 @@ export function TaskConsoleSessionObserver({
       if (taskId) {
         setTaskConsoleRunningStart(sessionId)
       }
+      onMasterActivity?.({ sessionId, replies: [], working: false })
       return
     }
     const store = useTaskConsoleStore.getState()
@@ -77,34 +88,40 @@ export function TaskConsoleSessionObserver({
         .setError(error instanceof Error ? error.message : String(error))
     }
     const api = window.api.taskConsole
+    const latestTurn =
+      state.latestTurn === undefined
+        ? latestStructuredAgentSessionTurn(state.items)
+        : state.latestTurn
     if (!taskId) {
       const savedIds = new Set(store.detail?.messages.map((message) => message.id))
-      for (const { itemId, body, observedAt } of state.items) {
-        if (
-          body.kind !== 'message' ||
-          body.role !== 'assistant' ||
-          body.completedAt === undefined
-        ) {
+      const replies = projectTaskConsoleMasterReplies(
+        state.items,
+        latestTurn,
+        savedIds,
+        groupId,
+        sessionId
+      )
+      onMasterActivity?.({
+        sessionId,
+        replies: replies.map(({ message }) => message),
+        working: prompts.length === 0 && (state.working ?? latestTurn?.turn.state === 'running')
+      })
+      const pending = pendingMasterWrites.current
+      for (const { itemId, message, settled } of replies) {
+        if (!settled || pending.has(message.id)) {
           continue
         }
-        if (savedIds.has(JSON.stringify([groupId, sessionId, itemId]))) {
-          continue
-        }
-        const content = body.blocks
-          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          .join('\n')
-          .trim()
-        if (content) {
-          void api
-            .appendMessage({
-              groupId,
-              senderKind: 'master',
-              senderAlias: 'master',
-              content,
-              source: { sessionId, itemId, observedAt }
-            })
-            .then(store.appendMessageLocal, reportError)
-        }
+        pending.add(message.id)
+        void api
+          .appendMessage({
+            groupId,
+            senderKind: message.senderKind,
+            senderAlias: message.senderAlias,
+            content: message.content,
+            source: { sessionId, itemId, observedAt: message.createdAt }
+          })
+          .then(store.appendMessageLocal, reportError)
+          .finally(() => pending.delete(message.id))
       }
       return
     }
@@ -115,10 +132,6 @@ export function TaskConsoleSessionObserver({
     if (!task) {
       return
     }
-    const latestTurn =
-      state.latestTurn === undefined
-        ? latestStructuredAgentSessionTurn(state.items)
-        : state.latestTurn
     const turn = latestTurn?.turn
     setTaskConsoleRunningStart(
       sessionId,
@@ -190,7 +203,7 @@ export function TaskConsoleSessionObserver({
           }
         }, reportError)
     }
-  }, [alias, groupId, readCurrent, sessionId, state, taskId])
+  }, [alias, groupId, onMasterActivity, readCurrent, sessionId, state, taskId])
 
   return null
 }

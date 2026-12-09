@@ -232,7 +232,7 @@ export async function sendTaskConsoleTurn(params: {
   text: string
   attachments: TaskConsoleAttachment[]
   model?: string | null
-}): Promise<void> {
+}): Promise<AgentSessionSendResult> {
   const { sessionId } = params
   const body = structuredAgentSessionSendBody(
     params.text,
@@ -250,7 +250,7 @@ export async function sendTaskConsoleTurn(params: {
     delivery: 'queue-if-active',
     ...(Object.keys(options).length ? { options } : {})
   })
-  acceptMutation(
+  return acceptMutation(
     await callStructuredAgentSession<AgentSessionMutationResult<AgentSessionSendResult>>(
       LOCAL_RUNTIME_TARGET,
       'agentSession.send',

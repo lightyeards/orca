@@ -91,6 +91,14 @@
         "unavailable": "无法更新任务归档状态，请刷新集合体后重试。"
       },
       "executionTime": "累计执行 {{duration}}",
+      "masterChat": {
+        "sender": "主控",
+        "working": "主控正在处理…",
+        "failed": "主控未能完成这次回复。",
+        "interrupted": "这次主控回复已中断。",
+        "unconfirmed": "无法确认这次主控回复。",
+        "sendProblem": "主控消息发送遇到问题。{{detail}}"
+      },
       "preview": {
         "format": "结论显示格式",
         "source": "源码",

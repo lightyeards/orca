@@ -17,12 +17,11 @@ import type {
 import {
   assertTaskConsoleFollowupSession,
   createTaskConsoleSession,
-  ensureMasterSession,
   resolveProfileByHandle,
   sendTaskConsoleFollowup,
   sendTaskConsoleTurn
 } from './task-console-session-runtime'
-import { resolveMasterSelection } from './task-console-master-config'
+import { sendTaskConsoleMasterMessage } from './task-console-master-send'
 import { useTaskConsoleStore } from './task-console-store'
 
 export const DEFAULT_CONSOLE_AGENTS = ['claude', 'codex', 'dsh', 'opencode', 'gemini'] as const
@@ -314,12 +313,5 @@ async function dispatchMessage(params: {
     attachments: params.attachments
   })
 
-  const { baseAgent, model } = resolveMasterSelection(detail.group, profiles)
-  await sendTaskConsoleTurn({
-    sessionId: await ensureMasterSession(detail.group, profiles),
-    agent: baseAgent,
-    model: model || null,
-    text: parsed.prompt || '请查看图片并协助处理。',
-    attachments: params.attachments
-  })
+  await sendTaskConsoleMasterMessage(detail.group, profiles, parsed.prompt, params.attachments)
 }

@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react'
-import { ArrowUpRight, GitMerge } from 'lucide-react'
+import React, { useMemo, useRef, useState } from 'react'
+import { GitMerge } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleAttachment,
@@ -7,11 +7,12 @@ import type {
 } from '../../../../shared/task-console/task-console-types'
 import { triggerGroupWorktreeMerge } from './task-console-dispatcher'
 import { TaskConsoleComposer } from './TaskConsoleComposer'
-import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
-import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
+import { TaskConsoleMasterFeed } from './TaskConsoleMasterFeed'
 import { TaskConsolePreviewDrawer } from './TaskConsolePreviewDrawer'
 import { TaskConsolePromptOverlay } from './TaskConsolePromptOverlay'
+import { TaskConsoleSessionObserver } from './TaskConsoleSessionObserver'
 import { TaskConsoleTaskList } from './TaskConsoleTaskList'
+import type { TaskConsoleMasterActivity } from './task-console-master-replies'
 import { useTaskConsoleStore } from './task-console-store'
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -24,9 +25,11 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 export function TaskConsoleMasterChat({
-  detail
+  detail,
+  visible
 }: {
   detail: TaskConsoleGroupDetail
+  visible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const openAndFocusTaskTab = useTaskConsoleStore((s) => s.openAndFocusTaskTab)
@@ -38,9 +41,17 @@ export function TaskConsoleMasterChat({
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
   const [merging, setMerging] = useState(false)
   const [useIntegrationBranch, setUseIntegrationBranch] = useState(true)
+  const [masterActivity, setMasterActivity] = useState<TaskConsoleMasterActivity | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   const { group, tasks, messages } = detail
+  const activity = masterActivity?.sessionId === group.masterSessionId ? masterActivity : null
+  const timeline = useMemo(() => {
+    const saved = new Set(messages.map(({ id }) => id))
+    const pending = activity?.replies.filter(({ id }) => !saved.has(id)) ?? []
+    return [...messages, ...pending].sort((left, right) => left.createdAt - right.createdAt)
+  }, [activity, messages])
+  const working = activity?.working === true
 
   const persistImageFiles = async (files: FileList | File[]): Promise<void> => {
     const api = window.api?.taskConsole
@@ -168,101 +179,25 @@ export function TaskConsoleMasterChat({
 
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
           {/* Group Chat Message Feed */}
-          <div className="scrollbar-sleek flex-1 overflow-y-auto px-4 py-4">
-            {messages.length === 0 ? (
-              <div className="mx-auto mt-10 max-w-lg rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                <p className="font-medium text-foreground">群聊式多 Agent 任务总控台已就绪</p>
-                <p className="mt-2">
-                  • 输入 <code className="rounded bg-muted px-1">@claude 任务描述</code>{' '}
-                  派发任务并新建 <code className="rounded bg-muted px-1">claude0001</code> 标签页
-                </p>
-                <p className="mt-1">
-                  • 输入 <code className="rounded bg-muted px-1">@claude0001 补充要求</code>{' '}
-                  向已有任务追加引导（支持直接粘贴/拖拽图片）
-                </p>
-                <p className="mt-1">
-                  • 不带 @ 直接发送内容，将默认发给主控模型（{group.masterAgent}）
-                </p>
-              </div>
-            ) : (
-              <div className="mx-auto flex max-w-3xl flex-col gap-3">
-                {messages.map((msg) => {
-                  const isUser = msg.senderKind === 'user'
-                  const linkedTask = msg.taskId ? tasks.find((t) => t.id === msg.taskId) : undefined
-                  const senderProfile =
-                    msg.senderKind === 'master'
-                      ? profiles.find((p) => p.handle === group.masterAgent)
-                      : msg.senderKind === 'agent'
-                        ? profiles.find((p) => p.id === linkedTask?.profileId)
-                        : undefined
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col gap-1 ${isUser ? 'items-end' : 'items-start'}`}
-                    >
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-                        {senderProfile ? (
-                          <TaskConsoleAgentAvatar
-                            avatar={senderProfile.avatar}
-                            className="size-4"
-                          />
-                        ) : null}
-                        <span>
-                          {isUser
-                            ? msg.targetAlias === 'master'
-                              ? `你 → 主控 (${group.masterAgent})`
-                              : `你 → @${msg.targetAlias ?? 'master'}`
-                            : msg.senderAlias}
-                        </span>
-                        <TaskConsoleMessageTime timestamp={msg.createdAt} />
-                        {linkedTask ? (
-                          <button
-                            type="button"
-                            onClick={() => openAndFocusTaskTab(linkedTask)}
-                            className="inline-flex items-center gap-0.5 text-primary hover:underline"
-                          >
-                            跳转 {linkedTask.alias}
-                            <ArrowUpRight className="size-3" />
-                          </button>
-                        ) : null}
-                      </div>
-                      <div
-                        className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs whitespace-pre-wrap ${
-                          isUser
-                            ? 'bg-primary text-primary-foreground'
-                            : msg.senderKind === 'system'
-                              ? 'border border-border bg-muted/60 text-muted-foreground'
-                              : 'border border-border bg-card text-foreground'
-                        }`}
-                      >
-                        {msg.content}
-                        {msg.attachments.length > 0 ? (
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            {msg.attachments.map((att) => (
-                              <div
-                                key={att.id}
-                                className="overflow-hidden rounded-md border border-border/50 bg-background/20"
-                              >
-                                {att.previewDataUrl ? (
-                                  <img
-                                    src={att.previewDataUrl}
-                                    alt={att.fileName}
-                                    className="max-h-36 max-w-48 object-contain"
-                                  />
-                                ) : (
-                                  <div className="px-2 py-1 text-[11px]">{att.fileName}</div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+          {group.masterSessionId ? (
+            <TaskConsoleSessionObserver
+              key={group.masterSessionId}
+              groupId={group.id}
+              sessionId={group.masterSessionId}
+              alias="master"
+              showMasterReplyText={visible}
+              onMasterActivity={setMasterActivity}
+            />
+          ) : null}
+          <TaskConsoleMasterFeed
+            group={group}
+            tasks={tasks}
+            profiles={profiles}
+            messages={timeline}
+            visible={visible}
+            working={working}
+            onJump={openAndFocusTaskTab}
+          />
           {/* Mirrored Native Question Card Overlay */}
           <div className="px-4">
             <TaskConsolePromptOverlay groupId={group.id} />

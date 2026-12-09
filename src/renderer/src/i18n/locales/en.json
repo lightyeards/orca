@@ -945,6 +945,14 @@
         "unavailable": "Could not update the task archive. Refresh the collection and try again."
       },
       "executionTime": "Total execution time {{duration}}",
+      "masterChat": {
+        "sender": "Master",
+        "working": "Master agent is working…",
+        "failed": "The master agent could not complete this reply.",
+        "interrupted": "The master agent’s reply was interrupted.",
+        "unconfirmed": "The master agent’s reply could not be confirmed.",
+        "sendProblem": "Problem sending to the master agent. {{detail}}"
+      },
       "preview": {
         "format": "Conclusion display format",
         "source": "Source",
