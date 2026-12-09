@@ -92,6 +92,19 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     if ('archived' in patch) {
       throw new Error('Use the task archive operation to change archive state.')
     }
+    const { executionTurnMs, ...fields } = patch
+    if (executionTurnMs && expectedSessionId === undefined) {
+      throw new Error('Task execution timing requires the originating session ID.')
+    }
+    const timingOnly = executionTurnMs !== undefined && Object.keys(fields).length === 0
+    const applyPatch = (task: TaskConsoleTask): TaskConsoleTask => ({
+      ...task,
+      ...fields,
+      ...(executionTurnMs
+        ? { executionTurnMs: { ...task.executionTurnMs, ...executionTurnMs } }
+        : {}),
+      updatedAt: timingOnly ? task.updatedAt : now
+    })
     if (db) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these task columns.
       const existing = db.prepare('SELECT * FROM task_console_tasks WHERE id = ?').get(taskId) as
@@ -103,14 +116,10 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
       ) {
         return null
       }
-      const next: TaskConsoleTask = {
-        ...mapTask(existing),
-        ...patch,
-        updatedAt: now
-      }
+      const next = applyPatch(mapTask(existing))
       db.prepare(
         `UPDATE task_console_tasks
-           SET status = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, updated_at = ?
+           SET status = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, execution_turn_ms_json = ?, updated_at = ?
            WHERE id = ?`
       ).run(
         next.status,
@@ -123,13 +132,16 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
         next.surface,
         next.lastSummary,
         next.errorMessage,
+        JSON.stringify(next.executionTurnMs ?? {}),
         next.updatedAt,
         taskId
       )
-      db.prepare('UPDATE task_console_groups SET updated_at = ? WHERE id = ?').run(
-        now,
-        next.groupId
-      )
+      if (!timingOnly) {
+        db.prepare('UPDATE task_console_groups SET updated_at = ? WHERE id = ?').run(
+          now,
+          next.groupId
+        )
+      }
       return next
     }
 
@@ -140,14 +152,10 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     ) {
       return null
     }
-    const next: TaskConsoleTask = {
-      ...snapshot.tasks[idx],
-      ...patch,
-      updatedAt: now
-    }
+    const next = applyPatch(snapshot.tasks[idx])
     snapshot.tasks[idx] = next
     const g = snapshot.groups.find((item) => item.id === next.groupId)
-    if (g) {
+    if (g && !timingOnly) {
       g.updatedAt = now
     }
     persist()

@@ -4,6 +4,7 @@ import {
   structuredAgentSessionPayloadFingerprint
 } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
@@ -135,11 +136,16 @@ function acceptMutation<T>(result: AgentSessionMutationResult<T>): T {
   return result.value
 }
 
-export async function readTaskConsoleHistory(sessionId: string): Promise<AgentSessionHistoryPage> {
+export async function readTaskConsoleHistory(
+  sessionId: string,
+  before?: AgentJournalCursor
+): Promise<AgentSessionHistoryPage> {
   const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
     LOCAL_RUNTIME_TARGET,
     'agentSession.history',
-    { sessionId, direction: 'tail', limit: 200 }
+    before
+      ? { sessionId, direction: 'before', cursor: before, limit: 200 }
+      : { sessionId, direction: 'tail', limit: 200 }
   )
   if (!result.ok) {
     throw new Error('当前会话历史暂不可读，请稍后再切换模型。')

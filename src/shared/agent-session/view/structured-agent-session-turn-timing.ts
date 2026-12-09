@@ -4,6 +4,7 @@ import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
+  AgentJournalTurnLifecycle,
   AgentJournalTurnLifecycleState
 } from '../journal/agent-session-journal-types'
 import {
@@ -135,19 +136,44 @@ export function structuredAgentTurnOpeningSendPending(
 export function completedStructuredAgentTurnSeconds(
   timing: StructuredAgentTurnTiming | null | undefined
 ): number | null {
+  const milliseconds = completedStructuredAgentTurnMilliseconds(timing)
+  return milliseconds === null ? null : Math.floor(milliseconds / 1000)
+}
+
+export function completedStructuredAgentTurnMilliseconds(
+  timing:
+    | Pick<
+        AgentJournalTurnLifecycle,
+        'state' | 'startedAt' | 'requestedAt' | 'completedAt' | 'durationMs'
+      >
+    | null
+    | undefined
+): number | null {
   if (!timing || (timing.state !== 'completed' && timing.state !== 'interrupted')) {
     return null
   }
+  const { startedAt, completedAt, durationMs, requestedAt } = timing
+  const elapsed =
+    startedAt !== undefined &&
+    Number.isFinite(startedAt) &&
+    startedAt > 0 &&
+    completedAt !== undefined &&
+    Number.isFinite(completedAt) &&
+    completedAt >= startedAt
+      ? completedAt - startedAt
+      : null
   // A host-sent turn uses the live clock's own interval, so "Worked for" matches what it counted.
-  if (timing.requestedAt !== undefined && timing.completedAt !== undefined) {
-    return Math.max(0, Math.floor((timing.completedAt - timing.startedAt) / 1000))
+  if (
+    requestedAt !== undefined &&
+    Number.isFinite(requestedAt) &&
+    requestedAt > 0 &&
+    elapsed !== null
+  ) {
+    return elapsed
   }
-  if (timing.durationMs !== undefined) {
-    return Math.floor(timing.durationMs / 1000)
-  }
-  return timing.completedAt !== undefined
-    ? Math.max(0, Math.floor((timing.completedAt - timing.startedAt) / 1000))
-    : null
+  return durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0
+    ? durationMs
+    : elapsed
 }
 
 /** Convert elapsed host-only differences onto the client’s firstSeen clock to avoid skew. With hostNow, include pre-attach elapsed;

@@ -122,6 +122,8 @@ export type TaskConsoleTask = {
   taskKind: TaskConsoleTaskKind
   lastSummary: string | null
   errorMessage: string | null
+  /** Settled duration per [session ID, turn ID] so resumed tasks never double-count a turn. */
+  executionTurnMs?: Record<string, number>
   createdAt: number
   updatedAt: number
 }
@@ -211,6 +213,7 @@ export type UpdateTaskConsoleTaskPatch = {
   surface?: TaskConsoleTaskSurface
   lastSummary?: string | null
   errorMessage?: string | null
+  executionTurnMs?: TaskConsoleTask['executionTurnMs']
 }
 
 export type AppendTaskConsoleMessageInput = {

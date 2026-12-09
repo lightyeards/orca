@@ -90,6 +90,12 @@
         "busy": "任务结束后可归档。",
         "unavailable": "无法更新任务归档状态，请刷新集合体后重试。"
       },
+      "executionTime": "累计执行 {{duration}}",
+      "preview": {
+        "format": "结论显示格式",
+        "source": "源码",
+        "error": "错误"
+      },
       "presetsDescription": "为任务总控的新会话设置默认值。在任务标签页切换模型只影响当前会话。",
       "manage": "管理预设",
       "profileMissing": "此 Agent 预设已被移除。",

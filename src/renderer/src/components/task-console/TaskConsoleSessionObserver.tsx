@@ -4,8 +4,14 @@ import { pendingStructuredSessionPrompts } from '../../../../shared/agent-sessio
 import { projectStructuredAgentSessionStatusSummary } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { agentSessionPromptQuestions } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { currentStructuredAgentSessionAnswer } from '../../../../shared/agent-session/requests/structured-agent-session-current-answer'
+import { latestStructuredAgentSessionTurn } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
+import {
+  setTaskConsoleRunningStart,
+  taskConsoleSettledTurnUpdates
+} from './task-console-execution-time'
 import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
+import { useTaskConsoleExecutionHistory } from './use-task-console-execution-history'
 
 export function TaskConsoleSessionObserver({
   groupId,
@@ -23,14 +29,23 @@ export function TaskConsoleSessionObserver({
     target: LOCAL_RUNTIME_TARGET,
     isViewed: false
   })
+  useTaskConsoleExecutionHistory(taskId, sessionId, readCurrent && state.hasOlder)
 
   useEffect(() => {
     const store = useTaskConsoleStore.getState()
-    return () => store.replaceSessionPrompts(sessionId, [])
-  }, [sessionId])
+    return () => {
+      store.replaceSessionPrompts(sessionId, [])
+      if (taskId) {
+        setTaskConsoleRunningStart(sessionId)
+      }
+    }
+  }, [sessionId, taskId])
 
   useEffect(() => {
     if (!readCurrent) {
+      if (taskId) {
+        setTaskConsoleRunningStart(sessionId)
+      }
       return
     }
     const store = useTaskConsoleStore.getState()
@@ -100,6 +115,26 @@ export function TaskConsoleSessionObserver({
     if (!task) {
       return
     }
+    const latestTurn =
+      state.latestTurn === undefined
+        ? latestStructuredAgentSessionTurn(state.items)
+        : state.latestTurn
+    const turn = latestTurn?.turn
+    setTaskConsoleRunningStart(
+      sessionId,
+      turn?.state === 'running' &&
+        turn.startedAt &&
+        Number.isFinite(turn.startedAt) &&
+        turn.startedAt > 0
+        ? turn.startedAt
+        : undefined
+    )
+    const executionTurnMs = taskConsoleSettledTurnUpdates(
+      sessionId,
+      state.items,
+      latestTurn,
+      task.executionTurnMs
+    )
     const projection = projectStructuredAgentSessionStatusSummary(
       state.items,
       state.submissions,
@@ -125,19 +160,32 @@ export function TaskConsoleSessionObserver({
         ? currentStructuredAgentSessionAnswer(state.items, [], undefined, false, state.fence) ||
           task.lastSummary
         : task.lastSummary
-    if (status !== task.status || summary !== task.lastSummary) {
+    const changedStatus = status !== task.status || summary !== task.lastSummary
+    const changedTiming = Object.keys(executionTurnMs).length > 0
+    if (changedStatus || changedTiming) {
       void api
         .updateTask({
           taskId,
           expectedSessionId: sessionId,
           patch: {
-            status,
-            lastSummary: summary,
-            errorMessage: status === 'error' ? (task.errorMessage ?? '本次会话未成功完成。') : null
+            ...(changedStatus
+              ? {
+                  status,
+                  lastSummary: summary,
+                  errorMessage:
+                    status === 'error' ? (task.errorMessage ?? '本次会话未成功完成。') : null
+                }
+              : {}),
+            ...(changedTiming ? { executionTurnMs } : {})
           }
         })
         .then((updated) => {
-          if (updated) {
+          if (
+            updated &&
+            useTaskConsoleStore
+              .getState()
+              .detail?.tasks.some((item) => item.id === taskId && item.sessionId === sessionId)
+          ) {
             store.upsertTask(updated)
           }
         }, reportError)

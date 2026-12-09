@@ -8,6 +8,7 @@ import type {
 import { triggerGroupWorktreeMerge } from './task-console-dispatcher'
 import { TaskConsoleComposer } from './TaskConsoleComposer'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
 import { TaskConsolePreviewDrawer } from './TaskConsolePreviewDrawer'
 import { TaskConsolePromptOverlay } from './TaskConsolePromptOverlay'
 import { TaskConsoleTaskList } from './TaskConsoleTaskList'
@@ -199,7 +200,7 @@ export function TaskConsoleMasterChat({
                       key={msg.id}
                       className={`flex flex-col gap-1 ${isUser ? 'items-end' : 'items-start'}`}
                     >
-                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
                         {senderProfile ? (
                           <TaskConsoleAgentAvatar
                             avatar={senderProfile.avatar}
@@ -213,6 +214,7 @@ export function TaskConsoleMasterChat({
                               : `你 → @${msg.targetAlias ?? 'master'}`
                             : msg.senderAlias}
                         </span>
+                        <TaskConsoleMessageTime timestamp={msg.createdAt} />
                         {linkedTask ? (
                           <button
                             type="button"
@@ -279,6 +281,7 @@ export function TaskConsoleMasterChat({
         </div>
 
         <TaskConsolePreviewDrawer
+          key={previewTask?.id}
           task={previewTask}
           messages={messages}
           onClose={closeTaskPreview}

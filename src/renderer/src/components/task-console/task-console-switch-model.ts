@@ -3,6 +3,7 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import { closeStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-close'
+import { taskConsoleSettledTurnUpdates } from './task-console-execution-time'
 import {
   createTaskConsoleSession,
   LOCAL_RUNTIME_TARGET,
@@ -80,13 +81,17 @@ export async function switchTaskConsoleModel(params: {
       model: params.model,
       effort: !handoff && params.model === task.model ? params.effort || task.effort : params.effort
     }
-    const updateTask = async (sessionIdAfter: string): Promise<void> => {
+    const updateTask = async (
+      sessionIdAfter: string,
+      executionTurnMs?: Record<string, number>
+    ): Promise<void> => {
       const updated = await api.updateTask({
         taskId: task.id,
         expectedSessionId: sessionId,
         patch: {
           ...settings,
           sessionId: sessionIdAfter,
+          ...(executionTurnMs ? { executionTurnMs } : {}),
           ...(handoff ? { status: 'running', errorMessage: null } : {})
         }
       })
@@ -130,7 +135,15 @@ export async function switchTaskConsoleModel(params: {
         })
         // Retiring the source also disables its quota auto-resume, without deleting its journal.
         await closeStructuredAgentSession(LOCAL_RUNTIME_TARGET, sessionId)
-        await updateTask(nextSessionId)
+        await updateTask(
+          nextSessionId,
+          taskConsoleSettledTurnUpdates(
+            sessionId,
+            latestHistory.items,
+            latestHistory.latestTurn,
+            task.executionTurnMs
+          )
+        )
       } catch (error) {
         await closeStructuredAgentSession(LOCAL_RUNTIME_TARGET, nextSessionId).catch(() => {})
         throw error

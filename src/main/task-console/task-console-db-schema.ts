@@ -74,6 +74,7 @@ export type TaskRow = {
   task_kind: TaskConsoleTask['taskKind']
   last_summary: string | null
   error_message: string | null
+  execution_turn_ms_json: string
   created_at: number
   updated_at: number
 }
@@ -149,6 +150,7 @@ CREATE TABLE IF NOT EXISTS task_console_tasks (
   task_kind TEXT NOT NULL DEFAULT 'work',
   last_summary TEXT,
   error_message TEXT,
+  execution_turn_ms_json TEXT NOT NULL DEFAULT '{}',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   UNIQUE(group_id, alias),
@@ -228,6 +230,10 @@ export function mapGroup(row: GroupRow): TaskConsoleGroup {
 }
 
 export function mapTask(row: TaskRow): TaskConsoleTask {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the task timing writer serializes this column.
+  const executionTurnMs = JSON.parse(row.execution_turn_ms_json) as NonNullable<
+    TaskConsoleTask['executionTurnMs']
+  >
   return {
     id: row.id,
     groupId: row.group_id,
@@ -240,6 +246,7 @@ export function mapTask(row: TaskRow): TaskConsoleTask {
     prompt: row.prompt,
     status: row.status,
     archived: row.is_archived === 1,
+    ...(Object.keys(executionTurnMs).length > 0 ? { executionTurnMs } : {}),
     worktreeId: row.worktree_id,
     worktreePath: row.worktree_path,
     branchName: row.branch_name,

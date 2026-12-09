@@ -3,9 +3,8 @@ import {
   Archive,
   ArchiveRestore,
   ArrowUpRight,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
+  Clock,
   Ellipsis,
   Eye,
   Forward
@@ -19,12 +18,15 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNow } from '@/lib/window-activity/use-now'
+import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-duration'
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
+import { useTaskConsoleRunningStarts } from './task-console-execution-time'
 import { setTaskConsoleTaskArchived } from './task-console-task-actions'
 import { useTaskConsoleStore } from './task-console-store'
 
@@ -43,16 +45,16 @@ export function TaskConsoleTaskList({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const modelSwitchTaskIds = useTaskConsoleStore((state) => state.modelSwitchTaskIds)
-  const [expandedTaskIds, setExpandedTaskIds] = useState<Record<string, boolean>>({})
+  const runningStarts = useTaskConsoleRunningStarts()
+  const now = useNow(
+    1000,
+    tasks.some((task) => task.sessionId && runningStarts[task.sessionId] !== undefined)
+  )
   const [pendingTaskIds, setPendingTaskIds] = useState<string[]>([])
   const [archiveError, setArchiveError] = useState<string | null>(null)
 
   if (tasks.length === 0) {
     return null
-  }
-
-  const toggleExpand = (taskId: string): void => {
-    setExpandedTaskIds((prev) => ({ ...prev, [taskId]: !prev[taskId] }))
   }
 
   const changeArchive = async (task: TaskConsoleTask, archived: boolean): Promise<void> => {
@@ -75,8 +77,15 @@ export function TaskConsoleTaskList({
 
   const renderTask = (task: TaskConsoleTask): React.JSX.Element => {
     const profile = profiles.find((p) => p.id === task.profileId)
-    const expanded = expandedTaskIds[task.id] === true
-    const summary = task.errorMessage ?? task.lastSummary
+    const runningSince = task.sessionId ? runningStarts[task.sessionId] : undefined
+    const settledTimes = Object.values(task.executionTurnMs ?? {})
+    const elapsedMs =
+      settledTimes.reduce((sum, time) => sum + time, 0) +
+      (runningSince === undefined ? 0 : Math.max(0, now - runningSince))
+    const duration =
+      settledTimes.length > 0 || runningSince !== undefined
+        ? formatNativeChatDuration(elapsedMs / 1000)
+        : '—'
     const running = task.status !== 'completed' && task.status !== 'error'
     const canArchive = !running && !modelSwitchTaskIds.includes(task.id)
     return (
@@ -131,18 +140,13 @@ export function TaskConsoleTaskList({
             分支: {task.branchName}
           </span>
         ) : null}
-        <div className="mt-0.5 flex items-center justify-end gap-2 border-t border-border/60 pt-1">
-          {summary ? (
-            <button
-              type="button"
-              onClick={() => toggleExpand(task.id)}
-              aria-expanded={expanded}
-              className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-            >
-              {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
-              <span>{task.errorMessage ? '查看错误' : '查看回复摘要'}</span>
-            </button>
-          ) : null}
+        <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-border/60 pt-1">
+          <div className="flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
+            <Clock aria-hidden="true" className="size-3" />
+            {t('settings.taskConsole.executionTime', 'Total execution time {{duration}}', {
+              duration
+            })}
+          </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -187,9 +191,6 @@ export function TaskConsoleTaskList({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        {summary && expanded ? (
-          <p className="mt-1 whitespace-pre-wrap text-[11px] text-foreground">{summary}</p>
-        ) : null}
       </div>
     )
   }

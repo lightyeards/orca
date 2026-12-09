@@ -944,6 +944,12 @@
         "busy": "You can archive this task once it finishes.",
         "unavailable": "Could not update the task archive. Refresh the collection and try again."
       },
+      "executionTime": "Total execution time {{duration}}",
+      "preview": {
+        "format": "Conclusion display format",
+        "source": "Source",
+        "error": "Error"
+      },
       "presetsDescription": "Set the defaults for new Task Console conversations. Model changes in a task apply to that conversation.",
       "manage": "Manage presets",
       "profileMissing": "This Agent preset was removed.",

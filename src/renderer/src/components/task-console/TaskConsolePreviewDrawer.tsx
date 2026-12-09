@@ -1,11 +1,15 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ArrowUpRight, Forward, GitBranch, X } from 'lucide-react'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleMessage,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
 import { useTaskConsoleStore } from './task-console-store'
 
@@ -27,6 +31,8 @@ export function TaskConsolePreviewDrawer({
   onJumpToTab: (task: TaskConsoleTask) => void
   onReferenceInComposer: (alias: string) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
+  const [view, setView] = useState<'markdown' | 'source'>('markdown')
   const profile = useTaskConsoleStore((s) => s.profiles.find((p) => p.id === task?.profileId))
   if (!task) {
     return null
@@ -35,6 +41,7 @@ export function TaskConsolePreviewDrawer({
   const relatedMessages = messages.filter(
     (m) => m.taskId === task.id || m.senderAlias === task.alias || m.targetAlias === task.alias
   )
+  const conclusion = task.errorMessage ?? task.lastSummary
 
   return (
     <aside
@@ -75,11 +82,49 @@ export function TaskConsolePreviewDrawer({
         </div>
 
         <div className="space-y-1.5">
-          <div className="font-medium text-foreground">最新结论 / 评审详情</div>
-          <div className="rounded-lg border border-border bg-background p-3 whitespace-pre-wrap text-foreground">
-            {task.errorMessage
-              ? `错误：${task.errorMessage}`
-              : task.lastSummary || '暂无汇总结论，可点击下方「跳转 Tab」查看实时输出流。'}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="font-medium text-foreground">最新结论 / 评审详情</div>
+            <ToggleGroup
+              type="single"
+              variant="segmented-pill"
+              value={view}
+              onValueChange={(value) => {
+                if (value === 'markdown' || value === 'source') {
+                  setView(value)
+                }
+              }}
+              disabled={!conclusion}
+              aria-label={t('settings.taskConsole.preview.format', 'Conclusion display format')}
+            >
+              <ToggleGroupItem value="markdown">Markdown</ToggleGroupItem>
+              <ToggleGroupItem value="source">
+                {t('settings.taskConsole.preview.source', 'Source')}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+          <div className="min-w-0 rounded-lg border border-border bg-background p-3 text-foreground">
+            {task.errorMessage ? (
+              <p className="mb-1 font-medium text-destructive">
+                {t('settings.taskConsole.preview.error', 'Error')}
+              </p>
+            ) : null}
+            {conclusion ? (
+              view === 'markdown' ? (
+                <CommentMarkdown
+                  content={conclusion}
+                  variant="document"
+                  unknownHtmlAsText
+                  singleTildeStrikethrough={false}
+                  className="overflow-x-auto wrap-anywhere"
+                />
+              ) : (
+                <pre className="font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+                  {conclusion}
+                </pre>
+              )
+            ) : (
+              '暂无汇总结论，可点击下方「跳转 Tab」查看实时输出流。'
+            )}
           </div>
         </div>
 
@@ -94,8 +139,11 @@ export function TaskConsolePreviewDrawer({
                   key={msg.id}
                   className="rounded-md border border-border/70 bg-muted/20 p-2 text-[11px]"
                 >
-                  <div className="mb-0.5 text-[10px] text-muted-foreground">
-                    {msg.senderAlias} → {msg.targetAlias ?? 'all'}
+                  <div className="mb-0.5 flex flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted-foreground">
+                    <span>
+                      {msg.senderAlias} → {msg.targetAlias ?? 'all'}
+                    </span>
+                    <TaskConsoleMessageTime timestamp={msg.createdAt} />
                   </div>
                   <div className="whitespace-pre-wrap text-foreground">{msg.content}</div>
                 </div>

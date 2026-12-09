@@ -66,6 +66,17 @@ export function openTaskConsoleDatabase(baseDir: string) {
       if (!archivedColumn) {
         db.exec('ALTER TABLE task_console_tasks ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0;')
       }
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM pragma_table_info('task_console_tasks') WHERE name = 'execution_turn_ms_json'"
+          )
+          .get()
+      ) {
+        db.exec(
+          "ALTER TABLE task_console_tasks ADD COLUMN execution_turn_ms_json TEXT NOT NULL DEFAULT '{}';"
+        )
+      }
       db.exec('COMMIT;')
     } catch (error) {
       db.close()
