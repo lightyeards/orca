@@ -6,6 +6,7 @@ import type {
 } from '../../../../shared/task-console/task-console-types'
 
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
 import { useTaskConsoleStore } from './task-console-store'
 
 /**
@@ -44,9 +45,7 @@ export function TaskConsolePreviewDrawer({
         <div className="flex items-center gap-2 truncate">
           <TaskConsoleAgentAvatar avatar={profile?.avatar} />
           <span className="font-mono text-xs font-semibold text-primary">@{task.alias}</span>
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-            {task.taskKind === 'reference' ? '只读核验/评审' : '独立 Worktree'}
-          </span>
+          <TaskConsoleStatusBadge status={task.status} />
         </div>
         <button
           data-testid="task-console-preview-close"
@@ -58,7 +57,7 @@ export function TaskConsolePreviewDrawer({
         </button>
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+      <div className="scrollbar-sleek flex-1 space-y-4 overflow-y-auto p-4 text-xs">
         <div className="space-y-1 rounded-lg border border-border bg-muted/30 p-2.5">
           <div className="font-medium text-foreground">原始任务</div>
           <p className="whitespace-pre-wrap text-muted-foreground">{task.prompt || task.title}</p>

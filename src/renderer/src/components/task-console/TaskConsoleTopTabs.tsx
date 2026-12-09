@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot, X } from 'lucide-react'
+import { Bot, Loader, X } from 'lucide-react'
 import type {
   TaskConsoleTask,
   TaskConsoleTaskStatus
@@ -10,13 +10,13 @@ import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
 function statusDotClass(status: TaskConsoleTaskStatus): string {
   switch (status) {
     case 'running':
-      return 'bg-blue-500 animate-pulse'
+      return 'bg-callout-note animate-pulse'
     case 'waiting_input':
-      return 'bg-amber-500 animate-pulse'
+      return 'bg-status-warning animate-pulse'
     case 'completed':
-      return 'bg-emerald-500'
+      return 'bg-status-success'
     case 'error':
-      return 'bg-rose-500'
+      return 'bg-destructive'
     default:
       return 'bg-muted-foreground/50'
   }
@@ -80,7 +80,14 @@ export function TaskConsoleTopTabs({
                 : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
             }`}
           >
-            <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
+            {task.status === 'running' ? (
+              <Loader
+                aria-hidden="true"
+                className="size-3 shrink-0 animate-spin text-callout-note [animation-duration:1.4s] motion-reduce:animate-none"
+              />
+            ) : (
+              <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
+            )}
             <TaskConsoleAgentAvatar avatar={profile?.avatar} className="size-4" />
             <span className="truncate font-medium">{task.title}</span>
             <button

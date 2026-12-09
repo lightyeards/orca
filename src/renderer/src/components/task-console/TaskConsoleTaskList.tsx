@@ -21,20 +21,12 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleAgentProfile,
-  TaskConsoleTask,
-  TaskConsoleTaskStatus
+  TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
 import { setTaskConsoleTaskArchived } from './task-console-task-actions'
 import { useTaskConsoleStore } from './task-console-store'
-
-const STATUS_BADGE: Record<TaskConsoleTaskStatus, { label: string; className: string }> = {
-  pending: { label: '排队中', className: 'bg-muted text-muted-foreground' },
-  running: { label: '执行中', className: 'bg-primary/15 text-primary' },
-  waiting_input: { label: '待确认', className: 'bg-chat-warning/15 text-chat-warning' },
-  completed: { label: '已完成', className: 'bg-chat-diff-added/15 text-chat-diff-added' },
-  error: { label: '错误', className: 'bg-destructive/15 text-destructive' }
-}
 
 export function TaskConsoleTaskList({
   tasks,
@@ -83,7 +75,6 @@ export function TaskConsoleTaskList({
 
   const renderTask = (task: TaskConsoleTask): React.JSX.Element => {
     const profile = profiles.find((p) => p.id === task.profileId)
-    const badge = STATUS_BADGE[task.status]
     const expanded = expandedTaskIds[task.id] === true
     const summary = task.errorMessage ?? task.lastSummary
     const running = task.status !== 'completed' && task.status !== 'error'
@@ -100,11 +91,7 @@ export function TaskConsoleTaskList({
               <TaskConsoleAgentAvatar avatar={profile.avatar} className="size-5 shrink-0" />
             ) : null}
             <span className="truncate font-mono font-semibold text-primary">@{task.alias}</span>
-            <span
-              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}
-            >
-              {badge.label}
-            </span>
+            <TaskConsoleStatusBadge status={task.status} />
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <button
