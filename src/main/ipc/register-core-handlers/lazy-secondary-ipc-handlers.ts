@@ -68,6 +68,8 @@ export const TASK_CONSOLE_IPC_CHANNELS = [
   'taskConsole:getSessionCCSwitchProvider',
   'taskConsole:listGroups',
   'taskConsole:getGroupDetail',
+  'taskConsole:refreshTokenHistory',
+  'taskConsole:readLiveTokens',
   'taskConsole:createGroup',
   'taskConsole:updateGroup',
   'taskConsole:deleteGroup',
