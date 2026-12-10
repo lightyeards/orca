@@ -44,10 +44,10 @@ export async function structuredAgentSessionStartParams(
       'No structured session exists by that id.'
     )
   }
+  // A queued first prompt can already have a saved status without ever reaching a provider.
   if (
     isTaskConsoleDiscussionSessionId(sessionId) &&
-    (record.lastTurn ||
-      record.providerHandleChain.length ||
+    (record.providerHandleChain.length ||
       (
         await context.sessions
           .get(sessionId)
