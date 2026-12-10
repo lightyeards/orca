@@ -1380,7 +1380,20 @@
       "suggestionUnknownLocked": "The previous dispatch could not be verified. Check the task list before creating a new suggestion.",
       "suggestionNoSafeRecheck": "No new result allows a safe retry. Check the original task before continuing.",
       "suggestionRecheck": "Check dispatch result",
-      "planPresetsUnavailable": "Waiting for available presets"
+      "planPresetsUnavailable": "Waiting for available presets",
+      "discussionForkComposerNotice": "First send includes {{count}} branched message(s). Historical attachments are not sent.",
+      "discussionForkPreview": "Preview branched context text",
+      "distillSavedPercent": "(~{{saved}}% smaller, non-billing estimate)",
+      "handoffCommandMode": "Target command",
+      "handoffCommandNone": "Plain draft",
+      "handoffCommandSuggest": "Start with @suggest",
+      "handoffCommandPlan": "Start with @plan",
+      "handoffDraftMode": "Existing Task Console draft",
+      "handoffDraftAppend": "Append to existing draft",
+      "handoffDraftReplace": "Replace existing draft",
+      "handoffSelectedPaths": "Selected {{selected}} / {{total}} file path(s) (paths only)",
+      "handoffSelectAllPaths": "Select all",
+      "handoffClearPaths": "Clear"
     },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",

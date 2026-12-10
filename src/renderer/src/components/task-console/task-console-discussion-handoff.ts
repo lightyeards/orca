@@ -2,12 +2,16 @@ import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-s
 import { redactSecretLike } from '../../../../shared/crash-reporting/crash-report-redaction'
 import type { TaskConsoleTask } from '../../../../shared/task-console/task-console-types'
 
+export type DiscussionTaskDraftCommand = 'none' | 'suggest' | 'plan'
+export type DiscussionTaskDraftMode = 'append' | 'replace'
+
 export type DiscussionTaskDraft = {
   id: string
   groupId: string
   discussionId: string
   messageId: string
   text: string
+  mode?: DiscussionTaskDraftMode
 }
 
 export type DiscussionTaskReference = {
@@ -76,6 +80,8 @@ export function discussionToTaskDraft(input: {
   constraints: string
   acceptance: string
   references: string
+  command?: DiscussionTaskDraftCommand
+  mode?: DiscussionTaskDraftMode
 }): DiscussionTaskDraft {
   const {
     groupId,
@@ -86,7 +92,9 @@ export function discussionToTaskDraft(input: {
     goal,
     constraints,
     acceptance,
-    references
+    references,
+    command = 'none',
+    mode = 'append'
   } = input
   if (!description.trim()) {
     throw new Error('A task description is required.')
@@ -99,23 +107,27 @@ export function discussionToTaskDraft(input: {
     ['Acceptance criteria', acceptance],
     ['References', references]
   ].filter(([, value]) => value.trim())
+  const prefix = command === 'plan' ? '@plan ' : command === 'suggest' ? '@suggest ' : ''
+  const body = [
+    `Task: ${safeMetadata(title || description.split(/\r?\n/, 1)[0] || '').slice(0, 160)}`,
+    'Selected discussion material (not a dispatch command)',
+    ...sections.map(([label, value]) => `${label}:\n${quoteMaterial(value)}`),
+    `Discussion reference: ${safeMetadata(discussionId)} / ${safeMetadata(messageId)}`
+  ].join('\n\n')
   return {
     id: createNonSecureContextUuid(),
     groupId,
     discussionId,
     messageId,
-    text: requireBounded(
-      [
-        `Task: ${safeMetadata(title || description.split(/\r?\n/, 1)[0] || '').slice(0, 160)}`,
-        'Selected discussion material (not a dispatch command)',
-        ...sections.map(([label, value]) => `${label}:\n${quoteMaterial(value)}`),
-        `Discussion reference: ${safeMetadata(discussionId)} / ${safeMetadata(messageId)}`
-      ].join('\n\n')
-    )
+    mode,
+    text: requireBounded(`${prefix}${body}`)
   }
 }
 
 export function appendDiscussionTaskDraft(input: string, draft: DiscussionTaskDraft): string {
+  if (draft.mode === 'replace') {
+    return draft.text
+  }
   return [input.trimEnd(), draft.text].filter(Boolean).join('\n\n')
 }
 

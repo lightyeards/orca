@@ -39,6 +39,10 @@ export function TaskConsoleDistillCard({
         [proposal.context, card.includeModelViews ? proposal.modelViews : ''].join('\n')
       )
     : 0
+  const savedPercent =
+    proposal && proposal.originalTokens > 0 && tokens < proposal.originalTokens
+      ? Math.round(((proposal.originalTokens - tokens) / proposal.originalTokens) * 100)
+      : null
   const locked = busy || card.state === 'sending' || card.state === 'unknown'
   const budgetValid =
     Number.isInteger(card.budget) &&
@@ -140,6 +144,9 @@ export function TaskConsoleDistillCard({
                 cited: proposal.sourceIds.length
               }
             )}
+            {savedPercent !== null
+              ? ` ${t('settings.taskConsole.distillSavedPercent', '(~{{saved}}% smaller, non-billing estimate)', { saved: savedPercent })}`
+              : ''}
           </p>
           {proposal.sourceIds.length ? (
             <details className="text-xs text-muted-foreground">

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseTaskConsoleInput } from '../../../../shared/task-console/task-console-mention-parser'
 import {
+  appendDiscussionTaskDraft,
   discussionGitReference,
   discussionTaskReferenceText,
   discussionToTaskDraft,
@@ -26,6 +27,40 @@ describe('discussion handoff trust boundaries', () => {
     expect(draft.text).not.toContain('@')
     expect(draft.text).not.toContain('example-secret')
     expect(draft.text).not.toContain('Acceptance criteria:')
+
+    const planDraft = discussionToTaskDraft({
+      groupId: 'tcg_a',
+      discussionId: 'topic',
+      messageId: 'message',
+      title: 'Split work',
+      description: 'Implement feature safely',
+      goal: '',
+      constraints: '',
+      acceptance: '',
+      references: '',
+      command: 'plan',
+      mode: 'replace'
+    })
+    expect(parseTaskConsoleInput(planDraft.text, [], ['claude']).kind).toBe('plan')
+    expect(appendDiscussionTaskDraft('existing draft', planDraft)).toBe(planDraft.text)
+
+    const suggestDraft = discussionToTaskDraft({
+      groupId: 'tcg_a',
+      discussionId: 'topic',
+      messageId: 'message',
+      title: 'Fix bug',
+      description: 'Investigate flaky test',
+      goal: '',
+      constraints: '',
+      acceptance: '',
+      references: '',
+      command: 'suggest',
+      mode: 'append'
+    })
+    expect(parseTaskConsoleInput(suggestDraft.text, [], ['claude']).kind).toBe('suggest')
+    expect(appendDiscussionTaskDraft('existing draft', suggestDraft)).toBe(
+      `existing draft\n\n${suggestDraft.text}`
+    )
   })
 
   it('only forwards selected relative paths for the task branch and strips credential material', () => {

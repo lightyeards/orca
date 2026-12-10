@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleDistillCard } from './TaskConsoleDistillCard'
 import { discussionOperationId, type DiscussionTopic } from './task-console-discussion-state'
+import { discussionForkPreview } from './task-console-discussion-fork'
 import { resolveDiscussionRoute } from './task-console-discussion-runtime'
 import type { DiscussionController } from './use-task-console-discussion'
 import { FLAGSHIP_MAX_FILE_SIZE } from './task-console-flagship'
@@ -42,6 +43,7 @@ export function TaskConsoleDiscussionComposer({
   const inputDisabled = Boolean(busy || persistenceError || addingMaterials)
   const pending = topic.pending?.state === 'sending' || topic.pending?.state === 'unknown'
   const card = topic.card?.state !== 'sent' ? topic.card : null
+  const forkPreview = discussionForkPreview(topic)
   function addMaterials(files: readonly File[], images: boolean): void {
     if (!topic || inputDisabled || !files.length) {
       return
@@ -140,6 +142,48 @@ export function TaskConsoleDiscussionComposer({
             }
           }}
         >
+          {forkPreview ? (
+            <div
+              role="status"
+              className="space-y-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {t(
+                    'settings.taskConsole.discussionForkComposerNotice',
+                    'First send includes {{count}} branched message(s). Historical attachments are not sent.',
+                    { count: forkPreview.count }
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={inputDisabled || pending}
+                  onClick={() =>
+                    edit(topic.id, (previous) =>
+                      previous.fork
+                        ? { ...previous, fork: { ...previous.fork, carryContext: false } }
+                        : previous
+                    )
+                  }
+                >
+                  {t('settings.taskConsole.discussionForkDrop', 'Continue without copied context')}
+                </Button>
+              </div>
+              <details>
+                <summary className="cursor-pointer">
+                  {t(
+                    'settings.taskConsole.discussionForkPreview',
+                    'Preview branched context text'
+                  )}
+                </summary>
+                <pre className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-border bg-background p-2 text-foreground">
+                  {forkPreview.text}
+                </pre>
+              </details>
+            </div>
+          ) : null}
           <Textarea
             aria-label={t('settings.taskConsole.discussionInput', 'Discussion message')}
             placeholder={t('settings.taskConsole.discussionInput', 'Discussion message')}

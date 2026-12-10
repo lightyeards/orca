@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   buildDiscussionFork,
   discussionForkContext,
+  discussionForkPreview,
   forkCopiedDiscussionHistory
 } from './task-console-discussion-fork'
 import { buildDiscussionEnvelope } from './task-console-discussion-envelope'
@@ -79,4 +80,9 @@ it('copies the prefix through the selected message without merging unrelated mod
     forkCopiedDiscussionHistory(branch, 'first-question').messages.map(({ id }) => id)
   ).toEqual(['separate-history', 'first-question'])
   expect(forkCopiedDiscussionHistory(branch, 'separate-history').carryContext).toBe(false)
+  expect(discussionForkPreview(branch)).toEqual({
+    count: 2,
+    text: '[user]\nfirst-question\n\n[assistant]\nbranch-point'
+  })
+  expect(discussionForkPreview(switched)).toBeNull()
 })

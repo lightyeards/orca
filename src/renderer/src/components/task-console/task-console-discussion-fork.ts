@@ -122,18 +122,26 @@ export async function readDiscussionFork(
   return buildDiscussionFork(topic, segments, segmentId, `${anchorSession}:${messageId}`)
 }
 
-export function discussionForkContext(topic: DiscussionTopic, route?: DiscussionRoute): string {
+export function discussionForkPreview(
+  topic: DiscussionTopic
+): { count: number; text: string } | null {
   const { fork, epochs } = topic
-  if (
-    !fork?.carryContext ||
-    !route ||
-    epochs.some(({ started }) => started) ||
-    !discussionRouteMatches(fork.route, route)
-  ) {
+  if (!fork?.carryContext || epochs.some(({ started }) => started)) {
+    return null
+  }
+  const carried = fork.messages.filter(({ sameSession }) => sameSession)
+  if (!carried.length) {
+    return null
+  }
+  return {
+    count: carried.length,
+    text: carried.map(({ role, text }) => `[${role}]\n${redactSecretLike(text)}`).join('\n\n')
+  }
+}
+
+export function discussionForkContext(topic: DiscussionTopic, route?: DiscussionRoute): string {
+  if (!topic.fork || !route || !discussionRouteMatches(topic.fork.route, route)) {
     return ''
   }
-  return fork.messages
-    .filter(({ sameSession }) => sameSession)
-    .map(({ role, text }) => `[${role}]\n${redactSecretLike(text)}`)
-    .join('\n\n')
+  return discussionForkPreview(topic)?.text ?? ''
 }

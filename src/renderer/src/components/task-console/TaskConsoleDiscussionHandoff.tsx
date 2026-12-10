@@ -10,6 +10,13 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,7 +25,9 @@ import {
   DISCUSSION_HANDOFF_LIMIT,
   discussionToTaskDraft,
   redactDiscussionHandoff,
-  type DiscussionTaskDraft
+  type DiscussionTaskDraft,
+  type DiscussionTaskDraftCommand,
+  type DiscussionTaskDraftMode
 } from './task-console-discussion-handoff'
 
 export function DiscussionToTaskButton({
@@ -82,6 +91,8 @@ function DiscussionDraftDialog({
   const [constraints, setConstraints] = useState('')
   const [acceptance, setAcceptance] = useState('')
   const [references, setReferences] = useState('')
+  const [command, setCommand] = useState<DiscussionTaskDraftCommand>('none')
+  const [mode, setMode] = useState<DiscussionTaskDraftMode>('append')
   const [error, setError] = useState(false)
   const fields = [
     {
@@ -153,7 +164,9 @@ function DiscussionDraftDialog({
                   goal,
                   constraints,
                   acceptance,
-                  references
+                  references,
+                  command,
+                  mode
                 })
               )
             } catch {
@@ -186,6 +199,62 @@ function DiscussionDraftDialog({
               />
             </div>
           ))}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor={`${formId}-command`}>
+                {t('settings.taskConsole.handoffCommandMode', 'Target command')}
+              </Label>
+              <Select
+                value={command}
+                onValueChange={(value) => {
+                  if (value === 'none' || value === 'suggest' || value === 'plan') {
+                    setCommand(value)
+                  }
+                  setError(false)
+                }}
+              >
+                <SelectTrigger id={`${formId}-command`} size="sm" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">
+                    {t('settings.taskConsole.handoffCommandNone', 'Plain draft')}
+                  </SelectItem>
+                  <SelectItem value="suggest">
+                    {t('settings.taskConsole.handoffCommandSuggest', 'Start with @suggest')}
+                  </SelectItem>
+                  <SelectItem value="plan">
+                    {t('settings.taskConsole.handoffCommandPlan', 'Start with @plan')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={`${formId}-mode`}>
+                {t('settings.taskConsole.handoffDraftMode', 'Existing Task Console draft')}
+              </Label>
+              <Select
+                value={mode}
+                onValueChange={(value) => {
+                  if (value === 'append' || value === 'replace') {
+                    setMode(value)
+                  }
+                }}
+              >
+                <SelectTrigger id={`${formId}-mode`} size="sm" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="append">
+                    {t('settings.taskConsole.handoffDraftAppend', 'Append to existing draft')}
+                  </SelectItem>
+                  <SelectItem value="replace">
+                    {t('settings.taskConsole.handoffDraftReplace', 'Replace existing draft')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
           {error ? <HandoffLengthError /> : null}
         </form>
         <DialogFooter>

@@ -526,7 +526,20 @@
       "suggestionUnknownLocked": "无法核实上次派发。请先检查任务列表，再决定是否创建新建议。",
       "suggestionNoSafeRecheck": "没有找到可安全重试的新结果。请先检查原任务。",
       "suggestionRecheck": "核对派发结果",
-      "planPresetsUnavailable": "等待加载可用预设"
+      "planPresetsUnavailable": "等待加载可用预设",
+      "discussionForkComposerNotice": "首次发送将附带分支前 {{count}} 条消息（不含历史附件）。",
+      "discussionForkPreview": "预览将附带的分支上下文",
+      "distillSavedPercent": "（约压缩 {{saved}}%，非计费 Token）",
+      "handoffCommandMode": "目标命令意图",
+      "handoffCommandNone": "仅填入草稿",
+      "handoffCommandSuggest": "以 @suggest 开头",
+      "handoffCommandPlan": "以 @plan 开头",
+      "handoffDraftMode": "若总控输入框已有草稿",
+      "handoffDraftAppend": "追加到现有草稿后",
+      "handoffDraftReplace": "替换现有草稿",
+      "handoffSelectedPaths": "已选 {{selected}} / {{total}} 个文件路径（仅引用路径）",
+      "handoffSelectAllPaths": "全选",
+      "handoffClearPaths": "清空"
     },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",

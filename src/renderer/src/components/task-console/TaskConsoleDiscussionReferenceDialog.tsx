@@ -237,7 +237,37 @@ function DiscussionReferenceForm({
                     </Button>
                   </div>
                   {git.paths.length ? (
-                    <div className="scrollbar-sleek max-h-24 space-y-1 overflow-y-auto">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span>
+                          {t(
+                            'settings.taskConsole.handoffSelectedPaths',
+                            'Selected {{selected}} / {{total}} file path(s) (paths only)',
+                            { selected: files.length, total: git.paths.length }
+                          )}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={files.length === git.paths.length}
+                            onClick={() => setFiles([...git.paths])}
+                          >
+                            {t('settings.taskConsole.handoffSelectAllPaths', 'Select all')}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={files.length === 0}
+                            onClick={() => setFiles([])}
+                          >
+                            {t('settings.taskConsole.handoffClearPaths', 'Clear')}
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="scrollbar-sleek max-h-24 space-y-1 overflow-y-auto">
                       {git.paths.map((path) => (
                         <label
                           key={path}
@@ -256,6 +286,7 @@ function DiscussionReferenceForm({
                           {path}
                         </label>
                       ))}
+                      </div>
                     </div>
                   ) : null}
                 </div>
