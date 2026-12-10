@@ -11,7 +11,11 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import type { DiscussionDistillCard } from './task-console-discussion-state'
-import { estimateTaskConsoleTokens, TASK_CONSOLE_DISTILL_MAX_BUDGET } from './task-console-distill'
+import {
+  buildTaskConsoleDistilledPrompt,
+  estimateTaskConsoleTokens,
+  TASK_CONSOLE_DISTILL_MAX_BUDGET
+} from './task-console-distill'
 
 export function TaskConsoleDistillCard({
   card,
