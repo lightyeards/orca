@@ -68,6 +68,29 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     expect(db.getWorkflow(key)).toBeNull()
   })
 
+  it('keeps discussion checkpoints separate from plans and legacy topics across restart', () => {
+    const group = db.createGroup({
+      title: 'Discussion',
+      workspaceId: 'ws-discussion',
+      repoId: 'repo',
+      repoPath: tempDir,
+      baseBranch: 'main',
+      masterAgent: 'claude'
+    })
+    const discussion = { groupId: group.id, kind: 'discussion' as const }
+    const legacy = { groupId: group.id, kind: 'flagship' as const }
+    const plan = { groupId: group.id, kind: 'plan' as const }
+    db.saveWorkflow({ ...legacy, expectedRevision: 0, value: ['legacy'] })
+    db.saveWorkflow({ ...plan, expectedRevision: 0, value: ['plan'] })
+    db.saveWorkflow({ ...discussion, expectedRevision: 0, value: { pending: 'unknown' } })
+    db.close()
+    db = openTaskConsoleDatabase(tempDir)
+    expect(db.getWorkflow(discussion)).toEqual({ revision: 1, value: { pending: 'unknown' } })
+    expect(() => db.saveWorkflow({ ...discussion, expectedRevision: 0, value: null })).toThrow()
+    expect(db.getWorkflow(legacy)?.value).toEqual(['legacy'])
+    expect(db.getWorkflow(plan)?.value).toEqual(['plan'])
+  })
+
   it('reopens a built-in suggestion reservation without changing the task or its read-only surface', () => {
     const group = db.createGroup({
       title: 'Suggestions',

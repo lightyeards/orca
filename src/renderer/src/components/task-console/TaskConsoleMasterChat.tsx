@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState, type SetStateAction } from 'react'
+import React, { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { ClipboardList } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,6 +27,11 @@ import { TaskConsoleTaskList } from './TaskConsoleTaskList'
 import type { TaskConsoleMasterActivity } from './task-console-master-replies'
 import { useTaskConsoleStore } from './task-console-store'
 import { useTaskConsoleTokenUsage } from './use-task-console-token-usage'
+import {
+  appendDiscussionTaskDraft,
+  type DiscussionTaskDraft,
+  type DiscussionTaskReference
+} from './task-console-discussion-handoff'
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -42,10 +47,18 @@ const EMPTY_SUGGESTION_DRAFT: SuggestionDraft = { input: '', attachments: [] }
 
 export function TaskConsoleMasterChat({
   detail,
-  visible
+  visible,
+  incomingDiscussionDraft,
+  onDiscussionDraftConsumed,
+  onReferenceToDiscussion,
+  legacyFlagshipEnabled = true
 }: {
   detail: TaskConsoleGroupDetail
   visible: boolean
+  incomingDiscussionDraft?: DiscussionTaskDraft | null
+  onDiscussionDraftConsumed?: (id: string) => void
+  onReferenceToDiscussion?: (reference: DiscussionTaskReference) => void
+  legacyFlagshipEnabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const openAndFocusTaskTab = useTaskConsoleStore((s) => s.openAndFocusTaskTab)
@@ -57,7 +70,8 @@ export function TaskConsoleMasterChat({
   const [input, setInput] = useState('')
   const [suggestionDrafts, setSuggestionDrafts] = useState<Record<string, SuggestionDraft>>({})
   const [selectedSuggestionId, setSelectedSuggestionId] = useState<string | null>(null)
-  const [flagshipOpen, setFlagshipOpen] = useState(false)
+  const [legacyOpen, setFlagshipOpen] = useState(false)
+  const flagshipOpen = legacyFlagshipEnabled && legacyOpen
   const [planOpen, setPlanOpen] = useState(false)
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
@@ -65,6 +79,23 @@ export function TaskConsoleMasterChat({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   const { group, tasks, messages } = detail
+  const [consumedDiscussionDraftId, setConsumedDiscussionDraftId] = useState('')
+  if (
+    visible &&
+    incomingDiscussionDraft &&
+    incomingDiscussionDraft.groupId === group.id &&
+    consumedDiscussionDraftId !== incomingDiscussionDraft.id
+  ) {
+    setConsumedDiscussionDraftId(incomingDiscussionDraft.id)
+    setSelectedSuggestionId(null)
+    setFlagshipOpen(false)
+    setInput((draft) => appendDiscussionTaskDraft(draft, incomingDiscussionDraft))
+  }
+  useEffect(() => {
+    if (incomingDiscussionDraft && incomingDiscussionDraft.id === consumedDiscussionDraftId) {
+      onDiscussionDraftConsumed?.(consumedDiscussionDraftId)
+    }
+  }, [consumedDiscussionDraftId, incomingDiscussionDraft, onDiscussionDraftConsumed])
   const { plans, updatePlans } = useTaskConsolePlans(group, tasks)
   const onPlan = async (prompt: string, files: TaskConsoleAttachment[]): Promise<void> => {
     const plan = await generateTaskConsolePlan(
@@ -305,7 +336,7 @@ export function TaskConsoleMasterChat({
                 setAttachments={setComposerAttachments}
                 persistImageFiles={persistImageFiles}
                 textareaRef={textareaRef}
-                onOpenFlagship={() => setFlagshipOpen(true)}
+                onOpenFlagship={legacyFlagshipEnabled ? () => setFlagshipOpen(true) : undefined}
                 onPlan={onPlan}
                 discussion={
                   selectedSuggestion
@@ -335,6 +366,7 @@ export function TaskConsoleMasterChat({
           onClose={closeTaskPreview}
           onJumpToTab={openAndFocusTaskTab}
           onReferenceInComposer={insertReferenceInComposer}
+          onReferenceToDiscussion={onReferenceToDiscussion}
         />
       </div>
       <TaskConsolePlanDialog

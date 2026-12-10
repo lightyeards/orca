@@ -41,7 +41,7 @@ export function TaskConsoleComposer({
   group: TaskConsoleGroup
   tasks: TaskConsoleTask[]
   input: string
-  setInput: (value: string) => void
+  setInput: Dispatch<SetStateAction<string>>
   attachments: TaskConsoleAttachment[]
   setAttachments: Dispatch<SetStateAction<TaskConsoleAttachment[]>>
   persistImageFiles: (files: FileList | File[]) => Promise<void>
@@ -138,7 +138,7 @@ export function TaskConsoleComposer({
       await (discussion
         ? discussion.onSend(input, attachments)
         : dispatchTaskConsoleMessage({ groupId: group.id, rawInput: input, attachments, onPlan }))
-      setInput('')
+      setInput((current) => (current === input ? '' : current))
       const sentAttachmentIds = new Set(attachments.map((attachment) => attachment.id))
       setAttachments((current) =>
         current.filter((attachment) => !sentAttachmentIds.has(attachment.id))

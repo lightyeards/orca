@@ -317,7 +317,7 @@ export type TaskConsoleRoutingConfig = {
   autoModel: string
 }
 
-export type TaskConsoleWorkflowKey = { groupId: string; kind: 'plan' | 'flagship' }
+export type TaskConsoleWorkflowKey = { groupId: string; kind: 'plan' | 'flagship' | 'discussion' }
 export type TaskConsoleWorkflowRecord = { revision: number; value: unknown }
 export type SaveTaskConsoleWorkflow = TaskConsoleWorkflowKey & {
   expectedRevision: number

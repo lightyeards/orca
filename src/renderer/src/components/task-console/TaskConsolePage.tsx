@@ -1,5 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { ClipboardList, MessagesSquare } from 'lucide-react'
+import { TaskConsoleDiscussionWorkspace } from './TaskConsoleDiscussionWorkspace'
+import type {
+  DiscussionTaskDraft,
+  DiscussionTaskReference
+} from './task-console-discussion-handoff'
 import NativeChatView from '@/components/native-chat/NativeChatView'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
@@ -21,6 +28,11 @@ export function TaskConsolePage(): React.JSX.Element {
   const openTabIdsByGroup = useTaskConsoleStore((s) => s.openTabIdsByGroup)
   const modelSwitchTaskIds = useTaskConsoleStore((s) => s.modelSwitchTaskIds)
   const error = useTaskConsoleStore((s) => s.error)
+  const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
+  const [discussionGroupId, setDiscussionGroupId] = useState<string | null>(null)
+  const [discussionDraft, setDiscussionDraft] = useState<DiscussionTaskDraft>()
+  const [discussionReference, setDiscussionReference] = useState<DiscussionTaskReference>()
+  const discussionVisible = detail?.group.id === discussionGroupId
 
   useEffect(() => {
     void loadProfiles()
@@ -69,9 +81,50 @@ export function TaskConsolePage(): React.JSX.Element {
                 />
               ) : null
             )}
-            <TaskConsoleTopTabs tasks={detail.tasks} openTabIds={openTabIds} />
+            <nav
+              className="flex items-center gap-1 border-b border-border px-2 py-1"
+              aria-label={t('settings.taskConsole.discussionWorkspaceLabel', 'Project workspaces')}
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant={discussionVisible ? 'secondary' : 'ghost'}
+                aria-pressed={discussionVisible}
+                onClick={() => setDiscussionGroupId(detail.group.id)}
+              >
+                <MessagesSquare className="size-4" />
+                {t('settings.taskConsole.discussionWorkspace', 'Chat discussion')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={discussionVisible ? 'ghost' : 'secondary'}
+                aria-pressed={!discussionVisible}
+                onClick={() => setDiscussionGroupId(null)}
+              >
+                <ClipboardList className="size-4" />
+                {t('settings.taskConsole.discussionTaskWorkspace', 'Task Console')}
+              </Button>
+            </nav>
+            <div className={discussionVisible ? 'hidden' : undefined}>
+              <TaskConsoleTopTabs tasks={detail.tasks} openTabIds={openTabIds} />
+            </div>
+            <div className={discussionVisible ? 'flex min-h-0 flex-1' : 'hidden'}>
+              <TaskConsoleDiscussionWorkspace
+                key={detail.group.id}
+                group={detail.group}
+                visible={discussionVisible}
+                incomingReference={discussionReference}
+                onReferenceHandled={() => setDiscussionReference(undefined)}
+                onTransfer={(draft) => {
+                  setDiscussionDraft(draft)
+                  setActiveConsoleTabId(MASTER_TAB_ID)
+                  setDiscussionGroupId(null)
+                }}
+              />
+            </div>
 
-            <div className="relative flex min-h-0 flex-1 flex-col">
+            <div className={discussionVisible ? 'hidden' : 'relative flex min-h-0 flex-1 flex-col'}>
               {/* Pinned Tab 1: Master Console */}
               <div
                 className={
@@ -83,13 +136,21 @@ export function TaskConsolePage(): React.JSX.Element {
                 <TaskConsoleMasterChat
                   key={detail.group.id}
                   detail={detail}
-                  visible={activeConsoleTabId === MASTER_TAB_ID}
+                  visible={!discussionVisible && activeConsoleTabId === MASTER_TAB_ID}
+                  incomingDiscussionDraft={discussionDraft}
+                  onDiscussionDraftConsumed={(id) =>
+                    setDiscussionDraft((draft) => (draft?.id === id ? undefined : draft))
+                  }
+                  onReferenceToDiscussion={(reference) => {
+                    setDiscussionReference(reference)
+                    setDiscussionGroupId(detail.group.id)
+                  }}
                 />
               </div>
 
               {/* Dispatched Agent Task Tabs (each includes model switcher bar) */}
               {openTasks.map((task) => {
-                const isVisible = activeConsoleTabId === task.tabId
+                const isVisible = !discussionVisible && activeConsoleTabId === task.tabId
                 return (
                   <div
                     key={task.tabId}

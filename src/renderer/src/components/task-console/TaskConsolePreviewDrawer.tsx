@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ArrowUpRight, Forward, GitBranch, X } from 'lucide-react'
+import { ArrowUpRight, Forward, GitBranch, MessageSquare, X } from 'lucide-react'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +13,10 @@ import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
 import { openTaskConsoleChanges } from './task-console-open-changes'
 import { useTaskConsoleStore } from './task-console-store'
+import {
+  discussionReferenceForTask,
+  type DiscussionTaskReference
+} from './task-console-discussion-handoff'
 
 /**
  * Right-side sliding preview drawer inside the Master Console.
@@ -24,17 +28,20 @@ export function TaskConsolePreviewDrawer({
   messages,
   onClose,
   onJumpToTab,
-  onReferenceInComposer
+  onReferenceInComposer,
+  onReferenceToDiscussion
 }: {
   task: TaskConsoleTask | null
   messages: readonly TaskConsoleMessage[]
   onClose: () => void
   onJumpToTab: (task: TaskConsoleTask) => void
   onReferenceInComposer: (alias: string) => void
+  onReferenceToDiscussion?: (reference: DiscussionTaskReference) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [view, setView] = useState<'markdown' | 'source'>('markdown')
   const profile = useTaskConsoleStore((s) => s.profiles.find((p) => p.id === task?.profileId))
+  const groupId = useTaskConsoleStore((s) => s.detail?.group.id)
   if (!task) {
     return null
   }
@@ -189,6 +196,21 @@ export function TaskConsolePreviewDrawer({
           >
             <GitBranch aria-hidden="true" className="size-3.5" />
             {t('settings.taskConsole.review.changes', 'View changes')}
+          </button>
+        ) : null}
+        {groupId === task.groupId && onReferenceToDiscussion ? (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 hover:bg-accent"
+            onClick={() => {
+              const reference = discussionReferenceForTask(groupId, task)
+              if (reference) {
+                onReferenceToDiscussion(reference)
+              }
+            }}
+          >
+            <MessageSquare aria-hidden="true" className="size-4" />
+            {t('settings.taskConsole.handoffQuoteTask', 'Reference task in discussion')}
           </button>
         ) : null}
         <button
