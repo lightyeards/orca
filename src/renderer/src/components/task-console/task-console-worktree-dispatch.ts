@@ -100,7 +100,8 @@ export async function worktreeForTask(
     if (
       (branchName && worktreeBranch(result.worktree.branch) !== branchName) ||
       result.worktree.comment !== marker ||
-      result.worktree.isMainWorktree
+      result.worktree.isArchived ||
+      (result.worktree.isMainWorktree && (branchName !== null || requireIsolation))
     ) {
       throw new Error('工作区没有返回该计划的确切身份，已停止派发。')
     }

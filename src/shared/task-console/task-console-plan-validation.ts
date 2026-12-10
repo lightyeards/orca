@@ -115,6 +115,20 @@ function planPayload(value: unknown): unknown {
   return value
 }
 
+function isUnlabeledPlan(input: unknown): boolean {
+  const rows = object(input) && Object.hasOwn(input, 'tasks') ? input.tasks : input
+  return (
+    Array.isArray(rows) &&
+    rows.some(
+      (row: unknown) =>
+        object(row) &&
+        (Object.hasOwn(row, 'acceptance') || Object.hasOwn(row, 'dependsOn')) &&
+        (Object.hasOwn(row, 'profileId') ||
+          (Object.hasOwn(row, 'id') && Object.hasOwn(row, 'description')))
+    )
+  )
+}
+
 function findInlinePlans(text: string): unknown[] {
   const candidates: unknown[] = []
   const stack: string[] = []
@@ -194,10 +208,12 @@ export function parseTaskConsolePlanOutput(text: string): TaskConsolePlanRow[] {
     ) {
       if (fence.language === 'json' || fence.language === '') {
         const value = readJson(text.slice(fence.start, line.index))
-        if (value === undefined) {
+        if (fence.language === 'json' && value === undefined) {
           throw invalidJson()
         }
-        candidates.push(value)
+        if (fence.language === 'json' || isUnlabeledPlan(value)) {
+          candidates.push(value)
+        }
       }
       fence = null
       rawStart = end

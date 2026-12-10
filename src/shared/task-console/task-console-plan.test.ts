@@ -68,6 +68,32 @@ describe('task-console plan confirmation and execution invariants', () => {
     )
   })
 
+  it('ignores unlabeled command and config examples but validates real fenced plans', () => {
+    const encoded = JSON.stringify(rows)
+    const fence = (body: string, language = '') => `\`\`\`${language}\n${body}\n\`\`\``
+    const plan = fence(`{"tasks":${encoded}}`)
+    expect(
+      parseTaskConsolePlanOutput(
+        [
+          fence('pnpm lint'),
+          fence('project/\n└─config.json'),
+          fence('{"tasks":{"lint":"pnpm lint"}}'),
+          fence('[{"id":"router","description":"Build settings"}]'),
+          plan
+        ].join('\n\n')
+      ).map(({ id }) => id)
+    ).toEqual(['build', 'review'])
+    expect(() =>
+      parseTaskConsolePlanOutput([plan, fence('{"broken":', 'json')].join('\n\n'))
+    ).toThrow('未返回有效的 JSON 任务清单')
+    expect(() => parseTaskConsolePlanOutput([plan, fence(encoded)].join('\n\n'))).toThrow(
+      '多份 JSON 清单'
+    )
+    expect(() => parseTaskConsolePlanOutput(fence(`{"tasks":${encoded},"unsafe":true}`))).toThrow(
+      '只能包含 tasks 字段'
+    )
+  })
+
   it('confirms the visible edits without admitting a stale or invalid draft', () => {
     const plan = createTaskConsolePlan('plan1', rows)
     const shown = taskConsolePlanProfileSnapshots([preset])
