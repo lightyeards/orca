@@ -52,12 +52,17 @@ export const MEMORY_IPC_CHANNELS = [
 ] as const
 
 export const TASK_CONSOLE_IPC_CHANNELS = [
+  'taskConsole:getWorkflow',
+  'taskConsole:findPlannedTask',
+  'taskConsole:readPlanArtifact',
+  'taskConsole:saveWorkflow',
   'taskConsole:getRoutingConfig',
   'taskConsole:saveRoutingConfig',
   'taskConsole:getGlobalPrompt',
   'taskConsole:saveGlobalPrompt',
   'taskConsole:resolvePromptLayers',
   'taskConsole:listProfiles',
+  'taskConsole:listPlanProfiles',
   'taskConsole:listCCSwitchProviders',
   'taskConsole:listCCSwitchCatalogModels',
   'taskConsole:readAvatar',

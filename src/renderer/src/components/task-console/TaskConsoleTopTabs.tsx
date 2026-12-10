@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import React from 'react'
 import { Bot, Loader, X } from 'lucide-react'
 import type {
@@ -29,6 +30,7 @@ export function TaskConsoleTopTabs({
   tasks: TaskConsoleTask[]
   openTabIds: string[]
 }): React.JSX.Element {
+  const t = useTranslate()
   const profiles = useTaskConsoleStore((s) => s.profiles)
   const activeConsoleTabId = useTaskConsoleStore((s) => s.activeConsoleTabId)
   const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
@@ -55,7 +57,7 @@ export function TaskConsoleTopTabs({
         }`}
       >
         <Bot className="size-3.5 text-primary" />
-        <span>总控面板</span>
+        <span>{t('settings.taskConsole.workspaceMasterTab', 'Master console')}</span>
       </button>
 
       {/* Dispatched agent task tabs */}
@@ -92,7 +94,10 @@ export function TaskConsoleTopTabs({
             <span className="truncate font-medium">{task.title}</span>
             <button
               type="button"
-              title="关闭标签页（可在总控面板点「跳转」重新打开）"
+              title={t(
+                'settings.taskConsole.workspaceCloseTab',
+                'Close tab. Open the task again from the master console.'
+              )}
               onClick={(e) => {
                 e.stopPropagation()
                 closeTaskTab(task.tabId)

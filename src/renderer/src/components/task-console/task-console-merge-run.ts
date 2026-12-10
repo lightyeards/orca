@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { useAppStore } from '@/store'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { agentSessionSendSubmission } from '../../../../shared/agent-session/agent-session-wire'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { allocateNextAgentAlias } from '../../../../shared/task-console/task-console-mention-parser'
@@ -21,11 +22,9 @@ import { useTaskConsoleStore } from './task-console-store'
 async function currentMergeWorktree(group: TaskConsoleGroup) {
   const expectedPath = normalizeRuntimePathForComparison(group.repoPath)
   const found = () =>
-    useAppStore
-      .getState()
-      .worktreesByRepo[group.repoId]?.find(
-        ({ path }) => normalizeRuntimePathForComparison(path) === expectedPath
-      )
+    selectWorktreesByRepo(useAppStore.getState())[group.repoId]?.find(
+      ({ path }) => normalizeRuntimePathForComparison(path) === expectedPath
+    )
   if (!found()) {
     await useAppStore.getState().fetchWorktrees(group.repoId)
   }

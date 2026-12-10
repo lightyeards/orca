@@ -109,9 +109,6 @@
   },
   "auto": {
     "components": {
-      "taskConsole": {
-        "title": "Task Console"
-      },
       "GitHubItemDialog": {
         "filesViewed_one": "{{viewed}} / {{count}} file viewed",
         "filesViewed_other": "{{viewed}} / {{count}} files viewed",
@@ -4054,6 +4051,11 @@
         "passphraseRequired": "Cannot parse privateKey: Encrypted private OpenSSH key detected, but no passphrase given",
         "permissionDenied": "Permission denied",
         "permissionDeniedPublickey": "Permission denied (publickey)"
+      }
+    },
+    "taskConsole": {
+      "composer": {
+        "commandConflict": "Use one dispatch command per message. Existing task IDs can be used as references."
       }
     },
     "uninstall": {

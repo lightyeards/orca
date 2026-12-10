@@ -17,6 +17,7 @@ import {
   saveWithTaskConsoleAvatar
 } from '../task-console/task-console-avatar-files'
 import { prepareGroupWorktreeMerge } from '../task-console/task-console-worktree-merge'
+import { readTaskConsolePlanArtifact } from '../task-console/task-console-plan-artifact'
 import { readTaskConsoleReviewMaterials } from '../task-console/task-console-review-materials'
 import {
   collectTaskConsoleTokenHistories,
@@ -29,6 +30,8 @@ import type {
   CreateTaskConsoleTaskInput,
   PrepareGroupMergeInput,
   SaveTaskConsoleAttachmentInput,
+  SaveTaskConsoleWorkflow,
+  TaskConsoleWorkflowKey,
   TaskConsoleRoutingConfig,
   UpdateTaskConsoleGroupPatch,
   UpdateTaskConsoleProfilePatch,
@@ -47,6 +50,27 @@ function storage<K extends TaskConsoleStorageOperation>(
 }
 
 export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle(
+    'taskConsole:readPlanArtifact',
+    async (_event, args: { groupId: string; taskId: string }) => {
+      const detail = await storage('getGroupDetail', args.groupId)
+      if (!detail) {
+        throw new Error('任务集合体已不存在。')
+      }
+      return readTaskConsolePlanArtifact(detail, args.taskId)
+    }
+  )
+  ipc.handle(
+    'taskConsole:findPlannedTask',
+    (_event, args: { groupId: string; dispatchKey: string }) =>
+      storage('findPlannedTask', args.groupId, args.dispatchKey)
+  )
+  ipc.handle('taskConsole:getWorkflow', (_event, input: TaskConsoleWorkflowKey) =>
+    storage('getWorkflow', input)
+  )
+  ipc.handle('taskConsole:saveWorkflow', (_event, input: SaveTaskConsoleWorkflow) =>
+    storage('saveWorkflow', input)
+  )
   ipc.handle('taskConsole:getRoutingConfig', () => storage('getRoutingConfig'))
 
   ipc.handle('taskConsole:saveRoutingConfig', (_event, patch: Partial<TaskConsoleRoutingConfig>) =>
@@ -74,6 +98,7 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     (await storage('isCCSwitchOpenCodeGo', providerId)) ? listTaskConsoleOpenCodeGoModels() : []
   )
   ipc.handle('taskConsole:listProfiles', () => storage('listProfiles'))
+  ipc.handle('taskConsole:listPlanProfiles', () => storage('listPlanProfiles'))
   ipc.handle('taskConsole:readAvatar', (_event, reference: unknown) =>
     readTaskConsoleAvatar(getTaskConsoleBaseDir(), reference)
   )

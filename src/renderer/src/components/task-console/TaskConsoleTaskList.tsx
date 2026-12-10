@@ -92,12 +92,15 @@ export function TaskConsoleTaskList({
             <button
               data-testid={`task-console-preview-btn-${task.alias}`}
               type="button"
-              title="在右侧侧边栏预览完整结论"
+              title={t(
+                'settings.taskConsole.workspacePreviewHelp',
+                'Preview the full result in the right sidebar'
+              )}
               onClick={() => onPreview(task.id)}
               className="flex items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent"
             >
               <Eye className="size-3" />
-              <span>预览</span>
+              <span>{t('settings.taskConsole.workspacePreview', 'Preview')}</span>
             </button>
             {task.worktreeId && task.branchName ? (
               <button
@@ -111,12 +114,15 @@ export function TaskConsoleTaskList({
             <button
               data-testid={`task-console-ref-btn-${task.alias}`}
               type="button"
-              title="引用给其他智能体评审或继续执行"
+              title={t(
+                'settings.taskConsole.workspaceReferenceHelp',
+                'Reference this task for another agent to review or continue'
+              )}
               onClick={() => onReference(task.alias)}
               className="flex items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent"
             >
               <Forward className="size-3" />
-              <span>引用</span>
+              <span>{t('settings.taskConsole.workspaceReference', 'Reference')}</span>
             </button>
             <button
               data-testid={`task-console-jump-${task.alias}`}
@@ -124,7 +130,7 @@ export function TaskConsoleTaskList({
               onClick={() => onJump(task)}
               className="flex items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent"
             >
-              <span>跳转</span>
+              <span>{t('settings.taskConsole.workspaceOpenTask', 'Open')}</span>
               <ArrowUpRight className="size-3" />
             </button>
           </div>
@@ -132,7 +138,9 @@ export function TaskConsoleTaskList({
         <p className="line-clamp-2 text-muted-foreground">{task.prompt || task.title}</p>
         {task.branchName ? (
           <span className="truncate font-mono text-[10px] text-muted-foreground/80">
-            分支: {task.branchName}
+            {t('settings.taskConsole.workspaceBranch', 'Branch: {{name}}', {
+              name: task.branchName
+            })}
           </span>
         ) : null}
         <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-border/60 pt-1">

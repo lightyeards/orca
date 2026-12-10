@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect } from 'react'
 import NativeChatView from '@/components/native-chat/NativeChatView'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -10,6 +11,7 @@ import { TaskConsoleTopTabs } from './TaskConsoleTopTabs'
 import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
 
 export function TaskConsolePage(): React.JSX.Element {
+  const t = useTranslate()
   const loadProfiles = useTaskConsoleStore((s) => s.loadProfiles)
   const loadRoutingConfig = useTaskConsoleStore((s) => s.loadRoutingConfig)
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
@@ -49,7 +51,10 @@ export function TaskConsolePage(): React.JSX.Element {
 
         {!detail ? (
           <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-            在左侧选择或点击「+」创建一个任务集合体开始使用任务总控台
+            {t(
+              'settings.taskConsole.workspaceEmptyPage',
+              'Select a task collection on the left, or select + to create one.'
+            )}
           </div>
         ) : (
           <>
@@ -110,12 +115,32 @@ export function TaskConsolePage(): React.JSX.Element {
                     ) : (
                       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-xs text-muted-foreground">
                         <p className="font-medium text-foreground">
-                          @{task.alias}（{task.agent} · {task.model || '默认模型'}）
+                          @{task.alias}（{task.agent} ·{' '}
+                          {task.model ||
+                            t('settings.taskConsole.workspaceDefaultModel', 'Default model')}
+                          ）
                         </p>
-                        <p>Worktree 路径：{task.worktreePath || '未分配'}</p>
-                        <p>分支：{task.branchName || '未分配'}</p>
+                        <p>
+                          {t(
+                            'settings.taskConsole.workspaceWorktreePath',
+                            'Worktree path: {{path}}',
+                            {
+                              path:
+                                task.worktreePath ||
+                                t('settings.taskConsole.workspaceUnassigned', 'Unassigned')
+                            }
+                          )}
+                        </p>
+                        <p>
+                          {t('settings.taskConsole.workspaceBranch', 'Branch: {{name}}', {
+                            name:
+                              task.branchName ||
+                              t('settings.taskConsole.workspaceUnassigned', 'Unassigned')
+                          })}
+                        </p>
                         <p className="max-w-md text-center">
-                          {task.errorMessage ?? '正在初始化会话…'}
+                          {task.errorMessage ??
+                            t('settings.taskConsole.workspaceStartingSession', 'Starting session…')}
                         </p>
                       </div>
                     )}

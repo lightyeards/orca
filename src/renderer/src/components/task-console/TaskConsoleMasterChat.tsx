@@ -1,10 +1,23 @@
 import React, { useMemo, useRef, useState } from 'react'
+import { ClipboardList } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleAttachment,
   TaskConsoleGroupDetail
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleComposer } from './TaskConsoleComposer'
+import { TaskConsoleFlagshipPanel } from './TaskConsoleFlagshipPanel'
+import { TaskConsoleMasterModelPicker } from './TaskConsoleMasterModelPicker'
+import { TaskConsolePlanDialog } from './TaskConsolePlanDialog'
+import { discussTaskConsoleSuggestion } from './task-console-suggestions'
+import { updateTaskConsolePlans } from './task-console-plan-persistence'
+import { useTaskConsolePlans } from './use-task-console-plans'
+import {
+  isTaskConsoleSuggestionRecord,
+  taskConsoleSuggestionCards
+} from './task-console-suggestion-records'
+import { generateTaskConsolePlan } from './task-console-plan-model'
 import { TaskConsoleMasterFeed } from './TaskConsoleMasterFeed'
 import { TaskConsoleMergeDialog } from './TaskConsoleMergeDialog'
 import { TaskConsolePreviewDrawer } from './TaskConsolePreviewDrawer'
@@ -37,12 +50,30 @@ export function TaskConsoleMasterChat({
   const previewTaskId = useTaskConsoleStore((s) => s.previewTaskId)
   const openTaskPreview = useTaskConsoleStore((s) => s.openTaskPreview)
   const closeTaskPreview = useTaskConsoleStore((s) => s.closeTaskPreview)
+  const flagshipProfileId = useTaskConsoleStore((s) => s.routingConfig.flagshipProfileId)
   const [input, setInput] = useState('')
+  const [suggestionInput, setSuggestionInput] = useState('')
+  const [selectedSuggestionId, setSelectedSuggestionId] = useState<string | null>(null)
+  const [flagshipOpen, setFlagshipOpen] = useState(false)
+  const [planOpen, setPlanOpen] = useState(false)
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
+  const [suggestionAttachments, setSuggestionAttachments] = useState<TaskConsoleAttachment[]>([])
   const [masterActivity, setMasterActivity] = useState<TaskConsoleMasterActivity | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   const { group, tasks, messages } = detail
+  const { plans, updatePlans } = useTaskConsolePlans(group, tasks)
+  const onPlan = async (prompt: string, files: TaskConsoleAttachment[]): Promise<void> => {
+    const plan = await generateTaskConsolePlan(
+      detail,
+      prompt || '根据随附图片提出任务清单。',
+      files
+    )
+    updatePlans(await updateTaskConsolePlans(group.id, (current) => [...current, plan]))
+    setSelectedPlanId(plan.id)
+    setPlanOpen(true)
+  }
   useTaskConsoleTokenUsage(group.id, tasks, visible)
   const activity = masterActivity?.sessionId === group.masterSessionId ? masterActivity : null
   const timeline = useMemo(() => {
@@ -50,6 +81,13 @@ export function TaskConsoleMasterChat({
     const pending = activity?.replies.filter(({ id }) => !saved.has(id)) ?? []
     return [...messages, ...pending].sort((left, right) => left.createdAt - right.createdAt)
   }, [activity, messages])
+  const selectedSuggestion = useMemo(
+    () =>
+      selectedSuggestionId
+        ? taskConsoleSuggestionCards(messages).get(selectedSuggestionId)
+        : undefined,
+    [messages, selectedSuggestionId]
+  )
   const working = activity?.working === true
 
   const persistImageFiles = async (files: FileList | File[]): Promise<void> => {
@@ -79,7 +117,8 @@ export function TaskConsoleMasterChat({
         })
       }
     }
-    setAttachments((prev) => [...prev, ...saved])
+    const update = selectedSuggestion ? setSuggestionAttachments : setAttachments
+    update((prev) => [...prev, ...saved])
   }
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>): void => {
@@ -122,12 +161,23 @@ export function TaskConsoleMasterChat({
             })}
           </p>
         </div>
-        {group.baseBranch ? (
-          <TaskConsoleMergeDialog
-            groupId={group.id}
-            disabled={!tasks.some((task) => task.taskKind === 'work')}
-          />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <TaskConsoleMasterModelPicker group={group} />
+          <Button variant="outline" size="sm" onClick={() => setPlanOpen(true)}>
+            <ClipboardList className="size-4" />
+            {plans.length
+              ? t('settings.taskConsole.workflowPlanListWithCount', 'Plans ({{total}})', {
+                  total: plans.length
+                })
+              : t('settings.taskConsole.workflowPlanList', 'Plans')}
+          </Button>
+          {group.baseBranch ? (
+            <TaskConsoleMergeDialog
+              groupId={group.id}
+              disabled={!tasks.some((task) => task.taskKind === 'work')}
+            />
+          ) : null}
+        </div>
       </div>
 
       {/* Left dispatched task cards + right master conversation + optional preview drawer */}
@@ -154,31 +204,88 @@ export function TaskConsoleMasterChat({
               onMasterActivity={setMasterActivity}
             />
           ) : null}
-          <TaskConsoleMasterFeed
-            group={group}
-            tasks={tasks}
-            profiles={profiles}
-            messages={timeline}
-            visible={visible}
-            working={working}
-            onPreview={openTaskPreview}
-            onJump={openAndFocusTaskTab}
-          />
-          {/* Mirrored Native Question Card Overlay */}
-          <div className="px-4">
-            <TaskConsolePromptOverlay groupId={group.id} />
-          </div>
+          {flagshipOpen ? (
+            <TaskConsoleFlagshipPanel
+              group={group}
+              profiles={profiles}
+              messages={timeline.filter((message) => !isTaskConsoleSuggestionRecord(message))}
+              attachments={attachments}
+              initialQuestion={input}
+              flagshipProfileId={flagshipProfileId}
+              onClose={() => setFlagshipOpen(false)}
+              onUseConclusion={(conclusion, mode) => {
+                setSelectedSuggestionId(null)
+                setInput((draft) =>
+                  mode === 'plan'
+                    ? [
+                        `@plan 请根据以下经用户选定的旗舰结论规划任务：\n${conclusion}`,
+                        draft.trim()
+                          ? `主控草稿（仅作补充材料）：\n${draft.replaceAll('@', '＠')}`
+                          : ''
+                      ]
+                        .filter(Boolean)
+                        .join('\n\n')
+                    : [`旗舰讨论参考结论（仅供讨论）：\n${conclusion}`, draft]
+                        .filter(Boolean)
+                        .join('\n\n')
+                )
+                setFlagshipOpen(false)
+              }}
+            />
+          ) : (
+            <>
+              <TaskConsoleMasterFeed
+                group={group}
+                tasks={tasks}
+                profiles={profiles}
+                messages={timeline}
+                visible={visible}
+                working={working}
+                onPreview={openTaskPreview}
+                onJump={openAndFocusTaskTab}
+                onDiscussSuggestion={(card) => {
+                  setSuggestionInput('')
+                  setSuggestionAttachments([])
+                  setSelectedSuggestionId(card.anchorMessageId)
+                  requestAnimationFrame(() => textareaRef.current?.focus())
+                }}
+              />
+              {/* Mirrored Native Question Card Overlay */}
+              <div className="px-4">
+                <TaskConsolePromptOverlay groupId={group.id} />
+              </div>
 
-          <TaskConsoleComposer
-            group={group}
-            tasks={tasks}
-            input={input}
-            setInput={setInput}
-            attachments={attachments}
-            setAttachments={setAttachments}
-            persistImageFiles={persistImageFiles}
-            textareaRef={textareaRef}
-          />
+              <TaskConsoleComposer
+                group={group}
+                tasks={tasks}
+                key={selectedSuggestion?.id ?? 'master'}
+                input={selectedSuggestion ? suggestionInput : input}
+                setInput={selectedSuggestion ? setSuggestionInput : setInput}
+                attachments={selectedSuggestion ? suggestionAttachments : attachments}
+                setAttachments={selectedSuggestion ? setSuggestionAttachments : setAttachments}
+                persistImageFiles={persistImageFiles}
+                textareaRef={textareaRef}
+                onOpenFlagship={() => setFlagshipOpen(true)}
+                onPlan={onPlan}
+                discussion={
+                  selectedSuggestion
+                    ? {
+                        mode: 'suggestion',
+                        title: selectedSuggestion.title,
+                        onExit: () => setSelectedSuggestionId(null),
+                        onSend: (prompt, files) =>
+                          discussTaskConsoleSuggestion({
+                            groupId: group.id,
+                            cardId: selectedSuggestion.id,
+                            prompt,
+                            attachments: files
+                          })
+                      }
+                    : undefined
+                }
+              />
+            </>
+          )}
         </div>
 
         <TaskConsolePreviewDrawer
@@ -190,6 +297,18 @@ export function TaskConsoleMasterChat({
           onReferenceInComposer={insertReferenceInComposer}
         />
       </div>
+      <TaskConsolePlanDialog
+        group={group}
+        plans={plans}
+        profiles={profiles}
+        tasks={tasks}
+        open={planOpen}
+        selectedId={selectedPlanId}
+        onOpenChange={setPlanOpen}
+        onSelect={setSelectedPlanId}
+        onChange={updatePlans}
+        onOpenTask={openAndFocusTaskTab}
+      />
     </div>
   )
 }

@@ -20,6 +20,10 @@ export type ParsedTaskConsoleInput =
       prompt: string
     }
   | {
+      kind: 'plan'
+      prompt: string
+    }
+  | {
       kind: 'conflict'
       message: string
     }
@@ -43,36 +47,25 @@ const NUMBERED_ALIAS_RE = /^([a-zA-Z][a-zA-Z0-9_-]*?)(?:-)?(\d{4,})$/
 
 const SUGGEST_TOKENS = new Set(['suggest', '智能建议'])
 const AUTO_TOKENS = new Set(['auto', '全自动', '自动路由'])
-const ANY_SUGGEST_RE = /(?:^|\s)@(?:suggest|智能建议)(?=\s|$)/i
-const ANY_AUTO_RE = /(?:^|\s)@(?:auto|全自动|自动路由)(?=\s|$)/i
+const PLAN_TOKENS = new Set(['plan', '编排'])
+const MENTION_TOKEN_RE = /(?:^|\s)@([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\-\u4e00-\u9fa5]*)(?=\s|$)/g
 
-/**
- * Parse a composer message in the Master Console:
- * - `@suggest 任务A` / `@智能建议 任务A` -> suggest candidate agents via native Question Card
- * - `@auto 任务A` / `@全自动 任务A` -> automatically route & spawn the top candidate agent
- * - `@suggest` and `@auto` are mutually exclusive and rejected if both appear in one message
- * - `@claude 任务A` / `@claude1 任务A` -> spawn a new numbered agent instance
- * - `@claude0001 补充要求` / `@claude1-0001 补充要求` -> follow-up to existing instance
- * - plain text without `@` -> defaults to Master Console chat (or active routing mode switch)
- */
+function routeKind(token: string): 'route_suggest' | 'route_auto' | 'plan' | null {
+  return SUGGEST_TOKENS.has(token)
+    ? 'route_suggest'
+    : AUTO_TOKENS.has(token)
+      ? 'route_auto'
+      : PLAN_TOKENS.has(token)
+        ? 'plan'
+        : null
+}
+
 export function parseTaskConsoleInput(
   rawInput: string,
   existingAliases: readonly string[],
   knownAgents: readonly string[] = []
 ): ParsedTaskConsoleInput {
   const trimmed = rawInput.trim()
-  if (!trimmed) {
-    return { kind: 'master', prompt: '' }
-  }
-
-  // Enforce mutual exclusion: @suggest and @auto cannot coexist in the same command
-  if (ANY_SUGGEST_RE.test(trimmed) && ANY_AUTO_RE.test(trimmed)) {
-    return {
-      kind: 'conflict',
-      message: '「@suggest / @智能建议」与「@auto / @全自动」互斥，不能同时使用，请只保留一个指令。'
-    }
-  }
-
   const match = LEADING_MENTION_RE.exec(trimmed)
   if (!match) {
     return { kind: 'master', prompt: trimmed }
@@ -80,15 +73,36 @@ export function parseTaskConsoleInput(
 
   const token = match[1].toLowerCase()
   const prompt = (match[2] ?? '').trim()
-
-  if (SUGGEST_TOKENS.has(token)) {
-    return { kind: 'route_suggest', prompt }
-  }
-  if (AUTO_TOKENS.has(token)) {
-    return { kind: 'route_auto', prompt }
-  }
-
+  const route = routeKind(token)
+  const normalizedKnown = new Set(knownAgents.map((agent) => agent.toLowerCase()))
   const existingExact = existingAliases.find((alias) => alias.toLowerCase() === token)
+  const secondLeading = LEADING_MENTION_RE.exec(prompt)?.[1]?.toLowerCase()
+  const dualFollowup =
+    existingExact &&
+    existingAliases.some(
+      (alias) => alias.toLowerCase() === secondLeading && secondLeading !== token
+    )
+  if (
+    dualFollowup ||
+    ((route || existingExact || normalizedKnown.has(token)) &&
+      Array.from(prompt.matchAll(MENTION_TOKEN_RE)).some((mention) => {
+        const next = mention[1].toLowerCase()
+        const nextRoute = routeKind(next)
+        return (
+          (nextRoute !== null && nextRoute !== route) ||
+          (normalizedKnown.has(next) && next !== token)
+        )
+      }))
+  ) {
+    return {
+      kind: 'conflict',
+      message: '一条消息只能使用一个派发指令，请选定一个。已有任务编号可以作为引用。'
+    }
+  }
+  if (route) {
+    return { kind: route, prompt }
+  }
+
   if (existingExact) {
     const aliasMatch = NUMBERED_ALIAS_RE.exec(existingExact)
     return {
@@ -99,13 +113,8 @@ export function parseTaskConsoleInput(
     }
   }
 
-  const normalizedKnown = knownAgents.map((a) => a.toLowerCase())
-  if (normalizedKnown.includes(token)) {
-    return { kind: 'spawn', agent: token, prompt }
-  }
-
   const numberedMatch = NUMBERED_ALIAS_RE.exec(token)
-  if (numberedMatch) {
+  if (numberedMatch && !normalizedKnown.has(token)) {
     return {
       kind: 'followup',
       alias: token,
@@ -114,7 +123,9 @@ export function parseTaskConsoleInput(
     }
   }
 
-  return { kind: 'spawn', agent: token, prompt }
+  return normalizedKnown.size === 0 || normalizedKnown.has(token)
+    ? { kind: 'spawn', agent: token, prompt }
+    : { kind: 'master', prompt: trimmed }
 }
 
 /**
@@ -174,7 +185,6 @@ export function buildTaskConsoleAutocomplete(
   const items: TaskConsoleAutocompleteItem[] = []
   const seenMentions = new Set<string>()
 
-  // 0. Smart routing directives (mutually exclusive: @suggest vs @auto)
   const routeCommands: TaskConsoleAutocompleteItem[] = [
     {
       mention: '@suggest',
@@ -189,6 +199,13 @@ export function buildTaskConsoleAutocomplete(
       agent: 'auto',
       label: '@auto / @全自动',
       description: '自动选定最优智能体并立即创建 Worktree 派发'
+    },
+    {
+      mention: '@plan',
+      kind: 'route',
+      agent: 'plan',
+      label: '@plan / @编排',
+      description: '拆分任务，确认清单后批量派发'
     }
   ]
   for (const cmd of routeCommands) {
@@ -216,6 +233,9 @@ export function buildTaskConsoleAutocomplete(
   // 2. Custom Bot-style Agent Profiles (e.g. @claude1 DeepSeek, @claude2 GLM)
   for (const profile of customProfiles) {
     const handle = profile.handle.toLowerCase()
+    if (routeKind(handle)) {
+      continue
+    }
     if (
       !q ||
       handle.includes(q) ||

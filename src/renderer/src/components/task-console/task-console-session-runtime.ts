@@ -3,7 +3,6 @@ import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
 } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   structuredAgentSessionMessageSendMutation,
@@ -24,8 +23,6 @@ import {
   filterSupportedTaskConsoleEnvOverrides,
   isTaskConsoleEnvSessionId,
   taskConsoleDshModelId,
-  TASK_CONSOLE_ENV_SESSION_PREFIX,
-  TASK_CONSOLE_REVIEW_SESSION_PREFIX,
   TASK_CONSOLE_CC_SWITCH_SOURCE,
   TASK_CONSOLE_DSH_CC_SWITCH_SOURCE,
   validateTaskConsoleEnvOverrides
@@ -41,6 +38,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { useTaskConsoleStore } from './task-console-store'
 import { resolveTaskConsoleLaunchEffort } from './task-console-launch-effort'
+import { taskConsoleSessionIdForOperation } from './task-console-session-operation'
 
 export const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
 
@@ -68,6 +66,7 @@ export async function createTaskConsoleSession(params: {
   ccSwitchProviderId?: string
   requestWriteApproval?: boolean
   replyOnly?: boolean
+  stableSessionKey?: string
 }): Promise<{ sessionId: string; effort: string }> {
   const { profile } = params
   const overrides = params.ccSwitchProviderId
@@ -97,10 +96,10 @@ export async function createTaskConsoleSession(params: {
           ? 'auto'
           : undefined
   const needsBinding = Object.keys(filterSupportedTaskConsoleEnvOverrides(overrides)).length > 0
-  const envPrefix = needsBinding ? TASK_CONSOLE_ENV_SESSION_PREFIX : ''
-  const reviewPrefix = params.replyOnly ? TASK_CONSOLE_REVIEW_SESSION_PREFIX : ''
-  const sessionId = createOrcaSessionId(
-    () => `${envPrefix}${reviewPrefix}${createNonSecureContextUuid()}`
+  const sessionId = taskConsoleSessionIdForOperation(
+    params.stableSessionKey,
+    needsBinding,
+    params.replyOnly === true
   )
   const effort = await resolveTaskConsoleLaunchEffort({ ...params, overrides })
   const options = {
@@ -126,6 +125,9 @@ export async function createTaskConsoleSession(params: {
     ...(Object.keys(options).length ? { options } : {}),
     randomUuid: createNonSecureContextUuid
   })
+  if (params.stableSessionKey) {
+    request.envelope.clientOperationId = params.stableSessionKey
+  }
   const result = await callStructuredAgentSession<
     AgentSessionMutationResult<AgentSessionAttachResult>
   >(LOCAL_RUNTIME_TARGET, 'agentSession.create', request)
@@ -235,6 +237,7 @@ export async function sendTaskConsoleTurn(params: {
   text: string
   attachments: TaskConsoleAttachment[]
   model?: string | null
+  stableSendKey?: string
 }): Promise<AgentSessionSendResult> {
   const { sessionId } = params
   const body = structuredAgentSessionSendBody(
@@ -248,7 +251,8 @@ export async function sendTaskConsoleTurn(params: {
   const request = structuredAgentSessionMessageSendMutation({
     sessionId,
     expectedRuntimeFence: await readFence(sessionId),
-    clientOperationId: createStructuredAgentSessionOperationId(createNonSecureContextUuid),
+    clientOperationId:
+      params.stableSendKey ?? createStructuredAgentSessionOperationId(createNonSecureContextUuid),
     body,
     delivery: 'queue-if-active',
     ...(Object.keys(options).length ? { options } : {})

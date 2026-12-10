@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { nativeChatSessionChoiceLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
 import type { AgentSessionOptionChoice } from '../../../../shared/agent-session/agent-session-wire'
@@ -33,7 +33,6 @@ export function TaskConsoleEffortSelect({
   missingHint?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const chinese = useIntlLocale().startsWith('zh')
   const id = useId()
   const label = t('settings.taskConsole.effort', 'Reasoning effort')
   return (
@@ -62,14 +61,8 @@ export function TaskConsoleEffortSelect({
         <SelectContent align="start" position="popper">
           <SelectItem value={DEFAULT}>
             {sessionDefault
-              ? t(
-                  'settings.taskConsole.effortSessionDefault',
-                  chinese ? '保持当前会话设置' : 'Use session settings'
-                )
-              : t(
-                  'settings.taskConsole.effortProviderDefault',
-                  chinese ? '跟随供应商默认' : 'Use provider default'
-                )}
+              ? t('settings.taskConsole.effortSessionDefault', 'Use session settings')
+              : t('settings.taskConsole.effortProviderDefault', 'Use provider default')}
           </SelectItem>
           {choices.map((choice) => (
             <SelectItem
@@ -86,9 +79,7 @@ export function TaskConsoleEffortSelect({
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.taskConsole.effortNotListed',
-            chinese
-              ? '当前来源没有报告此模型支持的档位。'
-              : 'This source did not report reasoning levels for the selected model.'
+            'This source did not report reasoning levels for the selected model.'
           )}
         </p>
       ) : null}

@@ -44,10 +44,9 @@ export function TaskConsoleMergeDialog({
       if (request.current === id) {
         setError(cause instanceof Error ? cause.message : String(cause))
       }
-    } finally {
-      if (request.current === id) {
-        setLoading(false)
-      }
+    }
+    if (request.current === id) {
+      setLoading(false)
     }
   }
 
@@ -63,9 +62,8 @@ export function TaskConsoleMergeDialog({
     } catch (cause) {
       setPlan(null)
       setError(cause instanceof Error ? cause.message : String(cause))
-    } finally {
-      setStarting(false)
     }
+    setStarting(false)
   }
 
   const skipLabels = {

@@ -1,31 +1,27 @@
 import {
-  allocateNextAgentAlias,
   buildCrossAgentReferenceContext,
-  deriveTaskTitle,
   extractReferencedTaskAliases,
-  isReadOnlyReferenceIntent,
   parseTaskConsoleInput
 } from '../../../../shared/task-console/task-console-mention-parser'
-import {
-  buildRouteSuggestionQuestion,
-  rankAgentsForTask
-} from '../../../../shared/task-console/task-console-auto-router'
 import type {
   TaskConsoleAttachment,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import {
   assertTaskConsoleFollowupSession,
-  createTaskConsoleSession,
-  resolveProfileByHandle,
-  sendTaskConsoleFollowup,
-  sendTaskConsoleTurn
+  sendTaskConsoleFollowup
 } from './task-console-session-runtime'
 import { sendTaskConsoleMasterMessage } from './task-console-master-send'
-import { dispatchTaskConsoleReference } from './task-console-reference-session'
 import { useTaskConsoleStore } from './task-console-store'
 
-export const DEFAULT_CONSOLE_AGENTS = ['claude', 'codex', 'dsh', 'opencode', 'gemini'] as const
+import {
+  createTaskConsoleSuggestion,
+  DEFAULT_CONSOLE_AGENTS,
+  rankTaskConsolePermittedCandidates
+} from './task-console-suggestions'
+import { dispatchTaskConsoleWork } from './task-console-work-dispatch'
+
+export { DEFAULT_CONSOLE_AGENTS, dispatchTaskConsoleWork }
 
 const findReferencedTasks = (tasks: readonly TaskConsoleTask[], aliases: readonly string[]) =>
   aliases.flatMap((alias) => tasks.filter((task) => task.alias === alias))
@@ -33,6 +29,9 @@ const findReferencedTasks = (tasks: readonly TaskConsoleTask[], aliases: readonl
 export async function dispatchTaskConsoleMessage(
   params: Parameters<typeof dispatchMessage>[0]
 ): Promise<void> {
+  if (params.onPlan) {
+    return dispatchMessage(params)
+  }
   try {
     await dispatchMessage(params)
   } catch (error) {
@@ -44,6 +43,7 @@ async function dispatchMessage(params: {
   groupId: string
   rawInput: string
   attachments: TaskConsoleAttachment[]
+  onPlan?: (prompt: string, attachments: TaskConsoleAttachment[]) => Promise<void>
 }): Promise<void> {
   const api = window.api?.taskConsole
   const store = useTaskConsoleStore.getState()
@@ -75,16 +75,15 @@ async function dispatchMessage(params: {
     return
   }
 
-  const effectiveKind =
-    parsed.kind !== 'master'
-      ? parsed.kind
-      : store.routingMode === 'suggest'
-        ? 'route_suggest'
-        : store.routingMode === 'auto'
-          ? 'route_auto'
-          : 'master'
+  if (parsed.kind === 'plan') {
+    if (!params.onPlan) {
+      throw new Error('当前入口无法创建编排，请回到主控输入区重试。')
+    }
+    await params.onPlan(parsed.prompt, params.attachments)
+    return
+  }
 
-  if (effectiveKind === 'route_suggest') {
+  if (parsed.kind === 'route_suggest') {
     await append({
       groupId: detail.group.id,
       senderKind: 'user',
@@ -94,177 +93,48 @@ async function dispatchMessage(params: {
       content: params.rawInput.trim() || '[图片]',
       attachments: params.attachments
     })
-    const candidates = rankAgentsForTask(parsed.prompt, profiles, DEFAULT_CONSOLE_AGENTS)
-    const question = buildRouteSuggestionQuestion(parsed.prompt, candidates)
-    const promptId = `tc_route_prompt_${Date.now()}`
-    store.registerPendingRouteContext(promptId, {
+    await createTaskConsoleSuggestion({
       groupId: detail.group.id,
       prompt: parsed.prompt,
       attachments: params.attachments
     })
-    store.pushPendingPrompt({
-      id: promptId,
+    return
+  }
+
+  if (parsed.kind === 'route_auto') {
+    const fresh = await api.listProfiles()
+    const candidates = rankTaskConsolePermittedCandidates(parsed.prompt, fresh)
+    const picked = candidates[0]
+    if (!picked) {
+      throw new Error('没有可用于全自动派发的 Agent。')
+    }
+    await dispatchTaskConsoleWork({
       groupId: detail.group.id,
-      sourceAlias: 'master',
-      sourceLabel: `智能建议 (${store.routingConfig.suggestModel || store.routingConfig.suggestAgent || detail.group.masterAgent})`,
-      sessionId: 'master-router',
-      itemId: promptId,
-      revision: 1,
-      kind: 'question',
-      questions: [question],
-      createdAt: Date.now()
+      handle: picked.handle,
+      prompt: parsed.prompt,
+      attachments: params.attachments,
+      profileId: picked.profileId,
+      expectedProfileUpdatedAt: picked.profileUpdatedAt
+    })
+    await append({
+      groupId: detail.group.id,
+      senderKind: 'system',
+      senderAlias: 'system',
+      targetAlias: picked.handle,
+      activityKind: 'routing',
+      content: `已按本地规则自动指派给 @${picked.handle}（${picked.reason}）。`
     })
     return
   }
 
-  if (effectiveKind === 'route_auto') {
-    const candidates = rankAgentsForTask(parsed.prompt, profiles, DEFAULT_CONSOLE_AGENTS)
-    const picked = candidates[0]
-    if (picked) {
-      await append({
-        groupId: detail.group.id,
-        senderKind: 'system',
-        senderAlias: 'system',
-        targetAlias: picked.handle,
-        activityKind: 'routing',
-        content: `已由全自动路由 [${store.routingConfig.autoModel || store.routingConfig.autoAgent}] 指派给 @${picked.handle}（${picked.reason}）。`
-      })
-      await dispatchMessage({
-        groupId: detail.group.id,
-        rawInput: `@${picked.handle} ${parsed.prompt}`,
-        attachments: params.attachments
-      })
-      return
-    }
-  }
-
   if (parsed.kind === 'spawn') {
-    const profile = resolveProfileByHandle(parsed.agent, profiles)
-    const underlyingAgent = profile?.baseAgent ?? parsed.agent
-    const alias = allocateNextAgentAlias(parsed.agent, existingAliases)
-    const tabId = `tc_tab_${detail.group.id}_${alias}`
-    const title = deriveTaskTitle(alias, parsed.prompt || '图片任务')
-
-    const referencedAliases = extractReferencedTaskAliases(parsed.prompt, existingAliases)
-    const referencedTasks = findReferencedTasks(detail.tasks, referencedAliases)
-    const readOnlyRef = isReadOnlyReferenceIntent(parsed.prompt, referencedAliases)
-    const taskKind = readOnlyRef ? 'reference' : 'work'
-
-    const task = await api.createTask({
+    await dispatchTaskConsoleWork({
       groupId: detail.group.id,
-      alias,
-      agent: underlyingAgent,
-      profileId: profile?.id ?? null,
-      model: profile?.defaultModel ?? null,
-      effort: profile?.effort ?? '',
-      title,
+      handle: parsed.agent,
       prompt: parsed.prompt,
-      tabId,
-      taskKind
-    })
-    store.upsertTask(task)
-
-    await append({
-      groupId: detail.group.id,
-      senderKind: 'user',
-      senderAlias: 'user',
-      targetAlias: alias,
-      activityKind: 'dispatch',
-      content: params.rawInput.trim() || `@${alias} [图片]`,
       attachments: params.attachments,
-      taskId: task.id
+      rawInput: params.rawInput
     })
-
-    try {
-      if (readOnlyRef) {
-        await dispatchTaskConsoleReference({
-          task,
-          group: detail.group,
-          referencedTasks,
-          profile,
-          attachments: params.attachments
-        })
-        return
-      }
-      const { group } = detail
-      const { worktree } = await window.api.worktrees.create({
-        repoId: group.repoId,
-        name: `${detail.group.id.slice(-4)}-${alias}`,
-        ...(group.baseBranch
-          ? {
-              branchNameOverride: `tc/${group.id.replace(/^tcg_/, '')}/${alias}`,
-              branchIntent: 'create-exact',
-              baseBranch: group.baseBranch
-            }
-          : {})
-      })
-      const workspaceTask = await api.updateTask({
-        taskId: task.id,
-        patch: {
-          worktreeId: worktree.id,
-          worktreePath: worktree.path,
-          branchName: (group.baseBranch && worktree.branch.replace(/^refs\/heads\//, '')) || null
-        }
-      })
-      if (!workspaceTask) {
-        return
-      }
-      store.upsertTask(workspaceTask)
-
-      const layers = await api.resolvePromptLayers({
-        worktreePath: worktree.path,
-        groupId: detail.group.id,
-        profileId: profile?.id ?? null
-      })
-      const refContext = buildCrossAgentReferenceContext(referencedTasks, false)
-      const taskBody = parsed.prompt || '请结合附带图片完成任务。'
-      const directoryInstructions =
-        '当前任务的工作目录是 Orca 分配的工作区目录。可按任务需要读取宿主允许访问的其他目录。' +
-        '如需在工作目录外创建、修改、移动或删除任何文件，先通过原生审批请求说明目标路径、操作和原因，等待总控面板中的用户批准。'
-      const fullPrompt = [
-        directoryInstructions,
-        layers.composedSystemBlock,
-        refContext,
-        `[当前任务]\n${taskBody}`
-      ]
-        .filter(Boolean)
-        .join('\n\n---\n')
-
-      const { sessionId, effort } = await createTaskConsoleSession({
-        agent: underlyingAgent,
-        worktreeId: worktree.id,
-        model: profile?.defaultModel,
-        effort: profile?.effort,
-        profile,
-        requestWriteApproval: true
-      })
-      const sessionTask = await api.updateTask({
-        taskId: task.id,
-        patch: { sessionId, effort, surface: 'native-chat' }
-      })
-      if (!sessionTask) {
-        return
-      }
-      store.upsertTask(sessionTask)
-      await sendTaskConsoleTurn({
-        sessionId,
-        agent: underlyingAgent,
-        text: fullPrompt,
-        attachments: params.attachments,
-        model: profile?.defaultModel
-      })
-    } catch (error) {
-      const updated = await api.updateTask({
-        taskId: task.id,
-        patch: {
-          status: 'error',
-          errorMessage: error instanceof Error ? error.message : String(error)
-        }
-      })
-      if (updated) {
-        store.upsertTask(updated)
-      }
-    }
     return
   }
 

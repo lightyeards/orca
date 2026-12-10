@@ -160,7 +160,7 @@ export function taskConsoleProfiles(store: TaskConsoleStore) {
         ...(patch.effort !== undefined ? { effort: patch.effort } : {}),
         ...(patch.permissionMode !== undefined ? { permissionMode: patch.permissionMode } : {}),
         ...(patch.envOverrides !== undefined ? { envOverrides: patch.envOverrides } : {}),
-        updatedAt: now
+        updatedAt: Math.max(now, prev.updatedAt + 1)
       }
       validateProfileEnvironment(next)
       db.prepare(
@@ -196,7 +196,7 @@ export function taskConsoleProfiles(store: TaskConsoleStore) {
         patch.avatar === undefined || patch.avatar === previous.avatar
           ? previous.avatar
           : normalizeTaskConsoleAvatar(patch.avatar),
-      updatedAt: now
+      updatedAt: Math.max(now, previous.updatedAt + 1)
     }
     validateProfileEnvironment(next)
     snapshot.profiles[idx] = next

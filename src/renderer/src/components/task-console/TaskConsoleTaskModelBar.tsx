@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useState } from 'react'
 import { ArrowLeft, GitBranch, Sparkles } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -36,6 +37,7 @@ export function TaskConsoleTaskModelBar({
   task: TaskConsoleTask
   visible: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const profiles = useTaskConsoleStore((s) => s.profiles)
   const owner = profiles.find((p) => p.id === task.profileId)
   const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
@@ -102,7 +104,12 @@ export function TaskConsoleTaskModelBar({
       () => {
         if (active) {
           setProvider(null)
-          setError('无法读取当前任务的模型来源。')
+          setError(
+            t(
+              'settings.taskConsole.workspaceModelSourceUnreadable',
+              'Could not read the model source for this task.'
+            )
+          )
         }
       }
     )
@@ -123,7 +130,7 @@ export function TaskConsoleTaskModelBar({
     return () => {
       active = false
     }
-  }, [agent, sessionId, setError, visible, usesCCSwitch])
+  }, [agent, sessionId, setError, t, visible, usesCCSwitch])
 
   useEffect(() => {
     if (!visible || !sessionId || busy || switching) {
@@ -180,7 +187,7 @@ export function TaskConsoleTaskModelBar({
           className="flex items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" />
-          <span>总控</span>
+          <span>{t('settings.taskConsole.workspaceMasterBack', 'Master')}</span>
         </button>
         {owner ? <TaskConsoleAgentAvatar avatar={owner.avatar} className="size-4" /> : null}
         <span className="font-mono font-semibold text-primary">@{task.alias}</span>
@@ -223,16 +230,26 @@ export function TaskConsoleTaskModelBar({
             <SelectTrigger
               size="xs"
               data-testid={`task-console-model-source-${task.alias}`}
-              aria-label="模型来源（CC Switch）"
+              aria-label={t(
+                'settings.taskConsole.workspaceModelSource',
+                'Model source (CC Switch)'
+              )}
               className="min-w-0 max-w-52"
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="start" position="popper">
               {!activeProvider ? (
-                <SelectItem value="current">当前模型来源</SelectItem>
+                <SelectItem value="current">
+                  {t('settings.taskConsole.workspaceCurrentModelSource', 'Current model source')}
+                </SelectItem>
               ) : !providers.some(({ id }) => id === activeProvider) ? (
-                <SelectItem value={`provider:${activeProvider}`}>当前 CC Switch 来源</SelectItem>
+                <SelectItem value={`provider:${activeProvider}`}>
+                  {t(
+                    'settings.taskConsole.workspaceCurrentCCSwitchSource',
+                    'Current CC Switch source'
+                  )}
+                </SelectItem>
               ) : null}
               {providers.map(({ id, name }) => (
                 <SelectItem key={id} value={`provider:${id}`}>
@@ -244,14 +261,21 @@ export function TaskConsoleTaskModelBar({
         ) : null}
         <Input
           data-testid={`task-console-model-input-${task.alias}`}
-          aria-label="模型名称"
+          aria-label={t('settings.taskConsole.workspaceModelName', 'Model name')}
           type="text"
           value={modelInput}
           onChange={(event) => {
             setModelInput(event.target.value)
             setEffort('')
           }}
-          placeholder={handoff ? '输入目标供应商的模型 ID' : '默认模型'}
+          placeholder={
+            handoff
+              ? t(
+                  'settings.taskConsole.workspaceTargetModelId',
+                  'Enter the ID of the model from the new provider'
+                )
+              : t('settings.taskConsole.workspaceDefaultModel', 'Default model')
+          }
           className="h-7 w-48 text-xs"
         />
         <TaskConsoleEffortSelect
@@ -269,22 +293,35 @@ export function TaskConsoleTaskModelBar({
           onClick={() => void handleApplySwitch()}
           className="rounded bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
         >
-          {switching ? '切换中…' : '切换模型'}
+          {switching
+            ? t('settings.taskConsole.workspaceModelSwitching', 'Switching…')
+            : t('settings.taskConsole.workspaceSwitchModel', 'Switch model')}
         </button>
       </fieldset>
 
       {task.worktreePath ? (
         <p className="basis-full truncate text-muted-foreground" title={task.worktreePath}>
-          工作目录 {task.worktreePath}
+          {t('settings.taskConsole.workspaceWorkingDirectory', 'Working directory: {{path}}', {
+            path: task.worktreePath
+          })}
         </p>
       ) : null}
       {busy || handoff || providerListError ? (
         <p className="basis-full text-muted-foreground">
           {busy
-            ? '当前回合进行中，结束或停止后可切换模型。'
+            ? t(
+                'settings.taskConsole.workspaceTurnInProgress',
+                'Finish or stop the current turn before switching models.'
+              )
             : handoff
-              ? '切换来源会向新模型带入近期文字对话，附件不会自动重发；不改变原 Bot、任务名和工作目录。'
-              : '暂时无法读取 CC Switch 提供商列表。'}
+              ? t(
+                  'settings.taskConsole.workspaceModelSwitchHandoff',
+                  'Switching sources sends recent conversation text to the new model, but does not resend attachments or change the bot, task name, or working directory.'
+                )
+              : t(
+                  'settings.taskConsole.workspaceModelSourcesUnavailable',
+                  'Could not load the CC Switch provider list.'
+                )}
         </p>
       ) : null}
     </div>

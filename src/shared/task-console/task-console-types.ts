@@ -47,6 +47,7 @@ export type TaskConsoleAgentProfile = {
   permissionMode: TaskConsolePermissionMode
   /** Process-scoped env overrides (e.g. ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, ANTHROPIC_MODEL, CLAUDE_CONFIG_DIR) */
   envOverrides: Record<string, string>
+  planRouteRevision?: string
   createdAt: number
   updatedAt: number
 }
@@ -189,6 +190,8 @@ export type UpdateTaskConsoleGroupPatch = {
 }
 
 export type CreateTaskConsoleTaskInput = {
+  dispatchKey?: string
+  plannedAliasHandle?: string
   groupId: string
   alias: string
   agent: string
@@ -301,6 +304,9 @@ export type TaskConsoleRouteCandidate = {
 }
 
 export type TaskConsoleRoutingConfig = {
+  balancedProfileId?: string | null
+  flagshipProfileId?: string | null
+  planConcurrency?: number
   /** Agent/profile handle for @suggest (e.g. flagship profile or 'master' to follow group master) */
   suggestAgent: string
   /** Optional explicit model override for @suggest (e.g. 'claude-opus-4-6') */
@@ -309,4 +315,11 @@ export type TaskConsoleRoutingConfig = {
   autoAgent: string
   /** Optional explicit model override for @auto (e.g. 'deepseek-v4.1-flash[1m]') */
   autoModel: string
+}
+
+export type TaskConsoleWorkflowKey = { groupId: string; kind: 'plan' | 'flagship' }
+export type TaskConsoleWorkflowRecord = { revision: number; value: unknown }
+export type SaveTaskConsoleWorkflow = TaskConsoleWorkflowKey & {
+  expectedRevision: number
+  value: unknown
 }

@@ -135,9 +135,8 @@ export function TaskConsoleMasterModelPicker({
       setView('root')
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
 
   const handleOpenChange = (nextOpen: boolean): void => {

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { ChevronLeft, ChevronRight, MessageSquareWarning } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatStructuredQuestionCard } from '@/components/native-chat/prompts/NativeChatStructuredQuestionCard'
 import { NativeChatApprovalCard } from '@/components/native-chat/prompts/NativeChatApprovalCard'
 import { chatApprovalFromJournal } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -18,6 +19,7 @@ export function TaskConsolePromptOverlay({
 }: {
   groupId: string
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const pendingPrompts = useTaskConsoleStore((s) => s.pendingPrompts)
   const removePendingPrompt = useTaskConsoleStore((s) => s.removePendingPrompt)
   const consumePendingRouteContext = useTaskConsoleStore((s) => s.consumePendingRouteContext)
@@ -63,7 +65,11 @@ export function TaskConsolePromptOverlay({
       <div className="mb-2 flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5 font-medium text-amber-600 dark:text-amber-400">
           <MessageSquareWarning className="size-4" />
-          <span>{activePrompt.sourceLabel} 正在征求你的意见</span>
+          <span>
+            {t('settings.taskConsole.previewInputRequested', '{{agent}} is asking for your input', {
+              agent: activePrompt.sourceLabel
+            })}
+          </span>
         </div>
         {groupPrompts.length > 1 ? (
           <div className="flex items-center gap-1 text-muted-foreground">

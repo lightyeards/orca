@@ -29,7 +29,10 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
   const { projects, activeRepoId, refreshState, refresh } = useTaskConsoleProjects()
   const [title, setTitle] = useState('')
   const [selectedProjectId, setSelectedProjectId] = useState('')
-  const [masterAgent, setMasterAgent] = useState<string>('claude')
+  const balancedProfileId = useTaskConsoleStore((state) => state.routingConfig.balancedProfileId)
+  const [selectedMasterAgent, setMasterAgent] = useState<string | null>(null)
+  const masterAgent =
+    selectedMasterAgent ?? profiles.find(({ id }) => id === balancedProfileId)?.handle ?? 'claude'
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

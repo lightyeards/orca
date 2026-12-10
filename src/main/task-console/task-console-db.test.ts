@@ -24,6 +24,50 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     rmSync(tempDir, { recursive: true, force: true })
   })
 
+  it('persists confirmed workflow revisions and never mints a second planned task after restart', () => {
+    const group = db.createGroup({
+      title: 'Plan',
+      workspaceId: 'ws-1',
+      repoId: 'repo-1',
+      repoPath: tempDir,
+      baseBranch: 'main',
+      masterAgent: 'claude'
+    })
+    const key = { groupId: group.id, kind: 'plan' as const }
+    const input = {
+      groupId: group.id,
+      alias: 'claude0001',
+      agent: 'claude',
+      profileId: 'tcp_1',
+      title: 'Build',
+      prompt: 'Implement this exact change',
+      tabId: 'original',
+      dispatchKey: '["plan","build"]',
+      plannedAliasHandle: 'claude'
+    }
+    expect(db.saveWorkflow({ ...key, expectedRevision: 0, value: ['draft'] }).revision).toBe(1)
+    expect(db.saveWorkflow({ ...key, expectedRevision: 1, value: ['confirmed'] }).revision).toBe(2)
+    const first = db.createTask(input)
+    db.updateTask(first.id, { worktreeId: 'worktree-1', sessionId: 'session-1' })
+    db.close()
+    db = openTaskConsoleDatabase(tempDir)
+    expect(db.getWorkflow(key)).toEqual({ revision: 2, value: ['confirmed'] })
+    expect(() => db.saveWorkflow({ ...key, expectedRevision: 1, value: ['stale'] })).toThrow()
+    expect(db.findPlannedTask(group.id, input.dispatchKey)?.id).toBe(first.id)
+    expect(db.createTask({ ...input, alias: 'claude0002' })).toMatchObject({
+      id: first.id,
+      alias: 'claude0001',
+      worktreeId: 'worktree-1',
+      sessionId: 'session-1'
+    })
+    expect(() => db.createTask({ ...input, prompt: 'Different task' })).toThrow()
+    const second = db.createTask({ ...input, dispatchKey: '["plan","review"]' })
+    expect(second.alias).toBe('claude0002')
+    expect(db.listGroupTasks(group.id)).toHaveLength(2)
+    db.deleteGroup(group.id)
+    expect(db.getWorkflow(key)).toBeNull()
+  })
+
   it('restores the folder project binding without a Git base and never prepares a merge', async () => {
     const group = db.createGroup({
       title: 'Folder project',

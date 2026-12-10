@@ -4,7 +4,8 @@ import type {
   TaskConsoleGroup,
   TaskConsoleMessage,
   TaskConsoleRoutingConfig,
-  TaskConsoleTask
+  TaskConsoleTask,
+  TaskConsoleWorkflowRecord
 } from '../../shared/task-console/task-console-types'
 export type SessionEnvOverrideEntry = {
   profileId: string | null
@@ -14,6 +15,7 @@ export type SessionEnvOverrideEntry = {
 }
 
 export type PersistedSnapshot = {
+  workflows?: Record<string, TaskConsoleWorkflowRecord>
   routingConfig?: TaskConsoleRoutingConfig
   profiles: TaskConsoleAgentProfile[]
   groups: TaskConsoleGroup[]
@@ -129,6 +131,15 @@ CREATE TABLE IF NOT EXISTS task_console_groups (
   master_session_id TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS task_console_workflows (
+  group_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  value_json TEXT NOT NULL,
+  PRIMARY KEY (group_id, kind),
+  FOREIGN KEY (group_id) REFERENCES task_console_groups(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS task_console_tasks (

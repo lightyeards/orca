@@ -67,24 +67,40 @@ export function TaskConsolePreviewDrawer({
 
       <div className="scrollbar-sleek flex-1 space-y-4 overflow-y-auto p-4 text-xs">
         <div className="space-y-1 rounded-lg border border-border bg-muted/30 p-2.5">
-          <div className="font-medium text-foreground">原始任务</div>
+          <div className="font-medium text-foreground">
+            {t('settings.taskConsole.previewOriginalTask', 'Original task')}
+          </div>
           <p className="whitespace-pre-wrap text-muted-foreground">{task.prompt || task.title}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
-            <span>模型：{task.model || task.agent}</span>
+            <span>
+              {t('settings.taskConsole.previewModelLabel', 'Model: {{model}}', {
+                model: task.model || task.agent
+              })}
+            </span>
             {task.branchName ? (
               <span className="inline-flex items-center gap-0.5 font-mono">
                 <GitBranch className="size-3" />
                 {task.branchName}
               </span>
             ) : (
-              <span>未创建独立分支（不参与合并）</span>
+              <span>
+                {t(
+                  'settings.taskConsole.previewNoBranch',
+                  'No separate branch (excluded from merges)'
+                )}
+              </span>
             )}
           </div>
         </div>
 
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="font-medium text-foreground">最新结论 / 评审详情</div>
+            <div className="font-medium text-foreground">
+              {t(
+                'settings.taskConsole.previewLatestConclusion',
+                'Latest conclusion / review details'
+              )}
+            </div>
             <ToggleGroup
               type="single"
               variant="segmented-pill"
@@ -97,7 +113,9 @@ export function TaskConsolePreviewDrawer({
               disabled={!conclusion}
               aria-label={t('settings.taskConsole.preview.format', 'Conclusion display format')}
             >
-              <ToggleGroupItem value="markdown">Markdown</ToggleGroupItem>
+              <ToggleGroupItem value="markdown">
+                {t('settings.taskConsole.previewMarkdown', 'Markdown')}
+              </ToggleGroupItem>
               <ToggleGroupItem value="source">
                 {t('settings.taskConsole.preview.source', 'Source')}
               </ToggleGroupItem>
@@ -124,7 +142,10 @@ export function TaskConsolePreviewDrawer({
                 </pre>
               )
             ) : (
-              '暂无汇总结论，可点击下方「跳转 Tab」查看实时输出流。'
+              t(
+                'settings.taskConsole.previewNoConclusion',
+                'No conclusion yet. Open the task tab to see live output.'
+              )
             )}
           </div>
         </div>
@@ -132,7 +153,11 @@ export function TaskConsolePreviewDrawer({
         {relatedMessages.length > 0 ? (
           <div className="space-y-1.5">
             <div className="font-medium text-foreground">
-              相关群聊记录 ({relatedMessages.length})
+              {t(
+                'settings.taskConsole.previewRelatedMessages',
+                'Related conversation ({{count}})',
+                { count: relatedMessages.length }
+              )}
             </div>
             <div className="space-y-2">
               {relatedMessages.map((msg) => (
@@ -142,7 +167,8 @@ export function TaskConsolePreviewDrawer({
                 >
                   <div className="mb-0.5 flex flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted-foreground">
                     <span>
-                      {msg.senderAlias} → {msg.targetAlias ?? 'all'}
+                      {msg.senderAlias} →{' '}
+                      {msg.targetAlias ?? t('settings.taskConsole.previewAllRecipients', 'all')}
                     </span>
                     <TaskConsoleMessageTime timestamp={msg.createdAt} />
                   </div>
@@ -172,7 +198,9 @@ export function TaskConsolePreviewDrawer({
           className="flex flex-1 items-center justify-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-medium text-foreground hover:bg-accent"
         >
           <Forward className="size-3.5" />
-          <span>引用给其他 Agent</span>
+          <span>
+            {t('settings.taskConsole.previewReferenceOtherAgent', 'Reference for another agent')}
+          </span>
         </button>
         <button
           data-testid={`task-console-preview-jump-${task.alias}`}
@@ -180,7 +208,7 @@ export function TaskConsolePreviewDrawer({
           onClick={() => onJumpToTab(task)}
           className="flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90"
         >
-          <span>跳转 Tab</span>
+          <span>{t('settings.taskConsole.previewOpenTab', 'Open task tab')}</span>
           <ArrowUpRight className="size-3.5" />
         </button>
       </div>

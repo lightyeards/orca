@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import React, { useState } from 'react'
 import { Bot, FolderGit2, Plus, Search, Trash2 } from 'lucide-react'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
@@ -5,6 +6,7 @@ import { useTaskConsoleStore } from './task-console-store'
 import { TaskConsoleGroupForm } from './TaskConsoleGroupForm'
 
 export function TaskConsoleSidebar(): React.JSX.Element {
+  const t = useTranslate()
   const profiles = useTaskConsoleStore((s) => s.profiles)
   const groups = useTaskConsoleStore((s) => s.groups)
   const searchQuery = useTaskConsoleStore((s) => s.searchQuery)
@@ -38,14 +40,14 @@ export function TaskConsoleSidebar(): React.JSX.Element {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索任务集合或编号..."
+            placeholder={t('settings.taskConsole.workspaceSearch', 'Search collections or IDs…')}
             className="w-full rounded-md border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground outline-none focus:border-primary"
           />
         </div>
         <button
           data-testid="task-console-create-group-btn"
           type="button"
-          title="新建任务集合体"
+          title={t('settings.taskConsole.workspaceNewCollection', 'Create a task collection')}
           onClick={() => setCreating((v) => !v)}
           className="flex size-7 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent"
         >
@@ -56,7 +58,9 @@ export function TaskConsoleSidebar(): React.JSX.Element {
       {/* Bot-style Custom Agent Profiles bar */}
       <div className="flex items-center justify-between border-b border-border px-3 py-2 text-xs">
         <span className="text-[11px] font-medium text-muted-foreground">
-          自定义智能体 ({profiles.length})
+          {t('settings.taskConsole.workspaceCustomAgents', 'Custom agents ({{count}})', {
+            count: profiles.length
+          })}
         </span>
         <button
           data-testid="task-console-open-profiles-btn"
@@ -74,13 +78,18 @@ export function TaskConsoleSidebar(): React.JSX.Element {
       <div className="scrollbar-sleek flex-1 overflow-y-auto p-2">
         {groups.length === 0 ? (
           <div className="px-2 py-6 text-center text-xs text-muted-foreground">
-            暂无任务集合体，点击右上角「+」新建
+            {t(
+              'settings.taskConsole.workspaceEmptySidebar',
+              'No task collections. Select + to create one.'
+            )}
           </div>
         ) : (
           <ul className="space-y-1">
             {groups.map((group) => {
               const active = group.id === activeGroupId
-              const repoLabel = group.repoPath ? group.repoPath.split(/[\\/]/).pop() : '默认工作区'
+              const repoLabel = group.repoPath
+                ? group.repoPath.split(/[\\/]/).pop()
+                : t('settings.taskConsole.workspaceDefaultWorkspace', 'Default workspace')
               return (
                 <li key={group.id}>
                   <button
@@ -98,7 +107,10 @@ export function TaskConsoleSidebar(): React.JSX.Element {
                       <span
                         role="button"
                         tabIndex={0}
-                        title="删除集合体"
+                        title={t(
+                          'settings.taskConsole.workspaceDeleteCollection',
+                          'Delete collection'
+                        )}
                         onClick={(e) => void handleDeleteGroup(e, group.id)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
@@ -114,7 +126,9 @@ export function TaskConsoleSidebar(): React.JSX.Element {
                       <FolderGit2 className="size-3 shrink-0" />
                       <span className="truncate">{repoLabel}</span>
                       <span className="ml-auto rounded bg-muted px-1 py-0.5 text-[10px]">
-                        主控:{group.masterAgent}
+                        {t('settings.taskConsole.workspaceMasterAgent', 'Master: {{agent}}', {
+                          agent: group.masterAgent
+                        })}
                       </span>
                     </div>
                   </button>

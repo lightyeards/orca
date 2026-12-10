@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import SyncDatabase, { isSqliteAvailable } from '../sqlite/sync-database'
 import { SCHEMA_SQL, type PersistedSnapshot } from './task-console-db-schema'
 import { taskConsoleGroups } from './task-console-groups'
 import { taskConsoleProfiles } from './task-console-profiles'
 import { taskConsoleTasks } from './task-console-tasks'
+import { taskConsoleWorkflows } from './task-console-workflows'
 import { taskConsoleTokenStorage } from './task-console-token-storage'
 
 export type TaskConsoleStore = {
@@ -23,6 +24,7 @@ function loadSnapshot(path: string): PersistedSnapshot {
     const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<PersistedSnapshot>
     return {
       routingConfig: parsed.routingConfig,
+      workflows: parsed.workflows,
       profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
       groups: Array.isArray(parsed.groups) ? parsed.groups : [],
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
@@ -108,13 +110,18 @@ export function openTaskConsoleDatabase(baseDir: string) {
   const store: TaskConsoleStore = {
     db,
     snapshot,
-    persist: () => writeFileSync(path, JSON.stringify(snapshot, null, 2), 'utf8')
+    persist: () => {
+      const temporary = `${path}.tmp`
+      writeFileSync(temporary, JSON.stringify(snapshot, null, 2), 'utf8')
+      renameSync(temporary, path)
+    }
   }
   return {
     ...taskConsoleProfiles(store),
     ...taskConsoleGroups(store),
     ...taskConsoleTasks(store),
     ...taskConsoleTokenStorage(store),
+    ...taskConsoleWorkflows(store),
     close: () => db?.close()
   }
 }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { taskConsolePlannedTasks } from './task-console-planned-tasks'
 import type { TaskConsoleStore } from './task-console-db'
 import type {
   AppendTaskConsoleMessageInput,
@@ -9,11 +10,12 @@ import type {
 } from '../../shared/task-console/task-console-types'
 import { mapTask, mapMessage, type TaskRow, type MessageRow } from './task-console-db-schema'
 
-export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
-  function createTask(input: CreateTaskConsoleTaskInput): TaskConsoleTask {
+export function taskConsoleTasks(store: TaskConsoleStore) {
+  const { db, snapshot, persist } = store
+  function insertTask(input: CreateTaskConsoleTaskInput, id: string): TaskConsoleTask {
     const now = Date.now()
     const task: TaskConsoleTask = {
-      id: `tct_${randomUUID().slice(0, 8)}`,
+      id,
       groupId: input.groupId,
       alias: input.alias,
       agent: input.agent,
@@ -72,10 +74,19 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     } else {
       snapshot.tasks.push(task)
       const g = snapshot.groups.find((item) => item.id === input.groupId)
+      const previousUpdatedAt = g?.updatedAt
       if (g) {
         g.updatedAt = now
       }
-      persist()
+      try {
+        persist()
+      } catch (error) {
+        snapshot.tasks.pop()
+        if (g && previousUpdatedAt !== undefined) {
+          g.updatedAt = previousUpdatedAt
+        }
+        throw error
+      }
     }
     return task
   }
@@ -266,5 +277,10 @@ export function taskConsoleTasks({ db, snapshot, persist }: TaskConsoleStore) {
     return message
   }
 
-  return { createTask, updateTask, setTaskArchived, appendMessage }
+  return {
+    ...taskConsolePlannedTasks(store, insertTask),
+    updateTask,
+    setTaskArchived,
+    appendMessage
+  }
 }

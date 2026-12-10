@@ -149,6 +149,8 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
     snapshot.groups = snapshot.groups.filter((g) => g.id !== groupId)
     snapshot.tasks = snapshot.tasks.filter((t) => t.groupId !== groupId)
     snapshot.messages = snapshot.messages.filter((m) => m.groupId !== groupId)
+    delete snapshot.workflows?.[`${groupId}:plan`]
+    delete snapshot.workflows?.[`${groupId}:flagship`]
     persist()
     return snapshot.groups.length < before
   }

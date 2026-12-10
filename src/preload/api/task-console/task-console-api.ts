@@ -8,6 +8,9 @@ import type {
   ResolvedTaskConsolePromptLayers,
   TaskConsoleGlobalPromptConfig,
   SaveTaskConsoleAttachmentInput,
+  SaveTaskConsoleWorkflow,
+  TaskConsoleWorkflowKey,
+  TaskConsoleWorkflowRecord,
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
   TaskConsoleCCSwitchProvider,
@@ -26,6 +29,17 @@ import type {
 } from '../../../shared/task-console/task-console-token-usage'
 
 export type TaskConsolePreloadApi = {
+  readPlanArtifact: (input: { groupId: string; taskId: string }) => Promise<{
+    worktreeId: string
+    commit?: string
+    outputRef?: string
+  }>
+  findPlannedTask: (input: {
+    groupId: string
+    dispatchKey: string
+  }) => Promise<TaskConsoleTask | null>
+  getWorkflow: (input: TaskConsoleWorkflowKey) => Promise<TaskConsoleWorkflowRecord | null>
+  saveWorkflow: (input: SaveTaskConsoleWorkflow) => Promise<TaskConsoleWorkflowRecord>
   getRoutingConfig: () => Promise<TaskConsoleRoutingConfig>
   saveRoutingConfig: (patch: Partial<TaskConsoleRoutingConfig>) => Promise<TaskConsoleRoutingConfig>
   getGlobalPrompt: () => Promise<TaskConsoleGlobalPromptConfig>
@@ -38,6 +52,7 @@ export type TaskConsolePreloadApi = {
   readAvatar: (reference: string) => Promise<string | null>
   listCCSwitchProviders: (agent?: 'claude' | 'dsh') => Promise<TaskConsoleCCSwitchProvider[]>
   listCCSwitchCatalogModels: (providerId: string) => Promise<string[]>
+  listPlanProfiles: () => Promise<TaskConsoleAgentProfile[]>
   listProfiles: () => Promise<TaskConsoleAgentProfile[]>
   createProfile: (input: CreateTaskConsoleProfileInput) => Promise<TaskConsoleAgentProfile>
   updateProfile: (args: {

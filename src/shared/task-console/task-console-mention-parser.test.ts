@@ -18,6 +18,32 @@ describe('task-console-mention-parser', () => {
     })
   })
 
+  it('keeps task references in a plan without allowing a conflicting dispatch command', () => {
+    const tasks = ['claude1-0001', 'claude1-0002']
+    const agents = ['claude1', 'dsh']
+    const cases = [
+      ['@plan 基于 @claude1-0001 制定计划', 'plan', '基于 @claude1-0001 制定计划'],
+      ['@编排 @claude1-0001 的后续任务', 'plan', '@claude1-0001 的后续任务'],
+      ['@智能建议 加一个回归用例', 'route_suggest', '加一个回归用例'],
+      ['@全自动 加一个回归用例', 'route_auto', '加一个回归用例'],
+      ['帮我解释 @plan 的用法', 'master', '帮我解释 @plan 的用法'],
+      ['@someone 是项目负责人', 'master', '@someone 是项目负责人']
+    ] as const
+    for (const [input, kind, prompt] of cases) {
+      expect(parseTaskConsoleInput(input, tasks, agents)).toEqual({ kind, prompt })
+    }
+
+    for (const input of [
+      '@plan @智能建议 加一个用例',
+      '@auto @编排 加一个用例',
+      '@dsh @suggest 加一个用例',
+      '@plan @dsh 加一个用例',
+      '@claude1-0001 @claude1-0002 补充要求'
+    ]) {
+      expect(parseTaskConsoleInput(input, tasks, agents).kind).toBe('conflict')
+    }
+  })
+
   it('routes @agent and custom @claude1/@claude2 profiles to spawn new numbered tasks', () => {
     expect(parseTaskConsoleInput('@claude 实现登录表单校验', ['claude0001'])).toEqual({
       kind: 'spawn',
@@ -32,7 +58,11 @@ describe('task-console-mention-parser', () => {
       prompt: '使用 DeepSeek 实现接口'
     })
     expect(
-      parseTaskConsoleInput('@claude2 使用 GLM 写前端页面', ['claude1-0001'], ['claude1', 'claude2'])
+      parseTaskConsoleInput(
+        '@claude2 使用 GLM 写前端页面',
+        ['claude1-0001'],
+        ['claude1', 'claude2']
+      )
     ).toEqual({
       kind: 'spawn',
       agent: 'claude2',
@@ -110,8 +140,12 @@ describe('task-console-mention-parser', () => {
       'codex0001'
     ])
     expect(refs).toEqual(['claude1-0001'])
-    expect(isReadOnlyReferenceIntent('核对一下 @claude1-0001 的改动有没有遗漏边界', refs)).toBe(true)
-    expect(isReadOnlyReferenceIntent('结合 @codex0001 的意见开始实现新功能', ['codex0001'])).toBe(false)
+    expect(isReadOnlyReferenceIntent('核对一下 @claude1-0001 的改动有没有遗漏边界', refs)).toBe(
+      true
+    )
+    expect(isReadOnlyReferenceIntent('结合 @codex0001 的意见开始实现新功能', ['codex0001'])).toBe(
+      false
+    )
 
     const ctx = buildCrossAgentReferenceContext(
       [

@@ -6,6 +6,8 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleAgentProfile,
@@ -13,7 +15,6 @@ import type {
   TaskConsolePermissionMode
 } from '../../../../shared/task-console/task-console-types'
 import { DEFAULT_TASK_CONSOLE_AVATAR } from '../../../../shared/task-console/task-console-avatar'
-import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
 import { useTaskConsoleStore } from './task-console-store'
 import {
   taskConsoleCredentialDraft,
@@ -56,10 +57,9 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
   const saveRoutingConfig = useTaskConsoleStore((state) => state.saveRoutingConfig)
   const [globalPromptContent, setGlobalPromptContent] = useState('')
   const [globalPromptPath, setGlobalPromptPath] = useState('')
-  const [suggestAgent, setSuggestAgent] = useState(routingConfig.suggestAgent)
-  const [suggestModel, setSuggestModel] = useState(routingConfig.suggestModel)
-  const [autoAgent, setAutoAgent] = useState(routingConfig.autoAgent)
-  const [autoModel, setAutoModel] = useState(routingConfig.autoModel)
+  const [balancedProfileId, setBalancedProfileId] = useState(routingConfig.balancedProfileId ?? '')
+  const [flagshipProfileId, setFlagshipProfileId] = useState(routingConfig.flagshipProfileId ?? '')
+  const [concurrency, setConcurrency] = useState(String(routingConfig.planConcurrency ?? 2))
   const [savingRouting, setSavingRouting] = useState(false)
   const [savingGlobal, setSavingGlobal] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -77,131 +77,109 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
       setGlobalPromptContent(config.globalPromptContent)
     }, onError)
     void api.getRoutingConfig().then((config) => {
-      setSuggestAgent(config.suggestAgent)
-      setSuggestModel(config.suggestModel)
-      setAutoAgent(config.autoAgent)
-      setAutoModel(config.autoModel)
+      setBalancedProfileId(config.balancedProfileId ?? '')
+      setFlagshipProfileId(config.flagshipProfileId ?? '')
+      setConcurrency(String(config.planConcurrency ?? 2))
     }, onError)
   }, [])
 
   return (
     <>
-      {/* Separate model configuration for @suggest (flagship) vs @auto (fast/cheap) */}
       <div
         data-testid="routing-model-config-section"
-        className="mt-5 space-y-2.5 border-t border-border pt-4 text-xs"
+        className="space-y-3 border-t border-border pt-4"
       >
-        <div className="font-medium text-foreground">
-          {t('settings.taskConsole.routing', 'Routing model settings')}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-2.5">
-            <div className="text-[11px] font-medium text-foreground">
-              {t('settings.taskConsole.suggest', '@suggest suggestions')}
-            </div>
-            <Select value={suggestAgent} onValueChange={setSuggestAgent}>
-              <SelectTrigger
-                size="sm"
-                className="w-full min-w-0"
-                data-testid="routing-suggest-agent-select"
+        <h3 className="text-sm font-medium">
+          {t('settings.taskConsole.workflowPresets', 'Master presets')}
+        </h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              [
+                t(
+                  'settings.taskConsole.workflowBalanced',
+                  'Balanced preset (master for new collections)'
+                ),
+                balancedProfileId,
+                setBalancedProfileId
+              ],
+              [
+                t(
+                  'settings.taskConsole.workflowFlagship',
+                  'Flagship preset (planning and discussion)'
+                ),
+                flagshipProfileId,
+                setFlagshipProfileId
+              ]
+            ] as const
+          ).map(([label, value, setValue]) => (
+            <div key={label} className="space-y-1">
+              <div className="text-xs text-muted-foreground">{label}</div>
+              <Select
+                value={value || 'unset'}
+                onValueChange={(id) => setValue(id === 'unset' ? '' : id)}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start" position="popper">
-                <SelectItem value="master">
-                  {t('settings.taskConsole.master', 'Use the collection’s master model')}
-                </SelectItem>
-                {profiles.map((p) => (
-                  <SelectItem key={p.id} value={p.handle}>
-                    @{p.handle} ({p.defaultModel})
+                <SelectTrigger size="sm" aria-label={label} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="unset">
+                    {t('settings.taskConsole.workflowUnset', 'Not selected')}
                   </SelectItem>
-                ))}
-                {DEFAULT_CONSOLE_AGENTS.map((a) => (
-                  <SelectItem key={a} value={a}>
-                    {a}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <input
-              data-testid="routing-suggest-model-input"
-              type="text"
-              value={suggestModel}
-              onChange={(e) => setSuggestModel(e.target.value)}
-              placeholder={t(
-                'settings.taskConsole.suggestModel',
-                'Optional model ID for suggestions'
-              )}
-              className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
-            />
-          </div>
-
-          <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-2.5">
-            <div className="text-[11px] font-medium text-foreground">
-              {t('settings.taskConsole.auto', '@auto automatic routing')}
+                  {value && !profiles.some(({ id }) => id === value) ? (
+                    <SelectItem value={value} disabled>
+                      {t('settings.taskConsole.workflowMissingPreset', 'Preset deleted')}
+                    </SelectItem>
+                  ) : null}
+                  {profiles.map(({ id, handle, baseAgent, defaultModel }) => (
+                    <SelectItem key={id} value={id}>
+                      @{handle} · {baseAgent} ·{' '}
+                      {defaultModel ||
+                        t('settings.taskConsole.workflowProviderDefault', 'Provider default')}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <Select value={autoAgent} onValueChange={setAutoAgent}>
-              <SelectTrigger
-                size="sm"
-                className="w-full min-w-0"
-                data-testid="routing-auto-agent-select"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start" position="popper">
-                <SelectItem value="local-rules">
-                  {t('settings.taskConsole.localRules', 'Local rules')}
-                </SelectItem>
-                {profiles.map((p) => (
-                  <SelectItem key={p.id} value={p.handle}>
-                    @{p.handle} ({p.defaultModel})
-                  </SelectItem>
-                ))}
-                {DEFAULT_CONSOLE_AGENTS.map((a) => (
-                  <SelectItem key={a} value={a}>
-                    {a}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <input
-              data-testid="routing-auto-model-input"
-              type="text"
-              value={autoModel}
-              onChange={(e) => setAutoModel(e.target.value)}
-              placeholder={t(
-                'settings.taskConsole.autoModel',
-                'Optional model ID for automatic routing'
-              )}
-              className="w-full rounded border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
-            />
-          </div>
+          ))}
         </div>
-        <div className="flex justify-end">
-          <button
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <label className="space-y-1 text-xs text-muted-foreground">
+            {t('settings.taskConsole.workflowConcurrency', 'Concurrent tasks per collection (1–8)')}
+            <Input
+              type="number"
+              min={1}
+              max={8}
+              value={concurrency}
+              className="w-24"
+              onChange={(event) => setConcurrency(event.target.value)}
+            />
+          </label>
+          <Button
             data-testid="routing-config-save-btn"
             type="button"
-            disabled={savingRouting}
+            variant="outline"
+            size="sm"
+            disabled={savingRouting || !/^[1-8]$/.test(concurrency)}
             onClick={async () => {
+              setError(null)
               setSavingRouting(true)
               try {
                 await saveRoutingConfig({
-                  suggestAgent,
-                  suggestModel: suggestModel.trim(),
-                  autoAgent,
-                  autoModel: autoModel.trim()
+                  balancedProfileId: balancedProfileId || null,
+                  flagshipProfileId: flagshipProfileId || null,
+                  planConcurrency: Number(concurrency)
                 })
               } catch (reason) {
                 setError(reason instanceof Error ? reason.message : String(reason))
               }
               setSavingRouting(false)
             }}
-            className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-40"
           >
             {savingRouting
-              ? t('settings.taskConsole.saving', 'Saving…')
-              : t('settings.taskConsole.saveRouting', 'Save routing settings')}
-          </button>
+              ? t('settings.taskConsole.workflowSaving', 'Saving…')
+              : t('settings.taskConsole.workflowSavePresets', 'Save master presets')}
+          </Button>
         </div>
       </div>
 

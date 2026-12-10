@@ -1,3 +1,4 @@
+import { taskConsolePlanProfiles } from './task-console-plan-profiles'
 import { openTaskConsoleDatabase } from './task-console-db'
 import type { TaskConsoleTokenFileSource } from './task-console-token-file-reader'
 import {
@@ -20,6 +21,7 @@ export function openTaskConsoleStorage(baseDir: string) {
   const database = openTaskConsoleDatabase(baseDir)
   return {
     ...database,
+    listPlanProfiles: () => taskConsolePlanProfiles(database.listProfiles()),
     readTokenFile: async (provider: TaskConsoleTokenFileSource, path: string, nativeId: string) =>
       (await import('./task-console-token-file-reader')).readTaskConsoleTokenFile(
         provider,

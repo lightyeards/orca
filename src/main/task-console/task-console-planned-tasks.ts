@@ -1,0 +1,123 @@
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  allocateNextAgentAlias,
+  deriveTaskTitle
+} from '../../shared/task-console/task-console-mention-parser'
+import type {
+  CreateTaskConsoleTaskInput,
+  TaskConsoleTask
+} from '../../shared/task-console/task-console-types'
+import type { TaskConsoleStore } from './task-console-db'
+import { mapTask, type TaskRow } from './task-console-db-schema'
+
+function plannedTaskId(groupId: string, dispatchKey: string): string {
+  return `tct_plan_${createHash('sha256')
+    .update(JSON.stringify([groupId, dispatchKey]))
+    .digest('hex')
+    .slice(0, 32)}`
+}
+
+export function taskConsolePlannedTasks(
+  { db, snapshot }: TaskConsoleStore,
+  insertTask: (input: CreateTaskConsoleTaskInput, id: string) => TaskConsoleTask
+) {
+  function createTask(input: CreateTaskConsoleTaskInput): TaskConsoleTask {
+    if (!input.dispatchKey) {
+      return insertTask(input, `tct_${randomUUID().slice(0, 8)}`)
+    }
+    if (typeof input.dispatchKey !== 'string' || input.dispatchKey.length > 160) {
+      throw new Error('编排条目 ID 无效。')
+    }
+    const id = plannedTaskId(input.groupId, input.dispatchKey)
+    if (!db) {
+      const prior = snapshot.tasks.find((task) => task.id === id)
+      if (prior) {
+        return checkDispatchIdentity(prior, input)
+      }
+      return insertPlannedTask(
+        input,
+        id,
+        snapshot.tasks.filter((task) => task.groupId === input.groupId).map((task) => task.alias)
+      )
+    }
+    db.exec('BEGIN IMMEDIATE;')
+    try {
+      const prior = findPlannedTask(input.groupId, input.dispatchKey)
+      const task = prior
+        ? checkDispatchIdentity(prior, input)
+        : insertPlannedTask(
+            input,
+            id,
+            db
+              .prepare('SELECT alias FROM task_console_tasks WHERE group_id = ?')
+              .all(input.groupId)
+              .map((entry) => String(entry.alias))
+          )
+      db.exec('COMMIT;')
+      return task
+    } catch (error) {
+      db.exec('ROLLBACK;')
+      throw error
+    }
+  }
+
+  function findPlannedTask(groupId: string, dispatchKey: string): TaskConsoleTask | null {
+    if (typeof dispatchKey !== 'string' || dispatchKey.length > 160) {
+      throw new Error('编排条目 ID 无效。')
+    }
+    const id = plannedTaskId(groupId, dispatchKey)
+    if (!db) {
+      return snapshot.tasks.find((task) => task.groupId === groupId && task.id === id) ?? null
+    }
+    const row = db
+      .prepare('SELECT * FROM task_console_tasks WHERE group_id = ? AND id = ?')
+      .get(groupId, id)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the task table is selected.
+    return row ? mapTask(row as TaskRow) : null
+  }
+
+  function checkDispatchIdentity(
+    task: TaskConsoleTask,
+    input: CreateTaskConsoleTaskInput
+  ): TaskConsoleTask {
+    if (
+      task.groupId !== input.groupId ||
+      task.profileId !== (input.profileId ?? null) ||
+      task.agent !== input.agent ||
+      task.prompt !== input.prompt
+    ) {
+      throw new Error('此编排条目已绑定其他任务，停止以免重复派发。')
+    }
+    return task
+  }
+
+  function insertPlannedTask(
+    input: CreateTaskConsoleTaskInput,
+    id: string,
+    aliases: string[]
+  ): TaskConsoleTask {
+    if (!input.profileId || !input.alias || !/^[a-z0-9_-]+$/.test(input.alias)) {
+      throw new Error('编排任务需要有效的 Agent 预设。')
+    }
+    let alias = input.alias
+    if (aliases.includes(alias)) {
+      const handle = input.plannedAliasHandle
+      if (!handle || !/^[a-z0-9_-]+$/.test(handle)) {
+        throw new Error('编排任务编号已被使用，请重试。')
+      }
+      alias = allocateNextAgentAlias(handle, aliases)
+    }
+    return insertTask(
+      {
+        ...input,
+        alias,
+        title:
+          alias === input.alias ? input.title : deriveTaskTitle(alias, input.prompt || '图片任务'),
+        tabId: `tc_tab_${input.groupId}_${alias}`
+      },
+      id
+    )
+  }
+
+  return { createTask, findPlannedTask }
+}

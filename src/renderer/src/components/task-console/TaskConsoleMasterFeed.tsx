@@ -14,6 +14,12 @@ import { TaskConsoleMessageAttachments } from './TaskConsoleMessageAttachments'
 import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
 import { TaskConsoleTimelineActivity } from './TaskConsoleTimelineActivity'
 import { taskConsoleTimelineEntries } from './task-console-timeline'
+import { TaskConsoleSuggestionCard } from './TaskConsoleSuggestionCard'
+import {
+  isTaskConsoleSuggestionRecord,
+  taskConsoleSuggestionCards,
+  type TaskConsoleSuggestionCard as Suggestion
+} from './task-console-suggestion-records'
 
 export function TaskConsoleMasterFeed({
   group,
@@ -23,7 +29,8 @@ export function TaskConsoleMasterFeed({
   visible,
   working,
   onPreview,
-  onJump
+  onJump,
+  onDiscussSuggestion
 }: {
   group: TaskConsoleGroup
   tasks: readonly TaskConsoleTask[]
@@ -33,12 +40,23 @@ export function TaskConsoleMasterFeed({
   working: boolean
   onPreview: (taskId: string) => void
   onJump: (task: TaskConsoleTask) => void
+  onDiscussSuggestion?: (card: Suggestion) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [filter, setFilter] = useState<'all' | 'chat' | 'tasks'>('all')
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const followLatest = useRef(true)
-  const entries = useMemo(() => taskConsoleTimelineEntries(messages, tasks), [messages, tasks])
+  const suggestions = useMemo(() => taskConsoleSuggestionCards(messages), [messages])
+  const entries = useMemo(
+    () =>
+      taskConsoleTimelineEntries(
+        messages.filter(
+          (message) => !isTaskConsoleSuggestionRecord(message) || suggestions.has(message.id)
+        ),
+        tasks
+      ),
+    [messages, suggestions, tasks]
+  )
   const filteredEntries = useMemo(
     () =>
       entries.filter(
@@ -93,20 +111,58 @@ export function TaskConsoleMasterFeed({
       >
         {filter === 'all' && filteredEntries.length === 0 && !showWorking ? (
           <div className="mx-auto mt-10 max-w-lg rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">群聊式多 Agent 任务总控台已就绪</p>
-            <p className="mt-2">
-              • 输入 <code className="rounded bg-muted px-1">@claude 任务描述</code> 派发任务并新建{' '}
-              <code className="rounded bg-muted px-1">claude0001</code> 标签页
+            <p className="font-medium text-foreground">
+              {t('settings.taskConsole.suggestionFeedReady', 'Multi-agent task console is ready')}
             </p>
-            <p className="mt-1">
-              • 输入 <code className="rounded bg-muted px-1">@claude0001 补充要求</code>{' '}
-              向已有任务追加引导（支持直接粘贴/拖拽图片）
-            </p>
-            <p className="mt-1">• 不带 @ 直接发送内容，将默认发给主控模型（{group.masterAgent}）</p>
+            <ul className="mt-2 list-inside list-disc space-y-1">
+              <li>
+                {t(
+                  'settings.taskConsole.suggestionFeedStart',
+                  'Type {{command}} to dispatch a task and open its tab.',
+                  {
+                    command: `@claude ${t('settings.taskConsole.suggestionTaskDescription', 'Task description')}`
+                  }
+                )}
+              </li>
+              <li>
+                {t(
+                  'settings.taskConsole.suggestionFeedFollowup',
+                  'Type {{command}} to follow up on an existing task. You can paste or drop images.',
+                  {
+                    command: `@claude0001 ${t('settings.taskConsole.suggestionFollowupExample', 'Additional requirements')}`
+                  }
+                )}
+              </li>
+              <li>
+                {t(
+                  'settings.taskConsole.suggestionFeedDefault',
+                  'Messages without an @command go to the master ({{agent}}).',
+                  { agent: group.masterAgent }
+                )}
+              </li>
+            </ul>
           </div>
         ) : (
           <div className="mx-auto flex max-w-3xl flex-col gap-3">
             {filteredEntries.map(({ message: msg, task: linkedTask, kind }) => {
+              const suggestion = suggestions.get(msg.id)
+              if (suggestion) {
+                return (
+                  <TaskConsoleSuggestionCard
+                    key={`${suggestion.id}:${suggestion.revision}`}
+                    card={suggestion}
+                    onDiscuss={
+                      onDiscussSuggestion
+                        ? (card) => {
+                            followLatest.current = true
+                            setFilter('all')
+                            onDiscussSuggestion(card)
+                          }
+                        : undefined
+                    }
+                  />
+                )
+              }
               if (kind === 'dispatch' || kind === 'followup' || kind === 'routing') {
                 return (
                   <TaskConsoleTimelineActivity
@@ -138,8 +194,14 @@ export function TaskConsoleMasterFeed({
                     <span>
                       {isUser
                         ? msg.targetAlias === 'master'
-                          ? `你 → 主控 (${group.masterAgent})`
-                          : `你 → @${msg.targetAlias ?? 'master'}`
+                          ? t(
+                              'settings.taskConsole.suggestionFeedToMaster',
+                              'You → Master ({{agent}})',
+                              { agent: group.masterAgent }
+                            )
+                          : t('settings.taskConsole.suggestionFeedToTask', 'You → @{{alias}}', {
+                              alias: msg.targetAlias ?? 'master'
+                            })
                         : msg.senderAlias === 'master'
                           ? t('settings.taskConsole.masterChat.sender', 'Master')
                           : msg.senderAlias}
@@ -151,7 +213,9 @@ export function TaskConsoleMasterFeed({
                         onClick={() => onJump(linkedTask)}
                         className="inline-flex items-center gap-0.5 text-primary hover:underline"
                       >
-                        跳转 {linkedTask.alias}
+                        {t('settings.taskConsole.suggestionFeedJump', 'Go to {{alias}}', {
+                          alias: linkedTask.alias
+                        })}
                         <ArrowUpRight className="size-3" />
                       </button>
                     ) : null}

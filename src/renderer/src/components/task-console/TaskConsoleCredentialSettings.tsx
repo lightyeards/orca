@@ -157,7 +157,7 @@ export function TaskConsoleCredentialSettings({
       {agent === 'claude' && draft.credentialMode === 'manual' ? (
         <>
           <label className="grid gap-1.5 text-sm md:col-span-2">
-            ANTHROPIC_BASE_URL
+            {t('settings.taskConsole.credentialsBaseUrlEnv', 'ANTHROPIC_BASE_URL')}
             <Input
               data-testid="profile-base-url-input"
               type="url"
@@ -166,7 +166,7 @@ export function TaskConsoleCredentialSettings({
             />
           </label>
           <label className="grid gap-1.5 text-sm">
-            ANTHROPIC_API_KEY
+            {t('settings.taskConsole.credentialsApiKeyEnv', 'ANTHROPIC_API_KEY')}
             <Input
               data-testid="profile-api-key-input"
               type="password"
@@ -176,7 +176,7 @@ export function TaskConsoleCredentialSettings({
             />
           </label>
           <label className="grid gap-1.5 text-sm">
-            ANTHROPIC_AUTH_TOKEN
+            {t('settings.taskConsole.credentialsTokenEnv', 'ANTHROPIC_AUTH_TOKEN')}
             <Input
               data-testid="profile-auth-token-input"
               type="password"
@@ -197,7 +197,7 @@ export function TaskConsoleCredentialSettings({
       ) : null}
       {agent === 'claude' ? (
         <label className="grid gap-1.5 text-sm">
-          CLAUDE_CONFIG_DIR
+          {t('settings.taskConsole.credentialsConfigDirEnv', 'CLAUDE_CONFIG_DIR')}
           <Input
             value={draft.configDir}
             onChange={(e) =>
