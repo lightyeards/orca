@@ -293,7 +293,7 @@
       "flagshipSendRejected": "发送被拒绝。",
       "flagshipQueueFailed": "此条消息未能继续排队。",
       "planDraftDiscardStale": "草稿已变化或已确认，不能丢弃。",
-      "planDraftRevision": "草稿版本 {{revision}}。先保存修改，再确认整份清单；生成草稿不会创建任务。",
+      "planDraftRevision": "草稿版本 {{revision}}。确认后将按当前显示的内容派发；保存草稿不会创建任务。",
       "planTaskNumber": "任务 {{number}}",
       "planRemoveTask": "删除任务 {{number}}",
       "planDescriptionLabel": "任务 {{number}} 描述",
@@ -411,7 +411,14 @@
       "workspaceWorkingDirectory": "工作目录：{{path}}",
       "workspaceTurnInProgress": "当前回合进行中，结束或停止后可切换模型。",
       "workspaceModelSwitchHandoff": "切换来源会向新模型带入近期文字对话，附件不会自动重发；不改变原 Bot、任务名和工作目录。",
-      "workspaceModelSourcesUnavailable": "暂时无法读取 CC Switch 提供商列表。"
+      "workspaceModelSourcesUnavailable": "暂时无法读取 CC Switch 提供商列表。",
+      "suggestionRetry": "重试派发",
+      "suggestionBoundRetry": "此建议已绑定 @{{alias}}。重试将保留原任务和原要求。",
+      "suggestionBoundLocked": "为避免重复派发，已锁定本建议。请先检查 @{{alias}}。",
+      "suggestionUnknownLocked": "无法核实上次派发。请先检查任务列表，再决定是否创建新建议。",
+      "suggestionNoSafeRecheck": "没有找到可安全重试的新结果。请先检查原任务。",
+      "suggestionRecheck": "核对派发结果",
+      "planPresetsUnavailable": "等待加载可用预设"
     },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",

@@ -89,21 +89,24 @@ export function confirmTaskConsolePlan(
   plan: TaskConsolePlan,
   expectedRevision: number,
   profiles: readonly TaskConsoleAgentProfile[],
-  expectedSnapshots: readonly TaskConsolePlanProfileSnapshot[]
+  expectedSnapshots: readonly TaskConsolePlanProfileSnapshot[],
+  visibleRows?: unknown
 ): TaskConsolePlan {
   assertDraftRevision(plan, expectedRevision)
+  const draft =
+    visibleRows === undefined ? plan : editTaskConsolePlan(plan, expectedRevision, visibleRows)
   const actual = new Map(
     taskConsolePlanProfileSnapshots(profiles).map((preset) => [preset.id, preset])
   )
   const expected = new Map(expectedSnapshots.map((preset) => [preset.id, preset]))
-  const rows = validateTaskConsolePlanRows(plan.rows).map((row) => {
+  const rows = validateTaskConsolePlanRows(draft.rows).map((row) => {
     const preset = actual.get(row.profileId)
     if (!samePreset(preset, expected.get(row.profileId))) {
       throw new TaskConsolePlanError('该任务的 Agent 预设已删除或配置已变化，请重新核对。', row.id)
     }
     return { ...row, preset }
   })
-  return { ...plan, revision: plan.revision + 1, confirmed: { revision: expectedRevision, rows } }
+  return { ...draft, revision: draft.revision + 1, confirmed: { revision: draft.revision, rows } }
 }
 
 export function reconfirmTaskConsolePlanRow(

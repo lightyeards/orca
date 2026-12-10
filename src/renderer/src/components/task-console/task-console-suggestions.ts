@@ -1,109 +1,41 @@
-import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import { rankAgentsForTask } from '../../../../shared/task-console/task-console-auto-router'
-import type {
-  TaskConsoleAgentProfile,
-  TaskConsoleAttachment
-} from '../../../../shared/task-console/task-console-types'
+import type { TaskConsoleAttachment } from '../../../../shared/task-console/task-console-types'
 import { sendTaskConsoleMasterMessage } from './task-console-master-send'
 import { useTaskConsoleStore } from './task-console-store'
-import { dispatchTaskConsoleWork } from './task-console-work-dispatch'
 import {
-  decodeTaskConsoleSuggestionRecord,
-  suggestionRecord,
-  taskConsoleSuggestionCards,
-  type SuggestionCandidate,
+  nextSuggestionVersion,
+  readSuggestionVersion,
+  writeSuggestionVersion
+} from './task-console-suggestion-storage'
+import {
+  dispatchTaskConsoleWork,
+  TaskConsoleWorkPreflightFailed
+} from './task-console-work-dispatch'
+import {
+  listTaskConsoleRouteCandidates,
+  matchesTaskConsoleRoute
+} from './task-console-route-candidates'
+import {
+  inspectSuggestionFailure,
+  taskConsoleSuggestionKey
+} from './task-console-suggestion-recovery'
+import {
+  mayEditTaskConsoleSuggestion,
+  mayConfirmTaskConsoleSuggestion,
   type SuggestionVersion,
   type TaskConsoleSuggestionCard
 } from './task-console-suggestion-records'
 
 export type { TaskConsoleSuggestionCard } from './task-console-suggestion-records'
 
-export const DEFAULT_CONSOLE_AGENTS = ['claude', 'codex', 'dsh', 'opencode', 'gemini'] as const
-
-export function rankTaskConsolePermittedCandidates(
-  prompt: string,
-  profiles: readonly TaskConsoleAgentProfile[]
-): SuggestionCandidate[] {
-  const authorized = profiles.filter((profile) =>
-    agentChatPermissionModes(profile.baseAgent)?.modes.includes('ask')
-  )
-  const byHandle = new Map(authorized.map((profile) => [profile.handle.toLowerCase(), profile]))
-  const fallback = DEFAULT_CONSOLE_AGENTS.filter(
-    (handle) =>
-      agentChatPermissionModes(handle)?.modes.includes('ask') &&
-      !profiles.some((profile) => profile.handle.toLowerCase() === handle)
-  )
-  const ranked = rankAgentsForTask(prompt, authorized, fallback)
-  const candidates = ranked.map(({ handle, baseAgent, model, reason, recommended }) => {
-    const profile = byHandle.get(handle)
-    return {
-      handle,
-      displayName: profile?.displayName ?? handle,
-      agent: baseAgent,
-      model,
-      reason,
-      profileId: profile?.id ?? null,
-      profileUpdatedAt: profile?.updatedAt ?? null,
-      recommended
-    }
-  })
-  for (const [handle, profile] of byHandle) {
-    if (!candidates.some((entry) => entry.handle === handle)) {
-      candidates.push({
-        handle,
-        displayName: profile.displayName,
-        agent: profile.baseAgent,
-        model: profile.defaultModel || '默认模型',
-        reason: '具有所需人工审批能力的预设',
-        profileId: profile.id,
-        profileUpdatedAt: profile.updatedAt,
-        recommended: false
-      })
-    }
-  }
-  return candidates
-}
-
-async function writeVersion(
-  groupId: string,
-  version: SuggestionVersion,
-  attachments: TaskConsoleAttachment[]
-): Promise<void> {
-  const message = await window.api.taskConsole.appendMessage({
-    groupId,
-    senderKind: 'system',
-    senderAlias: suggestionRecord,
-    targetAlias: 'master',
-    activityKind: 'routing',
-    content: JSON.stringify(version),
-    attachments,
-    source: {
-      sessionId: suggestionRecord,
-      itemId: `${version.id}:${version.revision}`,
-      observedAt: Date.now()
-    }
-  })
-  // The first write wins across windows; a stale confirmation must never dispatch.
-  if (decodeTaskConsoleSuggestionRecord(message)?.nonce !== version.nonce) {
-    const detail = await window.api.taskConsole.getGroupDetail({ groupId })
-    for (const record of detail?.messages ?? []) {
-      useTaskConsoleStore.getState().appendMessageLocal(record)
-    }
-    throw new Error('建议卡已有更新，请核对最新版本后重试。')
-  }
-  useTaskConsoleStore.getState().appendMessageLocal(message)
-}
-
 export async function createTaskConsoleSuggestion(params: {
   groupId: string
   prompt: string
   attachments: TaskConsoleAttachment[]
 }): Promise<void> {
-  const profiles = await window.api.taskConsole.listProfiles()
-  const candidates = rankTaskConsolePermittedCandidates(params.prompt, profiles)
+  const candidates = await listTaskConsoleRouteCandidates(params.prompt)
   const title = params.prompt.replace(/\s+/g, ' ').trim().slice(0, 80) || '图片任务'
-  await writeVersion(
+  await writeSuggestionVersion(
     params.groupId,
     {
       id: createNonSecureContextUuid(),
@@ -120,25 +52,6 @@ export async function createTaskConsoleSuggestion(params: {
   )
 }
 
-async function readCurrent(groupId: string, cardId: string) {
-  const detail = await window.api.taskConsole.getGroupDetail({ groupId })
-  if (!detail) {
-    throw new Error('任务集合体已不存在。')
-  }
-  const card = [...taskConsoleSuggestionCards(detail.messages).values()].find(
-    (item) => item.id === cardId
-  )
-  if (!card) {
-    throw new Error('该建议卡已不存在。')
-  }
-  return { detail, card }
-}
-
-function newVersion(card: TaskConsoleSuggestionCard): SuggestionVersion {
-  const { groupId: _groupId, anchorMessageId: _anchor, attachments: _attachments, ...record } = card
-  return { ...record, revision: card.revision + 1, nonce: createNonSecureContextUuid() }
-}
-
 export async function updateTaskConsoleSuggestion(params: {
   groupId: string
   cardId: string
@@ -147,19 +60,34 @@ export async function updateTaskConsoleSuggestion(params: {
   handle: string
   attachments?: TaskConsoleAttachment[]
 }): Promise<void> {
-  const { card } = await readCurrent(params.groupId, params.cardId)
-  if (card.revision !== params.revision || card.status !== 'draft') {
+  const { card } = await readSuggestionVersion(params.groupId, params.cardId)
+  if (card.revision !== params.revision || !mayEditTaskConsoleSuggestion(card)) {
     throw new Error('建议卡已有更新，请核对最新版本后重试。')
   }
-  const profiles = await window.api.taskConsole.listProfiles()
-  const candidates = rankTaskConsolePermittedCandidates(params.prompt, profiles)
+  if (
+    card.launch &&
+    (await window.api.taskConsole.findPlannedTask({
+      groupId: card.groupId,
+      dispatchKey: taskConsoleSuggestionKey(card.id)
+    }))
+  ) {
+    throw new Error('建议已经绑定原任务，请在该任务内继续，不能改写已绑定的请求。')
+  }
+  const candidates = await listTaskConsoleRouteCandidates(params.prompt)
   const selected = candidates.find(({ handle }) => handle === params.handle)
   if (!selected) {
     throw new Error('所选 Agent 不再可用，请换一个预设。')
   }
-  await writeVersion(
+  await writeSuggestionVersion(
     card.groupId,
-    { ...newVersion(card), prompt: params.prompt, candidates, selectedHandle: selected.handle },
+    {
+      ...nextSuggestionVersion(card),
+      prompt: params.prompt,
+      candidates,
+      selectedHandle: selected.handle,
+      status: 'draft',
+      error: undefined
+    },
     params.attachments ?? card.attachments
   )
 }
@@ -170,9 +98,9 @@ export async function discussTaskConsoleSuggestion(params: {
   prompt: string
   attachments: TaskConsoleAttachment[]
 }): Promise<void> {
-  const { detail, card: original } = await readCurrent(params.groupId, params.cardId)
+  const { detail, card: original } = await readSuggestionVersion(params.groupId, params.cardId)
   let card = original
-  if (original.status === 'draft') {
+  if (mayEditTaskConsoleSuggestion(original)) {
     const addition = /^(补充|改为)[：:]\s*([\s\S]+)$/u.exec(params.prompt.trim())
     const nominee = /^(?:换人[：:]\s*@?|(?:换成|改用|换)\s*@)([\w-]+)[。.!！]?$/u.exec(
       params.prompt.trim()
@@ -190,7 +118,7 @@ export async function discussTaskConsoleSuggestion(params: {
         handle: nominee?.[1].toLowerCase() ?? original.selectedHandle,
         attachments: [...original.attachments, ...params.attachments]
       })
-      card = (await readCurrent(params.groupId, params.cardId)).card
+      card = (await readSuggestionVersion(params.groupId, params.cardId)).card
     }
   }
   const profiles = await window.api.taskConsole.listProfiles()
@@ -234,14 +162,14 @@ export async function discussTaskConsoleSuggestion(params: {
 }
 
 export async function confirmTaskConsoleSuggestion(card: TaskConsoleSuggestionCard): Promise<void> {
-  if (card.status !== 'draft' || !card.selectedHandle) {
+  if (!mayConfirmTaskConsoleSuggestion(card) || !card.selectedHandle) {
     return
   }
-  const current = (await readCurrent(card.groupId, card.id)).card
+  const current = (await readSuggestionVersion(card.groupId, card.id)).card
   if (
     current.revision !== card.revision ||
     current.nonce !== card.nonce ||
-    current.status !== 'draft'
+    !mayConfirmTaskConsoleSuggestion(current)
   ) {
     throw new Error('该确认基于旧版本，请重新核对建议卡。')
   }
@@ -249,22 +177,23 @@ export async function confirmTaskConsoleSuggestion(card: TaskConsoleSuggestionCa
   if (!candidate) {
     throw new Error('请先选择一个可用的 Agent。')
   }
-  const profiles = await window.api.taskConsole.listProfiles()
-  const fresh = rankTaskConsolePermittedCandidates(current.prompt, profiles).find(
+  const fresh = (await listTaskConsoleRouteCandidates(current.prompt)).find(
     ({ handle }) => handle === candidate.handle
   )
-  if (
-    !fresh ||
-    fresh.profileId !== candidate.profileId ||
-    fresh.profileUpdatedAt !== candidate.profileUpdatedAt ||
-    fresh.agent !== candidate.agent ||
-    fresh.model !== candidate.model
-  ) {
-    throw new Error('选定的预设已变化，请在建议卡中重新保存并确认。')
+  if (!matchesTaskConsoleRoute(candidate, fresh)) {
+    throw new Error('选定的预设已变化，请重新核对；已绑定的任务请在原会话处理。')
   }
 
-  const confirmed: SuggestionVersion = { ...newVersion(current), status: 'dispatching' }
-  await writeVersion(current.groupId, confirmed, current.attachments)
+  const attempt = (current.launch?.attempt ?? 0) + 1
+  const dispatchKey = taskConsoleSuggestionKey(current.id)
+  const expectedTaskId = current.launch?.taskId
+  const confirmed: SuggestionVersion = {
+    ...nextSuggestionVersion(current),
+    status: 'dispatching',
+    error: undefined,
+    launch: { attempt, ...(expectedTaskId ? { taskId: expectedTaskId } : {}) }
+  }
+  await writeSuggestionVersion(current.groupId, confirmed, current.attachments)
   const result = {
     ...confirmed,
     revision: confirmed.revision + 1,
@@ -278,22 +207,40 @@ export async function confirmTaskConsoleSuggestion(card: TaskConsoleSuggestionCa
       prompt: current.prompt,
       attachments: current.attachments,
       profileId: candidate.profileId,
-      expectedProfileUpdatedAt: candidate.profileUpdatedAt
+      expectedProfileUpdatedAt: candidate.profileUpdatedAt,
+      confirmedRoute: { revision: candidate.routeRevision },
+      suggestion: { dispatchKey, retryAttempt: attempt, expectedTaskId }
     })
     taskAlias = task.alias
   } catch (error) {
-    await writeVersion(
+    const state = await inspectSuggestionFailure(
       current.groupId,
-      {
-        ...result,
-        status: 'failed',
-        error: error instanceof Error ? error.message : String(error)
-      },
-      current.attachments
+      dispatchKey,
+      attempt,
+      !expectedTaskId && error instanceof TaskConsoleWorkPreflightFailed
     )
-    return
+    if (state.kind === 'already-sent') {
+      taskAlias = state.taskAlias
+    } else {
+      await writeSuggestionVersion(
+        current.groupId,
+        {
+          ...result,
+          status: 'failed',
+          taskAlias: 'taskAlias' in state ? state.taskAlias : undefined,
+          launch: {
+            attempt,
+            recovery: state.kind,
+            ...(state.kind === 'retry-bound' ? { taskId: state.taskId } : {})
+          },
+          error: error instanceof Error ? error.message : String(error)
+        },
+        current.attachments
+      )
+      return
+    }
   }
-  await writeVersion(
+  await writeSuggestionVersion(
     current.groupId,
     { ...result, status: 'dispatched', taskAlias },
     current.attachments

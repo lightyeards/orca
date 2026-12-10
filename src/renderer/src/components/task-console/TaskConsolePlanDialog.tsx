@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ClipboardList, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -32,7 +32,10 @@ import type {
   TaskConsoleGroup,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
-import { TaskConsolePlanProfileSelect } from './TaskConsolePlanProfileSelect'
+import {
+  TaskConsolePlanProfileSelect,
+  useTaskConsolePlanProfiles
+} from './TaskConsolePlanProfileSelect'
 import { TaskConsolePlanProgress } from './TaskConsolePlanProgress'
 import { updateTaskConsolePlan, updateTaskConsolePlans } from './task-console-plan-board'
 
@@ -45,7 +48,7 @@ function DraftPlan({
 }: {
   groupId: string
   plan: TaskConsolePlan
-  profiles: readonly TaskConsoleAgentProfile[]
+  profiles: readonly TaskConsoleAgentProfile[] | null
   onChange: (plans: TaskConsolePlan[]) => void
   onDiscard: () => void
 }): React.JSX.Element {
@@ -71,12 +74,8 @@ function DraftPlan({
       if (mode === 'discard') {
         onChange(
           await updateTaskConsolePlans(groupId, (plans) => {
-            if (
-              !plans.some(
-                ({ id, revision, confirmed }) =>
-                  id === plan.id && revision === plan.revision && !confirmed
-              )
-            ) {
+            const stored = plans.find(({ id }) => id === plan.id)
+            if (stored?.revision !== plan.revision || stored.confirmed) {
               throw new Error(
                 t(
                   'settings.taskConsole.planDraftDiscardStale',
@@ -88,15 +87,15 @@ function DraftPlan({
           })
         )
         onDiscard()
-      } else if (mode === 'confirm') {
+      } else if (mode === 'confirm' && profiles) {
         const fresh = await window.api.taskConsole.listPlanProfiles()
         const expected = taskConsolePlanProfileSnapshots(profiles)
         onChange(
           await updateTaskConsolePlan(groupId, plan.id, (current) =>
-            confirmTaskConsolePlan(current, plan.revision, fresh, expected)
+            confirmTaskConsolePlan(current, plan.revision, fresh, expected, rows)
           )
         )
-      } else {
+      } else if (mode === 'save') {
         onChange(
           await updateTaskConsolePlan(groupId, plan.id, (current) =>
             editTaskConsolePlan(current, plan.revision, rows)
@@ -117,7 +116,7 @@ function DraftPlan({
       <p className="text-xs text-muted-foreground">
         {t(
           'settings.taskConsole.planDraftRevision',
-          'Draft version {{revision}}. Save changes before confirming the full plan. Creating a draft does not create tasks.',
+          'Draft version {{revision}}. Confirm to dispatch the edits shown here. Saving a draft does not create tasks.',
           { revision: plan.revision }
         )}
       </p>
@@ -230,13 +229,13 @@ function DraftPlan({
           type="button"
           size="sm"
           variant="outline"
-          disabled={busy || rows.length >= 24}
+          disabled={busy || !profiles || rows.length >= 24}
           onClick={() => {
             setRows([
               ...rows,
               {
                 id: `t-${createNonSecureContextUuid().slice(0, 8)}`,
-                profileId: profiles[0]?.id ?? '',
+                profileId: profiles?.[0]?.id ?? '',
                 description: '',
                 acceptance: '',
                 dependsOn: []
@@ -269,7 +268,7 @@ function DraftPlan({
         <Button
           type="button"
           size="sm"
-          disabled={busy || dirty}
+          disabled={busy || !profiles || !profiles.length}
           onClick={() => void operate('confirm')}
         >
           {t('settings.taskConsole.planConfirmDispatch', 'Confirm and dispatch batch')}
@@ -305,24 +304,20 @@ export function TaskConsolePlanDialog({
   const t = useTranslate()
   const plan = plans.find(({ id }) => id === selectedId) ?? plans.at(-1)
   const confirmedLabel = t('settings.taskConsole.planConfirmedStatus', 'Confirmed')
+  const planSelectLabel = t('settings.taskConsole.planSelectLabel', 'Plans')
   const draftLabel = t('settings.taskConsole.planDraftStatus', 'Draft')
   const unnamedLabel = t('settings.taskConsole.planUnnamed', 'Task plan')
-  const [visibleProfiles, setVisibleProfiles] = useState<TaskConsoleAgentProfile[]>([])
-  const [profileError, setProfileError] = useState('')
-  const refreshProfiles = (): void => {
-    setProfileError('')
-    void window.api.taskConsole.listPlanProfiles().then(setVisibleProfiles, (reason: unknown) => {
-      setProfileError(reason instanceof Error ? reason.message : String(reason))
-    })
-  }
-  useEffect(() => {
-    if (open) {
+  const { result, refreshProfiles } = useTaskConsolePlanProfiles(profiles, open)
+  const visibleProfiles = Array.isArray(result) ? result : null
+  const changeOpen = (next: boolean): void => {
+    if (!next) {
       refreshProfiles()
     }
-  }, [open, profiles])
+    onOpenChange(next)
+  }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent scrollable className="sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>
@@ -341,10 +336,7 @@ export function TaskConsolePlanDialog({
         {plan ? (
           <>
             <Select value={plan.id} onValueChange={onSelect}>
-              <SelectTrigger
-                aria-label={t('settings.taskConsole.planSelectLabel', 'Plans')}
-                className="w-full"
-              >
+              <SelectTrigger aria-label={planSelectLabel} className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper">
@@ -357,9 +349,16 @@ export function TaskConsolePlanDialog({
               </SelectContent>
             </Select>
             <div className="flex items-center justify-end gap-2">
-              {profileError ? (
+              {result === null ? (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {t(
+                    'settings.taskConsole.planPresetsUnavailable',
+                    'Waiting for available presets'
+                  )}
+                </p>
+              ) : typeof result === 'string' ? (
                 <p role="alert" className="text-xs text-destructive">
-                  {profileError}
+                  {result}
                 </p>
               ) : null}
               <Button type="button" variant="ghost" size="sm" onClick={refreshProfiles}>
@@ -367,18 +366,20 @@ export function TaskConsolePlanDialog({
               </Button>
             </div>
             {plan.confirmed ? (
-              <TaskConsolePlanProgress
-                key={plan.id}
-                group={group}
-                plan={plan}
-                tasks={tasks}
-                profiles={visibleProfiles}
-                onChange={onChange}
-                onOpenTask={(task) => {
-                  onOpenChange(false)
-                  onOpenTask(task)
-                }}
-              />
+              visibleProfiles && (
+                <TaskConsolePlanProgress
+                  key={plan.id}
+                  group={group}
+                  plan={plan}
+                  tasks={tasks}
+                  profiles={visibleProfiles}
+                  onChange={onChange}
+                  onOpenTask={(task) => {
+                    changeOpen(false)
+                    onOpenTask(task)
+                  }}
+                />
+              )
             ) : (
               <DraftPlan
                 key={`${plan.id}:${plan.revision}`}

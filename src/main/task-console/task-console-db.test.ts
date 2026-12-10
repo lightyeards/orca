@@ -68,6 +68,40 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     expect(db.getWorkflow(key)).toBeNull()
   })
 
+  it('reopens a built-in suggestion reservation without changing the task or its read-only surface', () => {
+    const group = db.createGroup({
+      title: 'Suggestions',
+      workspaceId: 'ws',
+      repoId: 'repo',
+      repoPath: tempDir,
+      baseBranch: 'main',
+      masterAgent: 'claude'
+    })
+    const input = {
+      groupId: group.id,
+      alias: 'claude0001',
+      agent: 'claude',
+      profileId: null,
+      taskKind: 'reference' as const,
+      title: 'Review',
+      prompt: 'Review the output',
+      tabId: 'tab',
+      dispatchKey: 'suggestion:d4d469f0-1421-4efb-8634-62ab7d3d9918'
+    }
+    expect(() => db.createTask({ ...input, dispatchKey: '["plan","review"]' })).toThrow()
+    const first = db.createTask(input)
+    db.updateTask(first.id, { sessionId: 'reference-session' })
+    db.close()
+    db = openTaskConsoleDatabase(tempDir)
+    expect(db.createTask(input)).toMatchObject({
+      id: first.id,
+      sessionId: 'reference-session',
+      taskKind: 'reference'
+    })
+    expect(() => db.createTask({ ...input, taskKind: 'work' })).toThrow()
+    expect(db.listGroupTasks(group.id)).toHaveLength(1)
+  })
+
   it('restores the folder project binding without a Git base and never prepares a merge', async () => {
     const group = db.createGroup({
       title: 'Folder project',

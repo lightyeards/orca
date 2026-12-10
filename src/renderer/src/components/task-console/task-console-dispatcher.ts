@@ -14,11 +14,11 @@ import {
 import { sendTaskConsoleMasterMessage } from './task-console-master-send'
 import { useTaskConsoleStore } from './task-console-store'
 
+import { createTaskConsoleSuggestion } from './task-console-suggestions'
 import {
-  createTaskConsoleSuggestion,
   DEFAULT_CONSOLE_AGENTS,
-  rankTaskConsolePermittedCandidates
-} from './task-console-suggestions'
+  listTaskConsoleRouteCandidates
+} from './task-console-route-candidates'
 import { dispatchTaskConsoleWork } from './task-console-work-dispatch'
 
 export { DEFAULT_CONSOLE_AGENTS, dispatchTaskConsoleWork }
@@ -102,8 +102,7 @@ async function dispatchMessage(params: {
   }
 
   if (parsed.kind === 'route_auto') {
-    const fresh = await api.listProfiles()
-    const candidates = rankTaskConsolePermittedCandidates(parsed.prompt, fresh)
+    const candidates = await listTaskConsoleRouteCandidates(parsed.prompt)
     const picked = candidates[0]
     if (!picked) {
       throw new Error('没有可用于全自动派发的 Agent。')
@@ -114,7 +113,8 @@ async function dispatchMessage(params: {
       prompt: parsed.prompt,
       attachments: params.attachments,
       profileId: picked.profileId,
-      expectedProfileUpdatedAt: picked.profileUpdatedAt
+      expectedProfileUpdatedAt: picked.profileUpdatedAt,
+      confirmedRoute: { revision: picked.routeRevision }
     })
     await append({
       groupId: detail.group.id,

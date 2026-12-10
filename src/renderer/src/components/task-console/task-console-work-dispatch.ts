@@ -18,10 +18,10 @@ import { dispatchTaskConsoleReference } from './task-console-reference-session'
 import {
   createTaskConsoleSession,
   readTaskConsoleHistory,
-  resolveProfileByHandle,
   sendTaskConsoleTurn
 } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
+import { readTaskConsoleDispatchProfile } from './task-console-route-candidates'
 import { worktreeBranch, worktreeForTask } from './task-console-worktree-dispatch'
 import {
   decideTaskConsolePlannedSend,
@@ -37,6 +37,8 @@ type WorkDispatchInput = {
   rawInput?: string
   profileId?: string | null
   expectedProfileUpdatedAt?: number | null
+  confirmedRoute?: { revision?: string }
+  suggestion?: { dispatchKey: string; retryAttempt: number; expectedTaskId?: string }
   plan?: {
     dispatchKey: string
     profileId: string
@@ -46,32 +48,9 @@ type WorkDispatchInput = {
   }
 }
 
+export class TaskConsoleWorkPreflightFailed extends Error {}
+
 const groupLaunches = new Map<string, Promise<TaskConsoleTask>>()
-
-function verifyRequestedProfile(
-  input: WorkDispatchInput,
-  profile: TaskConsoleAgentProfile | null
-): void {
-  const confirmed = input.plan?.profileId ?? input.profileId
-  if (
-    (confirmed !== undefined && confirmed !== (profile?.id ?? null)) ||
-    (input.expectedProfileUpdatedAt !== undefined &&
-      input.expectedProfileUpdatedAt !== (profile?.updatedAt ?? null)) ||
-    (input.plan && input.plan.routeRevision !== profile?.planRouteRevision)
-  ) {
-    throw new Error(`@${input.handle} 的预设已变化，请重新核对后确认。`)
-  }
-}
-
-async function readDispatchProfile(
-  input: WorkDispatchInput
-): Promise<TaskConsoleAgentProfile | null> {
-  const api = window.api.taskConsole
-  const profiles = input.plan ? await api.listPlanProfiles() : await api.listProfiles()
-  const profile = resolveProfileByHandle(input.handle, profiles)
-  verifyRequestedProfile(input, profile)
-  return profile
-}
 
 async function sendWork(
   task: TaskConsoleTask,
@@ -91,16 +70,24 @@ async function sendWork(
       task,
       group,
       referencedTasks: referenced,
-      profile,
-      attachments: input.attachments
+      profile: input.confirmedRoute ? await readTaskConsoleDispatchProfile(input) : profile,
+      attachments: input.attachments,
+      suggestionAttempt: input.suggestion?.retryAttempt
     })
     const fresh = await window.api.taskConsole.getGroupDetail({ groupId: group.id })
     return fresh?.tasks.find(({ id }) => id === task.id) ?? task
   }
 
+  const reservation = input.plan ?? input.suggestion
   let current = task
-  if (current.worktreeId === null || input.plan) {
-    const tree = await worktreeForTask(group, current, input.plan?.dispatchKey)
+  if (current.worktreeId === null || reservation) {
+    const tree = await worktreeForTask(
+      group,
+      current,
+      reservation?.dispatchKey,
+      Boolean(input.plan),
+      !input.suggestion?.expectedTaskId
+    )
     if (current.worktreeId === null) {
       current = await patch({
         worktreeId: tree.id,
@@ -116,7 +103,9 @@ async function sendWork(
   let sessionId = current.sessionId
   if (!sessionId) {
     const freshProfile =
-      input.plan || input.profileId !== undefined ? await readDispatchProfile(input) : profile
+      reservation || input.profileId !== undefined || input.confirmedRoute
+        ? await readTaskConsoleDispatchProfile(input)
+        : profile
     const session = await createTaskConsoleSession({
       agent: task.agent,
       worktreeId,
@@ -124,16 +113,20 @@ async function sendWork(
       effort: freshProfile?.effort,
       profile: freshProfile,
       requestWriteApproval: true,
-      ...(input.plan ? { stableSessionKey: taskConsoleWorkOperationKey(task, 'create') } : {})
+      ...(reservation ? { stableSessionKey: taskConsoleWorkOperationKey(task, 'create') } : {})
     })
     sessionId = session.sessionId
     current = await patch({ sessionId, effort: session.effort, surface: 'native-chat' })
   }
-  const send = input.plan
+  if (reservation && current.sessionId === task.sessionId) {
+    await readTaskConsoleDispatchProfile(input)
+  }
+  const send = reservation
     ? decideTaskConsolePlannedSend(
         await readTaskConsoleHistory(sessionId),
         task,
-        input.plan.retryAttempt ?? 1
+        reservation.retryAttempt ?? 1,
+        { retryAcceptedFailure: !input.suggestion }
       )
     : null
   if (send?.kind === 'already-sent') {
@@ -164,10 +157,15 @@ async function sendWork(
     agent: task.agent,
     text,
     attachments: input.attachments,
-    ...(!input.plan && profile?.defaultModel ? { model: profile.defaultModel } : {}),
+    ...(!reservation && profile?.defaultModel ? { model: profile.defaultModel } : {}),
     ...(send?.kind === 'send' ? { stableSendKey: send.key } : {})
   })
   const submission = agentSessionSendSubmission(result)
+  if (reservation && submission?.dispatchState === 'unknown') {
+    throw new TaskConsolePlannedSendBlocked(
+      submission.reason || '任务发送结果未确认，不会自动重发。'
+    )
+  }
   if (submission?.dispatchState === 'rejected' || submission?.dispatchState === 'unknown') {
     throw new Error(submission.reason || '无法确认任务已被 Agent 接收。')
   }
@@ -177,19 +175,33 @@ async function sendWork(
 async function launchWork(input: WorkDispatchInput): Promise<TaskConsoleTask> {
   const api = window.api.taskConsole
   const store = useTaskConsoleStore.getState()
-  const [detail, profile] = await Promise.all([
-    api.getGroupDetail({ groupId: input.groupId }),
-    readDispatchProfile(input)
-  ])
-  if (!detail) {
-    throw new Error('任务集合体已不存在。')
-  }
-  const { group, tasks } = detail
-  const agent = profile?.baseAgent ?? input.handle
-  if (!agentChatPermissionModes(agent)?.modes.includes('ask')) {
-    throw new Error(`@${input.handle} 不支持任务所需的人工审批，已停止派发。`)
-  }
+  const { group, tasks, profile, agent } = await (async () => {
+    const [detail, profile] = await Promise.all([
+      api.getGroupDetail({ groupId: input.groupId }),
+      readTaskConsoleDispatchProfile(input)
+    ])
+    if (!detail) {
+      throw new Error('任务集合体已不存在。')
+    }
+    const agent = profile?.baseAgent ?? input.handle
+    if (!agentChatPermissionModes(agent)?.modes.includes('ask')) {
+      throw new Error(`@${input.handle} 不支持任务所需的人工审批，已停止派发。`)
+    }
 
+    return { group: detail.group, tasks: detail.tasks, profile, agent }
+  })().catch((error: unknown) => {
+    throw new TaskConsoleWorkPreflightFailed(error instanceof Error ? error.message : String(error))
+  })
+  const reservation = input.plan ?? input.suggestion
+  if (input.suggestion?.expectedTaskId) {
+    const prior = await api.findPlannedTask({
+      groupId: group.id,
+      dispatchKey: input.suggestion.dispatchKey
+    })
+    if (!prior || prior.id !== input.suggestion.expectedTaskId || prior.archived) {
+      throw new Error('原任务无法核对或已归档，不会为同一建议重新创建任务。')
+    }
+  }
   const aliases = tasks.map(({ alias }) => alias)
   const alias = allocateNextAgentAlias(input.handle, aliases)
   const referenceAliases = extractReferencedTaskAliases(input.prompt, aliases)
@@ -206,8 +218,13 @@ async function launchWork(input: WorkDispatchInput): Promise<TaskConsoleTask> {
     prompt: input.prompt,
     tabId: `tc_tab_${group.id}_${alias}`,
     taskKind,
-    ...(input.plan ? { dispatchKey: input.plan.dispatchKey, plannedAliasHandle: input.handle } : {})
+    ...(reservation
+      ? { dispatchKey: reservation.dispatchKey, plannedAliasHandle: input.handle }
+      : {})
   })
+  if (reservation && task.archived) {
+    throw new Error('该建议或编排任务已归档，不会重新派发。')
+  }
   store.upsertTask(task)
 
   const patch = async (fields: UpdateTaskConsoleTaskPatch): Promise<TaskConsoleTask> => {
@@ -229,7 +246,7 @@ async function launchWork(input: WorkDispatchInput): Promise<TaskConsoleTask> {
       content: input.rawInput?.trim() || `@${task.alias} ${input.prompt || '[图片]'}`,
       attachments: input.attachments,
       taskId: task.id,
-      ...(input.plan
+      ...(reservation
         ? {
             source: {
               sessionId: 'task-console-plan-dispatch',

@@ -94,17 +94,124 @@ export function validateTaskConsolePlanRows(input: unknown): TaskConsolePlanRow[
   return [...byId.values()]
 }
 
+function readJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+function planPayload(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value
+  }
+  if (object(value) && Object.hasOwn(value, 'tasks')) {
+    if (Object.keys(value).length !== 1) {
+      throw new TaskConsolePlanError('JSON 任务清单对象只能包含 tasks 字段。')
+    }
+    return value.tasks
+  }
+  return value
+}
+
+function findInlinePlans(text: string): unknown[] {
+  const candidates: unknown[] = []
+  const stack: string[] = []
+  let start = 0
+  let quoted = false
+  let escaped = false
+  for (let index = 0; index < text.length; index++) {
+    const ch = text[index]
+    if (!stack.length) {
+      if (ch === '[' || ch === '{') {
+        start = index
+        stack.push(ch === '[' ? ']' : '}')
+      }
+      continue
+    }
+    if (quoted) {
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === '"') {
+        quoted = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      quoted = true
+    } else if (ch === '[' || ch === '{') {
+      stack.push(ch === '[' ? ']' : '}')
+    } else if (ch === ']' || ch === '}') {
+      if (ch !== stack.pop()) {
+        stack.length = 0
+      } else if (!stack.length) {
+        const value = readJson(text.slice(start, index + 1))
+        const rowArray =
+          Array.isArray(value) &&
+          value.some(
+            (item: unknown) => object(item) && ROW_FIELDS.some((key) => Object.hasOwn(item, key))
+          )
+        if (rowArray || (object(value) && Object.hasOwn(value, 'tasks'))) {
+          candidates.push(value)
+        }
+      }
+    }
+  }
+  return candidates
+}
+
 export function parseTaskConsolePlanOutput(text: string): TaskConsolePlanRow[] {
   if (text.length > 160_000) {
     throw new TaskConsolePlanError('规划模型输出过长。')
   }
-  const trimmed = text.trim()
-  const fenced = /^```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```$/i.exec(trimmed)
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(fenced?.[1] ?? trimmed)
-  } catch {
-    throw new TaskConsolePlanError('规划模型未返回有效的 JSON 任务清单。')
+  const direct = readJson(text)
+  if (direct !== undefined) {
+    return validateTaskConsolePlanRows(planPayload(direct))
   }
-  return validateTaskConsolePlanRows(parsed)
+  const candidates: unknown[] = []
+  const appendRaw = (prose: string): void => {
+    for (const candidate of findInlinePlans(prose)) {
+      candidates.push(candidate)
+    }
+  }
+  const invalidJson = () => new TaskConsolePlanError('规划模型未返回有效的 JSON 任务清单。')
+  const lines = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/gm
+  let fence: { marker: string; language: string; start: number } | null = null
+  let rawStart = 0
+  for (const line of text.matchAll(lines)) {
+    const [, marker, suffix] = line
+    const end = line.index + line[0].length
+    if (!fence) {
+      appendRaw(text.slice(rawStart, line.index))
+      fence = { marker, language: suffix.trim().toLowerCase(), start: end }
+    } else if (
+      marker[0] === fence.marker[0] &&
+      marker.length >= fence.marker.length &&
+      !suffix.trim()
+    ) {
+      if (fence.language === 'json' || fence.language === '') {
+        const value = readJson(text.slice(fence.start, line.index))
+        if (value === undefined) {
+          throw invalidJson()
+        }
+        candidates.push(value)
+      }
+      fence = null
+      rawStart = end
+    }
+  }
+  if (fence) {
+    throw invalidJson()
+  }
+  appendRaw(text.slice(rawStart))
+  if (candidates.length > 1) {
+    throw new TaskConsolePlanError('规划模型返回了多份 JSON 清单，请重新生成一份。')
+  }
+  if (!candidates.length) {
+    throw invalidJson()
+  }
+  return validateTaskConsolePlanRows(planPayload(candidates[0]))
 }

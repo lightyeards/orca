@@ -126,6 +126,46 @@ describe('Task Console CC Switch – DeepSeek Harness', () => {
       }
     }))
 
+  it('changes routing identity when the same CC Switch entry changes endpoint, not when its key rotates', () =>
+    withDb((home, _file, db) => {
+      const insert = db.prepare('INSERT INTO providers VALUES (?, ?, ?, ?)')
+      const write = db.prepare(
+        "UPDATE providers SET settings_config = ? WHERE app_type = 'dsh' AND id = 'target'"
+      )
+      insert.run('target', 'dsh', 'DSH desktop provider', JSON.stringify(rows))
+      const storage = openTaskConsoleStorage(join(home, 'task-console'))
+      try {
+        const profile = storage.createProfile({
+          handle: 'selected',
+          displayName: 'Selected route',
+          baseAgent: 'dsh',
+          defaultModel: model,
+          envOverrides: { [TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]: 'target' }
+        })
+        const original = storage.listPlanProfiles()[0]
+        expect(original).toMatchObject({
+          id: profile.id,
+          planRouteRevision: expect.stringMatching(/^[a-f0-9]{64}$/)
+        })
+        write.run(JSON.stringify({ ...rows, options: { ...rows.options, apiKey: 'rotated-key' } }))
+        expect(storage.listPlanProfiles()[0]?.planRouteRevision).toBe(original.planRouteRevision)
+        write.run(
+          JSON.stringify({
+            ...rows,
+            options: { ...rows.options, baseURL: 'https://new.example/v1' }
+          })
+        )
+        const changed = storage.listPlanProfiles()[0]
+        expect(changed.updatedAt).toBe(original.updatedAt)
+        expect(changed.planRouteRevision).not.toBe(original.planRouteRevision)
+        expect(JSON.stringify(changed)).not.toContain(rows.options.apiKey)
+        db.exec("DELETE FROM providers WHERE app_type = 'dsh'")
+        expect(storage.listPlanProfiles()).toEqual([])
+      } finally {
+        storage.close()
+      }
+    }))
+
   it('accepts only the matching private CC Switch reference and rejects endpoints with URL secrets', () =>
     withDb((home, file, db) => {
       const add = db.prepare('INSERT INTO providers VALUES (?, ?, ?, ?)')

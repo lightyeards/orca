@@ -15,7 +15,14 @@ import {
   type TaskConsoleSuggestionCard as Suggestion,
   updateTaskConsoleSuggestion
 } from './task-console-suggestions'
+import { listTaskConsoleRouteCandidates } from './task-console-route-candidates'
 import { TaskConsoleMessageAttachments } from './TaskConsoleMessageAttachments'
+import { reconcileTaskConsoleSuggestion } from './task-console-suggestion-recovery'
+import { useTaskConsoleStore } from './task-console-store'
+import {
+  mayConfirmTaskConsoleSuggestion,
+  mayEditTaskConsoleSuggestion
+} from './task-console-suggestion-records'
 
 export function TaskConsoleSuggestionCard({
   card,
@@ -28,12 +35,23 @@ export function TaskConsoleSuggestionCard({
   const [editing, setEditing] = useState(false)
   const [prompt, setPrompt] = useState(card.prompt)
   const [handle, setHandle] = useState(card.selectedHandle)
+  const [choices, setChoices] = useState(card.candidates)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const selected = card.candidates.find((candidate) => candidate.handle === card.selectedHandle)
-  const editSelection = card.candidates.find((candidate) => candidate.handle === handle)
+  const editSelection = choices.find((candidate) => candidate.handle === handle)
   const showError = error ?? card.error
-  const canDispatch = card.status === 'draft' && !!selected
+  const canEdit = mayEditTaskConsoleSuggestion(card)
+  const canConfirm = mayConfirmTaskConsoleSuggestion(card)
+  const failed = card.status === 'failed'
+  const taskFailed = useTaskConsoleStore((state) =>
+    state.detail?.tasks.some(({ alias, status }) => alias === card.taskAlias && status === 'error')
+  )
+  const canRecheck =
+    !!card.launch &&
+    (card.status === 'dispatching' ||
+      (card.status === 'dispatched' && taskFailed) ||
+      (failed && card.launch.recovery === 'locked'))
 
   const act = async (work: () => Promise<void>): Promise<void> => {
     setPending(true)
@@ -77,7 +95,7 @@ export function TaskConsoleSuggestionCard({
               />
             </SelectTrigger>
             <SelectContent>
-              {card.candidates.map((candidate) => (
+              {choices.map((candidate) => (
                 <SelectItem key={candidate.handle} value={candidate.handle}>
                   @{candidate.handle} · {candidate.agent} · {candidate.model}
                 </SelectItem>
@@ -131,7 +149,7 @@ export function TaskConsoleSuggestionCard({
               )}
             </p>
           )}
-          {card.status === 'draft' && card.candidates.length > 1 ? (
+          {canEdit && card.candidates.length > 1 ? (
             <ul
               aria-label={t(
                 'settings.taskConsole.suggestionAlternatives',
@@ -161,30 +179,61 @@ export function TaskConsoleSuggestionCard({
                 {t('settings.taskConsole.suggestionDiscuss', 'Continue discussion')}
               </Button>
             ) : null}
-            {card.status === 'draft' ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => {
+            {canEdit ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={pending}
+                onClick={() =>
+                  void act(async () => {
+                    const fresh = await listTaskConsoleRouteCandidates(card.prompt)
                     setPrompt(card.prompt)
-                    setHandle(card.selectedHandle)
+                    setChoices(fresh)
+                    setHandle(
+                      fresh.some(({ handle }) => handle === card.selectedHandle)
+                        ? card.selectedHandle
+                        : ''
+                    )
                     setEditing(true)
-                  }}
-                >
-                  <Pencil className="size-3.5" aria-hidden="true" />{' '}
-                  {t('settings.taskConsole.suggestionEdit', 'Edit requirements or change agent')}
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={!canDispatch || pending}
-                  onClick={() => void act(() => confirmTaskConsoleSuggestion(card))}
-                >
-                  <Check className="size-3.5" aria-hidden="true" />{' '}
-                  {t('settings.taskConsole.suggestionConfirm', 'Confirm dispatch')}
-                </Button>
-              </>
+                  })
+                }
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />{' '}
+                {t('settings.taskConsole.suggestionEdit', 'Edit requirements or change agent')}
+              </Button>
+            ) : null}
+            {canConfirm ? (
+              <Button
+                size="sm"
+                disabled={!selected || pending}
+                onClick={() => void act(() => confirmTaskConsoleSuggestion(card))}
+              >
+                <Check className="size-3.5" aria-hidden="true" />{' '}
+                {failed
+                  ? t('settings.taskConsole.suggestionRetry', 'Retry dispatch')
+                  : t('settings.taskConsole.suggestionConfirm', 'Confirm dispatch')}
+              </Button>
+            ) : null}
+            {canRecheck ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pending}
+                onClick={() =>
+                  void act(async () => {
+                    if (!(await reconcileTaskConsoleSuggestion(card))) {
+                      setError(
+                        t(
+                          'settings.taskConsole.suggestionNoSafeRecheck',
+                          'No new result allows a safe retry. Check the original task before continuing.'
+                        )
+                      )
+                    }
+                  })
+                }
+              >
+                {t('settings.taskConsole.suggestionRecheck', 'Check dispatch result')}
+              </Button>
             ) : null}
             {card.status === 'dispatched' && card.taskAlias ? (
               <span className="text-muted-foreground">
@@ -204,6 +253,26 @@ export function TaskConsoleSuggestionCard({
           </div>
         </>
       )}
+      {failed && !canEdit ? (
+        <p className="text-muted-foreground">
+          {card.launch?.recovery === 'retry-bound'
+            ? t(
+                'settings.taskConsole.suggestionBoundRetry',
+                'This card is bound to @{{alias}}. Retrying keeps the same task and instructions.',
+                { alias: card.taskAlias ?? card.selectedHandle }
+              )
+            : card.taskAlias
+              ? t(
+                  'settings.taskConsole.suggestionBoundLocked',
+                  'Dispatch is locked to avoid duplicate work. Check @{{alias}} before continuing.',
+                  { alias: card.taskAlias }
+                )
+              : t(
+                  'settings.taskConsole.suggestionUnknownLocked',
+                  'The previous dispatch could not be verified. Check the task list before creating a new suggestion.'
+                )}
+        </p>
+      ) : null}
       {showError ? (
         <p role="alert" className="text-destructive">
           {showError}

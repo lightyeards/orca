@@ -13,6 +13,7 @@ export type SuggestionCandidate = {
   profileId: string | null
   profileUpdatedAt: number | null
   recommended: boolean
+  routeRevision?: string
 }
 
 export type SuggestionVersion = {
@@ -27,12 +28,30 @@ export type SuggestionVersion = {
   status: 'draft' | 'dispatching' | 'dispatched' | 'failed'
   taskAlias?: string
   error?: string
+  launch?: {
+    attempt: number
+    taskId?: string
+    recovery?: 'editable' | 'retry-bound' | 'locked'
+  }
 }
 
 export type TaskConsoleSuggestionCard = SuggestionVersion & {
   groupId: string
   anchorMessageId: string
   attachments: TaskConsoleAttachment[]
+}
+
+export function mayEditTaskConsoleSuggestion(card: SuggestionVersion): boolean {
+  return (
+    card.status === 'draft' || (card.status === 'failed' && card.launch?.recovery === 'editable')
+  )
+}
+
+export function mayConfirmTaskConsoleSuggestion(card: SuggestionVersion): boolean {
+  return (
+    mayEditTaskConsoleSuggestion(card) ||
+    (card.status === 'failed' && card.launch?.recovery === 'retry-bound')
+  )
 }
 
 export function isTaskConsoleSuggestionRecord(message: TaskConsoleMessage): boolean {
@@ -64,7 +83,8 @@ function isCandidate(value: unknown): value is SuggestionCandidate {
     'profileUpdatedAt' in value &&
     (value.profileUpdatedAt === null || typeof value.profileUpdatedAt === 'number') &&
     'recommended' in value &&
-    typeof value.recommended === 'boolean'
+    typeof value.recommended === 'boolean' &&
+    (!('routeRevision' in value) || typeof value.routeRevision === 'string')
   )
 }
 
@@ -89,6 +109,13 @@ export function decodeTaskConsoleSuggestionRecord(
       !Array.isArray(record.candidates) ||
       !record.candidates.every(isCandidate) ||
       !['draft', 'dispatching', 'dispatched', 'failed'].includes(record.status) ||
+      (record.launch !== undefined &&
+        (!record.launch ||
+          !Number.isSafeInteger(record.launch.attempt) ||
+          record.launch.attempt < 1 ||
+          (record.launch.taskId !== undefined && typeof record.launch.taskId !== 'string') ||
+          (record.launch.recovery !== undefined &&
+            !['editable', 'retry-bound', 'locked'].includes(record.launch.recovery)))) ||
       (record.error !== undefined && typeof record.error !== 'string') ||
       (record.taskAlias !== undefined && typeof record.taskAlias !== 'string') ||
       message.id !==

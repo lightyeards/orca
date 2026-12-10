@@ -1,8 +1,18 @@
 import { expect, it } from 'vitest'
 import type { TaskConsoleMessage } from '../../../../shared/task-console/task-console-types'
-import { taskConsoleSuggestionCards } from './task-console-suggestion-records'
+import {
+  mayConfirmTaskConsoleSuggestion,
+  mayEditTaskConsoleSuggestion,
+  taskConsoleSuggestionCards,
+  type SuggestionVersion
+} from './task-console-suggestion-records'
 
-function record(cardId: string, revision: number, prompt: string): TaskConsoleMessage {
+function record(
+  cardId: string,
+  revision: number,
+  prompt: string,
+  state: Pick<SuggestionVersion, 'status' | 'launch'> = { status: 'draft' }
+): TaskConsoleMessage {
   return {
     id: JSON.stringify(['tcg_fixture', 'task-console-suggestion', `${cardId}:${revision}`]),
     groupId: 'tcg_fixture',
@@ -18,7 +28,7 @@ function record(cardId: string, revision: number, prompt: string): TaskConsoleMe
       prompt,
       candidates: [],
       selectedHandle: '',
-      status: 'draft'
+      ...state
     }),
     attachments: [],
     taskId: null,
@@ -36,4 +46,21 @@ it('keeps the newest revision at its original card and ignores a model-authored 
   expect([...cards.keys()]).toEqual([first.id, second.id])
   expect(cards.get(first.id)?.prompt).toBe('Edited one')
   expect(cards.get(second.id)?.prompt).toBe('Original two')
+})
+
+it('keeps legacy failed cards locked, and never grants editing after a task is bound', () => {
+  const approvals = [
+    { status: 'failed' },
+    { status: 'failed', launch: { attempt: 1, recovery: 'retry-bound' } },
+    { status: 'failed', launch: { attempt: 1, recovery: 'editable' } }
+  ] satisfies Pick<SuggestionVersion, 'status' | 'launch'>[]
+  const messages = approvals.map((state, index) => record(String(index), 1, 'Original', state))
+  const cards = [...taskConsoleSuggestionCards(messages).values()]
+  expect(
+    cards.map((card) => [mayEditTaskConsoleSuggestion(card), mayConfirmTaskConsoleSuggestion(card)])
+  ).toEqual([
+    [false, false],
+    [false, true],
+    [true, true]
+  ])
 })

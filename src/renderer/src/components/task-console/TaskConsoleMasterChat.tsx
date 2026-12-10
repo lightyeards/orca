@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useMemo, useRef, useState, type SetStateAction } from 'react'
 import { ClipboardList } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,6 +37,9 @@ function readFileAsDataUrl(file: File): Promise<string> {
   })
 }
 
+type SuggestionDraft = { input: string; attachments: TaskConsoleAttachment[] }
+const EMPTY_SUGGESTION_DRAFT: SuggestionDraft = { input: '', attachments: [] }
+
 export function TaskConsoleMasterChat({
   detail,
   visible
@@ -52,13 +55,12 @@ export function TaskConsoleMasterChat({
   const closeTaskPreview = useTaskConsoleStore((s) => s.closeTaskPreview)
   const flagshipProfileId = useTaskConsoleStore((s) => s.routingConfig.flagshipProfileId)
   const [input, setInput] = useState('')
-  const [suggestionInput, setSuggestionInput] = useState('')
+  const [suggestionDrafts, setSuggestionDrafts] = useState<Record<string, SuggestionDraft>>({})
   const [selectedSuggestionId, setSelectedSuggestionId] = useState<string | null>(null)
   const [flagshipOpen, setFlagshipOpen] = useState(false)
   const [planOpen, setPlanOpen] = useState(false)
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
-  const [suggestionAttachments, setSuggestionAttachments] = useState<TaskConsoleAttachment[]>([])
   const [masterActivity, setMasterActivity] = useState<TaskConsoleMasterActivity | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -89,6 +91,47 @@ export function TaskConsoleMasterChat({
     [messages, selectedSuggestionId]
   )
   const working = activity?.working === true
+  const activeSuggestionId = flagshipOpen ? undefined : selectedSuggestion?.anchorMessageId
+  const activeSuggestionDraft = activeSuggestionId
+    ? (suggestionDrafts[activeSuggestionId] ?? EMPTY_SUGGESTION_DRAFT)
+    : undefined
+  const updateSuggestionDraft = (
+    id: string,
+    update: (draft: SuggestionDraft) => SuggestionDraft
+  ): void => {
+    setSuggestionDrafts((drafts) => {
+      const next = update(drafts[id] ?? EMPTY_SUGGESTION_DRAFT)
+      if (next.input || next.attachments.length > 0) {
+        return { ...drafts, [id]: next }
+      }
+      if (!Object.hasOwn(drafts, id)) {
+        return drafts
+      }
+      const kept = { ...drafts }
+      delete kept[id]
+      return kept
+    })
+  }
+  const setComposerInput = (value: SetStateAction<string>): void => {
+    if (activeSuggestionId) {
+      updateSuggestionDraft(activeSuggestionId, (draft) => ({
+        ...draft,
+        input: typeof value === 'function' ? value(draft.input) : value
+      }))
+    } else {
+      setInput(value)
+    }
+  }
+  const setComposerAttachments = (value: SetStateAction<TaskConsoleAttachment[]>): void => {
+    if (activeSuggestionId) {
+      updateSuggestionDraft(activeSuggestionId, (draft) => ({
+        ...draft,
+        attachments: typeof value === 'function' ? value(draft.attachments) : value
+      }))
+    } else {
+      setAttachments(value)
+    }
+  }
 
   const persistImageFiles = async (files: FileList | File[]): Promise<void> => {
     const api = window.api?.taskConsole
@@ -117,8 +160,7 @@ export function TaskConsoleMasterChat({
         })
       }
     }
-    const update = selectedSuggestion ? setSuggestionAttachments : setAttachments
-    update((prev) => [...prev, ...saved])
+    setComposerAttachments((prev) => [...prev, ...saved])
   }
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>): void => {
@@ -131,7 +173,7 @@ export function TaskConsoleMasterChat({
   const previewTask = previewTaskId ? (tasks.find((t) => t.id === previewTaskId) ?? null) : null
 
   const insertReferenceInComposer = (alias: string): void => {
-    setInput((prev) => (prev.trim() ? `${prev} @${alias} ` : `@ 参考 @${alias}：`))
+    setComposerInput((prev) => (prev.trim() ? `${prev} @${alias} ` : `参考 @${alias}：`))
     textareaRef.current?.focus()
   }
 
@@ -244,8 +286,6 @@ export function TaskConsoleMasterChat({
                 onPreview={openTaskPreview}
                 onJump={openAndFocusTaskTab}
                 onDiscussSuggestion={(card) => {
-                  setSuggestionInput('')
-                  setSuggestionAttachments([])
                   setSelectedSuggestionId(card.anchorMessageId)
                   requestAnimationFrame(() => textareaRef.current?.focus())
                 }}
@@ -259,10 +299,10 @@ export function TaskConsoleMasterChat({
                 group={group}
                 tasks={tasks}
                 key={selectedSuggestion?.id ?? 'master'}
-                input={selectedSuggestion ? suggestionInput : input}
-                setInput={selectedSuggestion ? setSuggestionInput : setInput}
-                attachments={selectedSuggestion ? suggestionAttachments : attachments}
-                setAttachments={selectedSuggestion ? setSuggestionAttachments : setAttachments}
+                input={activeSuggestionDraft?.input ?? input}
+                setInput={setComposerInput}
+                attachments={activeSuggestionDraft?.attachments ?? attachments}
+                setAttachments={setComposerAttachments}
                 persistImageFiles={persistImageFiles}
                 textareaRef={textareaRef}
                 onOpenFlagship={() => setFlagshipOpen(true)}

@@ -20,7 +20,8 @@ export class TaskConsolePlannedSendBlocked extends Error {}
 export function decideTaskConsolePlannedSend(
   history: SendHistory,
   task: TaskIdentity,
-  attempt: number
+  attempt: number,
+  options: { retryAcceptedFailure?: boolean } = {}
 ): { kind: 'already-sent' } | { kind: 'send'; key: string } {
   if (!Number.isSafeInteger(attempt) || attempt < 1 || attempt > 100) {
     throw new TaskConsolePlannedSendBlocked('无效的计划派发重试次数。')
@@ -42,7 +43,7 @@ export function decideTaskConsolePlannedSend(
     const current = byId.get(key)
     const queued = history.queuedMessages?.find(({ messageId }) => messageId === key)
     if (queued?.state === 'waiting') {
-      if (index === attempt) {
+      if (index === attempt || options.retryAcceptedFailure === false) {
         return { kind: 'already-sent' }
       }
       throw new TaskConsolePlannedSendBlocked('前次指令仍在队列中，不能启动重试。')
@@ -51,7 +52,7 @@ export function decideTaskConsolePlannedSend(
       throw new TaskConsolePlannedSendBlocked('前次指令已退回队列，请先在原任务会话处理。')
     }
     if (current?.dispatchState === 'accepted') {
-      if (index === attempt) {
+      if (index === attempt || options.retryAcceptedFailure === false) {
         return { kind: 'already-sent' }
       }
       const terminal = latest?.turn

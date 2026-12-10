@@ -1188,7 +1188,7 @@
       "workspaceUnassigned": "Unassigned",
       "workspaceStartingSession": "Starting session…",
       "planDraftDiscardStale": "Cannot discard a changed or confirmed draft.",
-      "planDraftRevision": "Draft version {{revision}}. Save changes before confirming the full plan. Creating a draft does not create tasks.",
+      "planDraftRevision": "Draft version {{revision}}. Confirm to dispatch the edits shown here. Saving a draft does not create tasks.",
       "planTaskNumber": "Task {{number}}",
       "planRemoveTask": "Remove task {{number}}",
       "planDescriptionLabel": "Task {{number}} details",
@@ -1265,7 +1265,14 @@
       "suggestionFeedToMaster": "You → Master ({{agent}})",
       "suggestionFeedToTask": "You → @{{alias}}",
       "suggestionFeedJump": "Go to {{alias}}",
-      "previewInputRequested": "{{agent}} is asking for your input"
+      "previewInputRequested": "{{agent}} is asking for your input",
+      "suggestionRetry": "Retry dispatch",
+      "suggestionBoundRetry": "This card is bound to @{{alias}}. Retrying keeps the same task and instructions.",
+      "suggestionBoundLocked": "Dispatch is locked to avoid duplicate work. Check @{{alias}} before continuing.",
+      "suggestionUnknownLocked": "The previous dispatch could not be verified. Check the task list before creating a new suggestion.",
+      "suggestionNoSafeRecheck": "No new result allows a safe retry. Check the original task before continuing.",
+      "suggestionRecheck": "Check dispatch result",
+      "planPresetsUnavailable": "Waiting for available presets"
     },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",

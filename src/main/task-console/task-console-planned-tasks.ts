@@ -10,6 +10,8 @@ import type {
 import type { TaskConsoleStore } from './task-console-db'
 import { mapTask, type TaskRow } from './task-console-db-schema'
 
+const SUGGESTION_DISPATCH_KEY = /^suggestion:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
+
 function plannedTaskId(groupId: string, dispatchKey: string): string {
   return `tct_plan_${createHash('sha256')
     .update(JSON.stringify([groupId, dispatchKey]))
@@ -84,9 +86,10 @@ export function taskConsolePlannedTasks(
       task.groupId !== input.groupId ||
       task.profileId !== (input.profileId ?? null) ||
       task.agent !== input.agent ||
+      task.taskKind !== (input.taskKind ?? 'work') ||
       task.prompt !== input.prompt
     ) {
-      throw new Error('此编排条目已绑定其他任务，停止以免重复派发。')
+      throw new Error('此派发请求已绑定其他任务，停止以免重复派发。')
     }
     return task
   }
@@ -96,7 +99,8 @@ export function taskConsolePlannedTasks(
     id: string,
     aliases: string[]
   ): TaskConsoleTask {
-    if (!input.profileId || !input.alias || !/^[a-z0-9_-]+$/.test(input.alias)) {
+    const identifiedSuggestion = SUGGESTION_DISPATCH_KEY.test(input.dispatchKey ?? '')
+    if ((!input.profileId && !identifiedSuggestion) || !/^[a-z0-9_-]+$/.test(input.alias)) {
       throw new Error('编排任务需要有效的 Agent 预设。')
     }
     let alias = input.alias

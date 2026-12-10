@@ -31,7 +31,9 @@ function requireIsolatedWorktree(group: TaskConsoleGroup, worktree: Worktree): v
 export async function worktreeForTask(
   group: TaskConsoleGroup,
   task: TaskConsoleTask,
-  key?: string
+  key?: string,
+  requireIsolation = true,
+  allowUnprovenFolderCreation = true
 ) {
   const api = window.api.worktrees
   const suffix = key ? stableHex(JSON.stringify([group.id, key])).slice(0, 24) : undefined
@@ -47,19 +49,26 @@ export async function worktreeForTask(
     if (!catalog.authoritative) {
       throw new Error('无法可靠核对计划工作区，已停止派发，避免重复创建。')
     }
-    const matches = catalog.worktrees.filter(
-      (tree) =>
-        (branchName
-          ? worktreeBranch(tree.branch) === branchName
-          : tree.comment === marker || tree.displayName === displayName) && !tree.isMainWorktree
+    const matches = catalog.worktrees.filter((tree) =>
+      branchName
+        ? worktreeBranch(tree.branch) === branchName
+        : tree.comment === marker || tree.displayName === displayName || tree.id === task.worktreeId
     )
     if (matches.length) {
       const [match] = matches
+      const exactFolderBinding =
+        !requireIsolation &&
+        !branchName &&
+        task.worktreeId === match.id &&
+        task.worktreePath !== null &&
+        normalizeRuntimePathForComparison(task.worktreePath) ===
+          normalizeRuntimePathForComparison(match.path)
       if (
         matches.length !== 1 ||
         match.ownership !== 'orca-managed' ||
         match.comment !== marker ||
         match.isArchived ||
+        (match.isMainWorktree && !exactFolderBinding) ||
         (task.worktreeId !== null && match.id !== task.worktreeId) ||
         (task.worktreePath !== null &&
           normalizeRuntimePathForComparison(match.path) !==
@@ -67,11 +76,13 @@ export async function worktreeForTask(
       ) {
         throw new Error('找到无法确认归属的计划工作区，已停止派发。')
       }
-      requireIsolatedWorktree(group, match)
+      if (requireIsolation) {
+        requireIsolatedWorktree(group, match)
+      }
       return match
     }
-    if (task.worktreeId !== null) {
-      throw new Error('原任务的 Worktree 已不可用，不会为同一任务另建目录。')
+    if (task.worktreeId !== null || (!branchName && !allowUnprovenFolderCreation)) {
+      throw new Error('无法证明原任务的工作区归属，不会为同一任务另建目录。')
     }
     const result = await api.create({
       repoId: group.repoId,
@@ -88,11 +99,14 @@ export async function worktreeForTask(
     })
     if (
       (branchName && worktreeBranch(result.worktree.branch) !== branchName) ||
-      result.worktree.comment !== marker
+      result.worktree.comment !== marker ||
+      result.worktree.isMainWorktree
     ) {
       throw new Error('工作区没有返回该计划的确切身份，已停止派发。')
     }
-    requireIsolatedWorktree(group, result.worktree)
+    if (requireIsolation) {
+      requireIsolatedWorktree(group, result.worktree)
+    }
     return result.worktree
   }
 

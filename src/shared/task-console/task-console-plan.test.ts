@@ -47,6 +47,42 @@ const rows = [
 ]
 
 describe('task-console plan confirmation and execution invariants', () => {
+  it('extracts a single fenced or inline plan without treating escaped delimiters as structure', () => {
+    const encoded = JSON.stringify([
+      { ...rows[0], description: 'Inspect [x] and "}" for \\ paths' }
+    ])
+    const expectedDescription = 'Inspect [x] and "}" for \\ paths'
+    expect(
+      parseTaskConsolePlanOutput(
+        `Intro [note] [1].\n\n\`\`\`json\n{"tasks":${encoded}}\n\`\`\`\nDone.`
+      )[0]?.description
+    ).toBe(expectedDescription)
+    expect(parseTaskConsolePlanOutput(`Intro. ${encoded} Done.`)[0]?.description).toBe(
+      expectedDescription
+    )
+    expect(() =>
+      parseTaskConsolePlanOutput(`Before\n\`\`\`json\n${encoded}\n\`\`\`\nAlternate ${encoded}`)
+    ).toThrow('多份 JSON 清单')
+    expect(() => parseTaskConsolePlanOutput(`Intro. {"tasks":${encoded},"unsafe":true}`)).toThrow(
+      '只能包含 tasks 字段'
+    )
+  })
+
+  it('confirms the visible edits without admitting a stale or invalid draft', () => {
+    const plan = createTaskConsolePlan('plan1', rows)
+    const shown = taskConsolePlanProfileSnapshots([preset])
+    const edited = [{ ...rows[0], description: 'Reviewed new requirements' }, rows[1]]
+    expect(() => confirmTaskConsolePlan(plan, 0, [preset], shown, edited)).toThrow('版本已变化')
+    expect(() =>
+      confirmTaskConsolePlan(plan, 1, [preset], shown, [{ ...rows[0], acceptance: '' }])
+    ).toThrow('请填写任务描述、Agent 预设和验收条件')
+    expect(plan.rows[0]?.description).toBe('Build')
+    expect(plan.confirmed).toBeNull()
+    const confirmed = confirmTaskConsolePlan(plan, 1, [preset], shown, edited)
+    expect(confirmed.confirmed?.revision).toBe(2)
+    expect(confirmed.confirmed?.rows[0]?.description).toBe('Reviewed new requirements')
+  })
+
   it('rejects cycles and unrecognized model-supplied fields without admitting a draft', () => {
     expect(() =>
       parseTaskConsolePlanOutput(JSON.stringify([{ ...rows[0], dependsOn: ['review'] }, rows[1]]))

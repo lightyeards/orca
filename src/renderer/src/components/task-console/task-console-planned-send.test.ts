@@ -60,3 +60,31 @@ describe('planned send recovery', () => {
     ).toThrow(/不会自动重发/)
   })
 })
+
+it('retries a rejected suggestion but never repeats an accepted or unknown suggestion', () => {
+  const suggestion = { retryAcceptedFailure: false }
+  expect(
+    decideTaskConsolePlannedSend(
+      { ...empty, submissions: [submission('rejected')] },
+      task,
+      2,
+      suggestion
+    )
+  ).toEqual({ kind: 'send', key: second })
+  expect(
+    decideTaskConsolePlannedSend(
+      { ...empty, submissions: [submission('accepted')] },
+      task,
+      2,
+      suggestion
+    )
+  ).toEqual({ kind: 'already-sent' })
+  expect(() =>
+    decideTaskConsolePlannedSend(
+      { ...empty, submissions: [submission('unknown')] },
+      task,
+      2,
+      suggestion
+    )
+  ).toThrow(/不会自动重发/)
+})
