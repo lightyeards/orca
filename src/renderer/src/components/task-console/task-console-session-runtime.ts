@@ -66,6 +66,7 @@ export async function createTaskConsoleSession(params: {
   ccSwitchProviderId?: string
   requestWriteApproval?: boolean
   replyOnly?: boolean
+  discussion?: boolean
   stableSessionKey?: string
 }): Promise<{ sessionId: string; effort: string }> {
   const { profile } = params
@@ -99,7 +100,8 @@ export async function createTaskConsoleSession(params: {
   const sessionId = taskConsoleSessionIdForOperation(
     params.stableSessionKey,
     needsBinding,
-    params.replyOnly === true
+    params.replyOnly === true,
+    params.discussion === true
   )
   const effort = await resolveTaskConsoleLaunchEffort({ ...params, overrides })
   const options = {

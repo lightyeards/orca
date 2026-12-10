@@ -1,5 +1,15 @@
 export const TASK_CONSOLE_ENV_SESSION_PREFIX = 'tc-env-'
 export const TASK_CONSOLE_REVIEW_SESSION_PREFIX = 'tc-review-'
+export const TASK_CONSOLE_DISCUSSION_SESSION_PREFIX = `${TASK_CONSOLE_REVIEW_SESSION_PREFIX}discussion-`
+
+export function isTaskConsoleDiscussionSessionId(sessionId: string): boolean {
+  return (
+    sessionId.startsWith(TASK_CONSOLE_DISCUSSION_SESSION_PREFIX) ||
+    sessionId.startsWith(
+      `${TASK_CONSOLE_ENV_SESSION_PREFIX}${TASK_CONSOLE_DISCUSSION_SESSION_PREFIX}`
+    )
+  )
+}
 
 export function isTaskConsoleReviewSessionId(sessionId: string): boolean {
   return (
