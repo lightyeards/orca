@@ -461,6 +461,7 @@
       "distillBudgetDetailed": "详细（1,500）",
       "distillBudgetWarning": "部分相关材料可能超过预算。请检查提炼内容，或提高预算后重新提炼。",
       "distillCancel": "取消",
+      "distillCommand": "提炼上下文（@distill）",
       "distillConfirm": "确认并发送",
       "distillContext": "将发送的上下文",
       "distillEstimate": "历史 Token 估算：{{before}} → {{after}}。检查 {{reviewed}} 条消息，引用 {{cited}} 条。",

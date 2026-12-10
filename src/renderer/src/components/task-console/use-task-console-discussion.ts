@@ -129,9 +129,8 @@ export function useTaskConsoleDiscussion(
               : previous
           )
         }
-      } finally {
-        abort.current = null
       }
+      abort.current = null
       await flush()
     })
   }

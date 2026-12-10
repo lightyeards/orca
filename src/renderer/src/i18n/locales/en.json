@@ -1234,6 +1234,7 @@
       "distillBudgetDetailed": "Detailed (1,500)",
       "distillBudgetWarning": "Some relevant material may not fit. Review the excerpt or increase the budget and prepare it again.",
       "distillCancel": "Cancel",
+      "distillCommand": "Prepare context (@distill)",
       "distillConfirm": "Confirm and send",
       "distillContext": "Context to send",
       "distillEstimate": "Estimated history tokens: {{before}} → {{after}}. Reviewed {{reviewed}} messages, cited {{cited}}.",

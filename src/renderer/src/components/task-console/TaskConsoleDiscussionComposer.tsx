@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { FilePlus2, ImagePlus, X } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type {
@@ -42,7 +42,7 @@ export function TaskConsoleDiscussionComposer({
   const inputDisabled = Boolean(busy || persistenceError || addingMaterials)
   const pending = topic.pending?.state === 'sending' || topic.pending?.state === 'unknown'
   const card = topic.card?.state !== 'sent' ? topic.card : null
-  async function addMaterials(files: readonly File[], images: boolean): Promise<void> {
+  function addMaterials(files: readonly File[], images: boolean): void {
     if (!topic || inputDisabled || !files.length) {
       return
     }
@@ -54,64 +54,16 @@ export function TaskConsoleDiscussionComposer({
     }
     const id = topic.id
     setAddingMaterials(true)
-    try {
-      if (images) {
-        const attachments: TaskConsoleAttachment[] = []
-        for (const file of files) {
-          if (!file.type.startsWith('image/') || file.size > 8 * 1024 * 1024) {
-            throw new Error(
-              t('settings.taskConsole.discussionImageLimit', 'Select images up to 8 MiB each.')
-            )
-          }
-          const record = await window.api.taskConsole.saveAttachment({
-            groupId: group.id,
-            fileName: file.name,
-            mimeType: file.type,
-            base64Data: await imageData(file)
-          })
-          const { previewDataUrl: _preview, ...reference } = record
-          attachments.push(reference)
-        }
+    void readDiscussionMaterials(group.id, files, images, t)
+      .then((materials) => {
         edit(id, (previous) => ({
           ...previous,
-          attachments: [...previous.attachments, ...attachments]
+          attachments: [...previous.attachments, ...materials.attachments],
+          references: [...previous.references, ...materials.references]
         }))
-      } else {
-        const references: DiscussionTopic['references'] = []
-        for (const file of files) {
-          if (file.size > FLAGSHIP_MAX_FILE_SIZE) {
-            throw new Error(
-              t(
-                'settings.taskConsole.flagshipFileSize',
-                '{{name}} exceeds 16 KB. Paste the relevant excerpt into Test evidence.',
-                { name: file.name }
-              )
-            )
-          }
-          const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-          if (text.includes('\0')) {
-            throw new Error(
-              t('settings.taskConsole.flagshipNotText', '{{name}} cannot be previewed as text.', {
-                name: file.name
-              })
-            )
-          }
-          references.push({
-            id: discussionOperationId(),
-            label: file.name,
-            text: `${file.name}\n\n${text}`
-          })
-        }
-        edit(id, (previous) => ({
-          ...previous,
-          references: [...previous.references, ...references]
-        }))
-      }
-    } catch (reason) {
-      discussion.setError(String(reason))
-    } finally {
-      setAddingMaterials(false)
-    }
+      })
+      .catch((reason: unknown) => discussion.setError(String(reason)))
+      .finally(() => setAddingMaterials(false))
   }
 
   function submitInput(): void {
@@ -184,7 +136,7 @@ export function TaskConsoleDiscussionComposer({
             )
             if (images.length) {
               event.preventDefault()
-              void addMaterials(images, true)
+              addMaterials(images, true)
             }
           }}
         >
@@ -257,11 +209,11 @@ export function TaskConsoleDiscussionComposer({
             <MaterialPicker
               image
               disabled={inputDisabled}
-              onAdd={(files) => void addMaterials(files, true)}
+              onAdd={(files) => addMaterials(files, true)}
             />
             <MaterialPicker
               disabled={inputDisabled}
-              onAdd={(files) => void addMaterials(files, false)}
+              onAdd={(files) => addMaterials(files, false)}
             />
             <Button
               type="button"
@@ -277,7 +229,7 @@ export function TaskConsoleDiscussionComposer({
                 }))
               }
             >
-              @distill
+              {t('settings.taskConsole.distillCommand', 'Prepare context (@distill)')}
             </Button>
             <Button
               type="submit"
@@ -337,4 +289,55 @@ function MaterialPicker({
       </Button>
     </>
   )
+}
+
+async function readDiscussionMaterials(
+  groupId: string,
+  files: readonly File[],
+  images: boolean,
+  t: Translate
+): Promise<Pick<DiscussionTopic, 'attachments' | 'references'>> {
+  const attachments: TaskConsoleAttachment[] = []
+  const references: DiscussionTopic['references'] = []
+  for (const file of files) {
+    if (images) {
+      if (!file.type.startsWith('image/') || file.size > 8 * 1024 * 1024) {
+        throw new Error(
+          t('settings.taskConsole.discussionImageLimit', 'Select images up to 8 MiB each.')
+        )
+      }
+      const { previewDataUrl: _preview, ...reference } =
+        await window.api.taskConsole.saveAttachment({
+          groupId,
+          fileName: file.name,
+          mimeType: file.type,
+          base64Data: await imageData(file)
+        })
+      attachments.push(reference)
+      continue
+    }
+    if (file.size > FLAGSHIP_MAX_FILE_SIZE) {
+      throw new Error(
+        t(
+          'settings.taskConsole.flagshipFileSize',
+          '{{name}} exceeds 16 KB. Paste the relevant excerpt into Test evidence.',
+          { name: file.name }
+        )
+      )
+    }
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+    if (text.includes('\0')) {
+      throw new Error(
+        t('settings.taskConsole.flagshipNotText', '{{name}} cannot be previewed as text.', {
+          name: file.name
+        })
+      )
+    }
+    references.push({
+      id: discussionOperationId(),
+      label: file.name,
+      text: `${file.name}\n\n${text}`
+    })
+  }
+  return { attachments, references }
 }

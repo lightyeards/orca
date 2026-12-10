@@ -71,20 +71,17 @@ function DiscussionReferenceForm({
   const [error, setError] = useState(false)
   const validTopic = topic === NEW_TOPIC || topics.some(({ id }) => id === topic)
 
-  async function loadGitReference() {
+  function loadGitReference(): void {
     setGitError(false)
     setLoadingGit(true)
-    try {
-      const raw = await window.api.taskConsole.readReviewMaterials({
+    void window.api.taskConsole
+      .readReviewMaterials({
         groupId: reference.groupId,
         taskIds: [reference.taskId]
       })
-      setGit(discussionGitReference(raw, reference))
-    } catch {
-      setGitError(true)
-    } finally {
-      setLoadingGit(false)
-    }
+      .then((raw) => setGit(discussionGitReference(raw, reference)))
+      .catch(() => setGitError(true))
+      .finally(() => setLoadingGit(false))
   }
 
   return (
@@ -215,7 +212,7 @@ function DiscussionReferenceForm({
                   variant="outline"
                   size="sm"
                   disabled={loadingGit}
-                  onClick={() => void loadGitReference()}
+                  onClick={loadGitReference}
                 >
                   {loadingGit
                     ? t('settings.taskConsole.handoffLoadingGit', 'Reading Git reference…')
