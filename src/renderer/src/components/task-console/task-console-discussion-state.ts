@@ -3,6 +3,7 @@ import { createStructuredAgentSessionOperationId } from '../../../../shared/agen
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { DiscussionRoute } from './task-console-discussion-runtime'
 import { discussionStateSchema } from './task-console-discussion-schema'
+import type { DiscussionFork } from './task-console-discussion-fork'
 import type { TaskConsoleDistillation } from './task-console-distill'
 
 export type DiscussionEpoch = {
@@ -35,6 +36,7 @@ export type DiscussionSubmission = {
 export type DiscussionTopic = {
   id: string
   title: string
+  fork?: DiscussionFork
   draft: string
   attachments: TaskConsoleAttachment[]
   references: { id: string; label: string; text: string }[]
@@ -130,6 +132,7 @@ export function changeDiscussionSelection(
     topic.selection?.profileId === selection.profileId && topic.selection.model === selection.model
   return {
     ...topic,
+    ...(topic.fork && !unchanged ? { fork: { ...topic.fork, carryContext: false } } : {}),
     selection,
     activeEpochId: restoreEpochId ?? (unchanged ? topic.activeEpochId : null),
     draft:

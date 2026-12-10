@@ -22,6 +22,7 @@ export function discussionJournalMessages(
   text: string
   completed: boolean
   shortened: boolean
+  observedAt: number
 }[] {
   const questionByJournalId = new Map<string, string>()
   for (const [key, question] of Object.entries(displayQuestions)) {
@@ -63,6 +64,7 @@ export function discussionJournalMessages(
       ? [
           {
             id: itemId,
+            observedAt: item.observedAt,
             role: body.role,
             text,
             completed:

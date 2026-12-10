@@ -12,6 +12,7 @@ import {
 } from './task-console-discussion-history'
 import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
 import { stopDiscussionTurn } from './task-console-discussion-runtime'
+import { DiscussionMessageForkMenu } from './TaskConsoleDiscussionFork'
 import { DiscussionToTaskButton } from './TaskConsoleDiscussionHandoff'
 import type { DiscussionTaskDraft } from './task-console-discussion-handoff'
 import type { DiscussionSubmission } from './task-console-discussion-state'
@@ -28,6 +29,7 @@ export function TaskConsoleDiscussionTranscript({
   pending,
   onReceipt,
   onTransfer,
+  onFork,
   onError
 }: {
   sessionId: string
@@ -41,6 +43,7 @@ export function TaskConsoleDiscussionTranscript({
   pending?: DiscussionSubmission | null
   onReceipt?: (key: string, state: 'accepted' | 'rejected', reason?: string) => void
   onTransfer: (draft: DiscussionTaskDraft) => void
+  onFork?: (messageId: string) => void
   onError: (message: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -128,14 +131,19 @@ export function TaskConsoleDiscussionTranscript({
               )}
             </p>
           ) : null}
-          {role === 'assistant' && completed && !shortened ? (
-            <DiscussionToTaskButton
-              groupId={groupId}
-              discussionId={topicId}
-              messageId={id}
-              content={text}
-              onTransfer={onTransfer}
-            />
+          {completed && !shortened && (onFork || role === 'assistant') ? (
+            <div className="flex items-center gap-1">
+              {role === 'assistant' ? (
+                <DiscussionToTaskButton
+                  groupId={groupId}
+                  discussionId={topicId}
+                  messageId={id}
+                  content={text}
+                  onTransfer={onTransfer}
+                />
+              ) : null}
+              {onFork ? <DiscussionMessageForkMenu onFork={() => onFork(id)} /> : null}
+            </div>
           ) : null}
         </article>
       ))}

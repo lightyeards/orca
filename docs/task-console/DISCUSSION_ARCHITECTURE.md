@@ -22,3 +22,9 @@ The previous flagship topics are read from their original records and visible un
 - From a task's details, use **Reference in discussion**, choose which material to keep, and choose an existing or new discussion. Nothing calls a model at transfer. Git references identify the scoped branch and commits, and expose selected repository-relative paths. Raw logs and patches are not included automatically; review and paste the specific excerpt if needed. Both brief model outputs and manually supplied excerpts are filtered for common credential patterns, but still review what you send.
 
 These handoffs do not share underlying session IDs, input drafts, entire histories, or unrelated task records.
+
+## Branching a discussion
+
+Open the **…** menu on a finished message and choose **Branch into new chat**. Orca opens a new discussion with a text snapshot ending at that message. The source discussion, session, and unsent draft stay unchanged. Creating the branch does not call a model or create a Git branch or Worktree.
+
+If you continue with the same model and provider, the first ordinary send includes text from the source model session up to your branch point. Other model sessions are shown for reference only. You can choose **Continue without copied context**, or switch models to keep the new send clean. To pass selected context to a different model, use `@distill` and confirm the result. Attachments are not copied or resent automatically. Oversize or unavailable source text produces an explicit message rather than a silently truncated branch.

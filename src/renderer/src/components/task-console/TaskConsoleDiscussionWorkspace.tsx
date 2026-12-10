@@ -4,6 +4,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { TaskConsoleGroup } from '../../../../shared/task-console/task-console-types'
 import { useTaskConsoleStore } from './task-console-store'
+import { DiscussionForkHistory } from './TaskConsoleDiscussionFork'
+import { forkCopiedDiscussionHistory, readDiscussionFork } from './task-console-discussion-fork'
+import { newDiscussionTopic } from './task-console-discussion-state'
 import { TaskConsoleDiscussionTranscript } from './TaskConsoleDiscussionTranscript'
 import { TaskConsoleDiscussionComposer } from './TaskConsoleDiscussionComposer'
 import { TaskConsoleDiscussionToolbar } from './TaskConsoleDiscussionToolbar'
@@ -69,6 +72,43 @@ export function TaskConsoleDiscussionWorkspace({
     setLegacyId(null)
     stage((current) => ({ ...current, activeId: id }))
     discussion.setError('')
+  }
+
+  function forkFromMessage(epochId: string | null, messageId: string): void {
+    if (!topic || persistenceError) {
+      return
+    }
+    discussion.run('checking', async () => {
+      const fork = epochId
+        ? await readDiscussionFork(topic, epochId, messageId)
+        : forkCopiedDiscussionHistory(topic, messageId)
+      const newTopic = {
+        ...newDiscussionTopic(
+          t('settings.taskConsole.discussionForkTitle', '{{title}} (branch)', {
+            title: topic.title.slice(0, 80)
+          })
+        ),
+        selection: { profileId: fork.route.profileId, model: fork.route.model },
+        fork
+      }
+      stage((current) => {
+        const next = {
+          ...current,
+          activeId: current.activeId === topic.id ? newTopic.id : current.activeId,
+          topics: [...current.topics, newTopic]
+        }
+        if (new TextEncoder().encode(JSON.stringify(next)).length > 1024 * 1024) {
+          throw new Error(
+            t(
+              'settings.taskConsole.discussionForkStorageFull',
+              'There is not enough room to save this copied history. Branch from an earlier message.'
+            )
+          )
+        }
+        return next
+      })
+      await discussion.flush()
+    })
   }
 
   return (
@@ -175,6 +215,32 @@ export function TaskConsoleDiscussionWorkspace({
               onManage={() => setRename({ id: topic.id, title: topic.title })}
             />
             <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-4">
+              {topic.fork ? (
+                <DiscussionForkHistory
+                  fork={topic.fork}
+                  onFork={
+                    discussion.busy || persistenceError
+                      ? undefined
+                      : (messageId) => forkFromMessage(null, messageId)
+                  }
+                  showCarry={
+                    topic.fork.carryContext && !topic.epochs.some(({ started }) => started)
+                  }
+                  locked={Boolean(
+                    discussion.busy ||
+                    persistenceError ||
+                    topic.pending?.state === 'sending' ||
+                    topic.pending?.state === 'unknown'
+                  )}
+                  onDropContext={() =>
+                    edit(topic.id, (previous) =>
+                      previous.fork
+                        ? { ...previous, fork: { ...previous.fork, carryContext: false } }
+                        : previous
+                    )
+                  }
+                />
+              ) : null}
               {topic.epochs.map((segment) =>
                 segment.sessionId ? (
                   <TaskConsoleDiscussionTranscript
@@ -191,11 +257,16 @@ export function TaskConsoleDiscussionWorkspace({
                       discussion.observeDelivery(topic.id, key, status, reason)
                     }
                     onTransfer={onTransfer}
+                    onFork={
+                      discussion.busy || persistenceError
+                        ? undefined
+                        : (messageId) => forkFromMessage(segment.id, messageId)
+                    }
                     onError={discussion.setError}
                   />
                 ) : null
               )}
-              {topic.epochs.length === 0 ? (
+              {topic.epochs.length === 0 && !topic.fork ? (
                 <p className="p-4 text-sm text-muted-foreground">
                   {t(
                     'settings.taskConsole.discussionStarter',

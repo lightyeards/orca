@@ -19,3 +19,9 @@ Use the feature branch on your Windows machine with an isolated test profile and
 | D13 | Repeat all existing orchestration cases from the [Windows orchestration checklist](WINDOWS_ORCHESTRATION_ACCEPTANCE.md).                                          | Suggest, auto, plan, manual dispatch, follow-up, folder dispatch, approval, dependency, artifact, recovery and review/merge behavior remain intact.                                        |
 
 Record the branch and commit, Windows/Orca versions, each Harness and actual model used, observed request counts if available, and pass/fail/unverified for each case. Review the clean-session result by observing native session identity or request logs, not only by asking a model to name a passphrase. Never include live API keys, full private prompts, or unrelated workspace files in the report.
+
+### Branching a message
+
+1. In a discussion, send two messages and wait for both replies. From the first reply's **…** menu, select **Branch into new chat**. The new topic shows the prefix through the first reply, not the later turn, and the source topic is unchanged. Verify that creating the branch calls no model.
+2. Continue the branch with the original model. Verify that the first request contains only the source session text through the chosen message, and that the second request does not inject the history again. In a new branch, select another model or **Continue without copied context** before sending, and verify that the copied text stays visible but is not sent.
+3. Restart Orca and reopen the branch. Its copied text remains accessible, and `@distill` can prepare it for explicit cross-model sharing.

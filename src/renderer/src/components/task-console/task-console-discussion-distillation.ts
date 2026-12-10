@@ -15,7 +15,9 @@ export async function prepareDiscussionDistillation(
   profileId: string | undefined,
   signal: AbortSignal
 ) {
-  const messages: ReturnType<typeof discussionSources> = []
+  const messages: ReturnType<typeof discussionSources> = (topic.fork?.messages ?? []).map(
+    (message) => ({ ...message, completed: true, shortened: false, observedAt: 0 })
+  )
   for (const segment of topic.epochs) {
     signal.throwIfAborted()
     if (segment.sessionId) {

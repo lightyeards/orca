@@ -224,12 +224,12 @@ export function useTaskConsoleDiscussion(
       }
       const segment: DiscussionEpoch =
         card || !epoch ? { id: discussionOperationId(), route, sessionId: null } : epoch
-      const { question, text, attachments } = buildDiscussionEnvelope(topic, cardMode, card)
+      const { question, text, attachments } = buildDiscussionEnvelope(topic, cardMode, card, route)
       const key = discussionOperationId()
       const readyCard = card ? { ...card, state: 'draft' as const } : null
       edit(topic.id, (previous) => {
-        if (card && previous.card !== card) {
-          throw new Error('确认卡已改变。请检查后再发送。')
+        if ((card && previous.card !== card) || previous.fork !== topic.fork) {
+          throw new Error('发送材料已改变。请检查后再发送。')
         }
         const prepared = readyCard ? { ...previous, card: readyCard } : previous
         const reserved = reserveDiscussionSubmission(

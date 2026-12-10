@@ -9,6 +9,21 @@ const route = z.object({
   revision: z.string()
 })
 
+const fork = z.object({
+  sourceTitle: z.string(),
+  sourceTopicId: z.string(),
+  anchorId: z.string(),
+  route,
+  messages: z.array(
+    z.object({
+      id: z.string(),
+      role: z.enum(['user', 'assistant']),
+      text: z.string(),
+      sameSession: z.boolean()
+    })
+  ),
+  carryContext: z.boolean()
+})
 const epoch = z
   .object({
     id: z.string(),
@@ -42,6 +57,7 @@ const topic = z
   .object({
     id: z.string(),
     title: z.string(),
+    fork: fork.optional(),
     draft: z.string(),
     attachments: z.array(
       z.object({
