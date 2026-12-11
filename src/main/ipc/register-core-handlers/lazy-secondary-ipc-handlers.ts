@@ -87,6 +87,22 @@ export const TASK_CONSOLE_IPC_CHANNELS = [
   'taskConsole:readReviewMaterials'
 ] as const
 
+export const GOOGLE_SETUP_IPC_CHANNELS = [
+  'googleSetup:pickClientFile',
+  'googleSetup:saveAppFile',
+  'googleSetup:watchDownloads',
+  'googleSetup:stopWatchingDownloads',
+  'googleSetup:findDownloadedKey'
+] as const
+
+export const SLACK_HAND_OFF_IPC_CHANNELS = ['slackHandOff:redeem'] as const
+
+export const AVATAR_GENERATION_IPC_CHANNELS = [
+  'avatarGeneration:capability',
+  'avatarGeneration:generate',
+  'avatarGeneration:cancel'
+] as const
+
 export function registerLazySecondaryIpcHandlers(
   store: Store,
   stats: StatsCollector,
@@ -127,5 +143,18 @@ export function registerLazySecondaryIpcHandlers(
   registerLazyIpcHandleGroup(TASK_CONSOLE_IPC_CHANNELS, async (ipc) => {
     const { registerTaskConsoleHandlers } = await import('../task-console')
     registerTaskConsoleHandlers(ipc)
+  })
+  registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
+    const { registerGoogleSetupHandlers } = await import('../google-setup')
+    registerGoogleSetupHandlers(ipc)
+  })
+  registerLazyIpcHandleGroup(SLACK_HAND_OFF_IPC_CHANNELS, async (ipc) => {
+    const { registerSlackHandOffHandlers } = await import('../slack-hand-off')
+    registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
+  })
+  registerLazyIpcHandleGroup(AVATAR_GENERATION_IPC_CHANNELS, async (ipc) => {
+    const { registerAvatarGenerationHandlers } =
+      await import('../../avatar-generation/avatar-generation-ipc')
+    registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
   })
 }
