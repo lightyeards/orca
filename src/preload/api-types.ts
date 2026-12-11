@@ -1,3 +1,4 @@
+import type { TaskConsolePreloadApi } from './api/task-console/task-console-api'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -177,6 +178,7 @@ export type PreloadApi = {
   docPreview: DocPreviewApi['docPreview']
   stats: StatsApi
   memory: MemoryApi
+  taskConsole: TaskConsolePreloadApi
   claudeUsage: ClaudeUsageApi
   codexUsage: CodexUsageApi
   openCodeUsage: OpenCodeUsageApi

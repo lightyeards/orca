@@ -5,6 +5,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'foreign-sqlite-reader-entry',
   'agent-identity-worker-entry',
   'bots-db-worker-entry',
+  'task-console-storage-worker-entry',
   'orchestration-reader-entry',
   'session-search-worker-entry',
   'journal-sql-worker-entry',
@@ -24,6 +25,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'claude-conversation-fork-worker-entry',
   'claude-profile-setup-worker-entry',
   'google-pdf-text-worker-entry',
+  'cdp-screenshot-stitch-worker-entry',
   ...(['backup', 'writer'] as const).map((kind) => `profile-state-${kind}-worker-entry` as const),
   'plugin-source-transpile-worker-entry',
   'worktree-catalog-worker-entry'

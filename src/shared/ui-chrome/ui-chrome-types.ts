@@ -137,5 +137,6 @@ export type TopLevelView =
   | 'space'
   | 'skills'
   | 'plugins'
+  | 'task-console'
   | 'artifacts'
   | 'mobile'

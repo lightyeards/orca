@@ -1,7 +1,9 @@
 import { basename, dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { Worker, type WorkerOptions } from 'node:worker_threads'
-import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import {
+  isBunCompiledExecutable,
+  isBunVirtualPath
+} from '../../shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
 import type { WorkerThreadRole } from './worker-thread-roles'
 
@@ -21,6 +23,7 @@ export const MAIN_WORKER_HEAP_LIMIT_MB = 512
 /** Owners of unflushed durable writes: losing one mid-session would drop writes silently. */
 const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-bots-db',
+  'orca-task-console-storage',
   'orca-journal-sql-writer',
   'orca-profile-state-backup',
   'orca-profile-state-writer'
@@ -70,11 +73,11 @@ export function spawnWorkerThread(
     // Diagnostics never fail a spawn.
   }
   const resolvedFilename =
-    !options.eval && isBunCompiledExecutable()
-      ? join(
-          dirname(process.execPath),
-          basename(filename instanceof URL ? fileURLToPath(filename) : filename)
-        )
+    !options.eval &&
+    typeof filename === 'string' &&
+    !isBunVirtualPath(filename) &&
+    isBunCompiledExecutable()
+      ? join(dirname(process.execPath), basename(filename))
       : filename
   const worker = new Worker(resolvedFilename, {
     ...options,

@@ -2,6 +2,7 @@
 export type WorkerThreadRole =
   | 'orca-agent-identity'
   | 'orca-bots-db'
+  | 'orca-task-console-storage'
   | 'orca-child-process-spawner'
   | 'orca-claude-profile-setup'
   | 'orca-claude-rewind-transcript'
@@ -26,6 +27,7 @@ export type WorkerThreadRole =
   | 'orca-profile-state-backup'
   | 'orca-profile-state-writer'
   | 'orca-row-cache-checkpoint'
+  | 'orca-screenshot-stitch'
   | 'orca-session-search'
   | 'orca-usage-scan'
   | 'orca-warp-theme-parser'

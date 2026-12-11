@@ -17,6 +17,7 @@ import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { resolveTaskConsoleSessionEnvOverrides } from '../../../task-console/task-console-session-env'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
@@ -126,7 +127,8 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
-  /** One bounded pass at host start to close finished task and quiet side chats. */
+  /** One bounded pass at host start to close finished task and quiet side chats, then the
+   *  detached wake of bot chats a restart held. */
   closeFinishedBotChatsOnStart?: () => void
   /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
   onIdleSweepTick?: (now: number) => Promise<void> | void
@@ -175,6 +177,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       logger,
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      resolveSessionEnvOverrides: (record) =>
+        resolveTaskConsoleSessionEnvOverrides(record, getProfileUserDataPath()),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: {

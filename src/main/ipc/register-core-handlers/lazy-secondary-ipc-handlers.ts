@@ -51,6 +51,42 @@ export const MEMORY_IPC_CHANNELS = [
   'memory:resourceWindowVisible'
 ] as const
 
+export const TASK_CONSOLE_IPC_CHANNELS = [
+  'taskConsole:getWorkflow',
+  'taskConsole:findPlannedTask',
+  'taskConsole:readPlanArtifact',
+  'taskConsole:saveWorkflow',
+  'taskConsole:getRoutingConfig',
+  'taskConsole:saveRoutingConfig',
+  'taskConsole:getGlobalPrompt',
+  'taskConsole:saveGlobalPrompt',
+  'taskConsole:resolvePromptLayers',
+  'taskConsole:listProfiles',
+  'taskConsole:listPlanProfiles',
+  'taskConsole:listCCSwitchProviders',
+  'taskConsole:listCCSwitchCatalogModels',
+  'taskConsole:readAvatar',
+  'taskConsole:createProfile',
+  'taskConsole:updateProfile',
+  'taskConsole:deleteProfile',
+  'taskConsole:bindSessionEnv',
+  'taskConsole:getSessionCCSwitchProvider',
+  'taskConsole:listGroups',
+  'taskConsole:getGroupDetail',
+  'taskConsole:refreshTokenHistory',
+  'taskConsole:readLiveTokens',
+  'taskConsole:createGroup',
+  'taskConsole:updateGroup',
+  'taskConsole:deleteGroup',
+  'taskConsole:createTask',
+  'taskConsole:updateTask',
+  'taskConsole:setTaskArchived',
+  'taskConsole:appendMessage',
+  'taskConsole:saveAttachment',
+  'taskConsole:prepareMerge',
+  'taskConsole:readReviewMaterials'
+] as const
+
 export const GOOGLE_SETUP_IPC_CHANNELS = [
   'googleSetup:pickClientFile',
   'googleSetup:saveAppFile',
@@ -103,6 +139,10 @@ export function registerLazySecondaryIpcHandlers(
   registerLazyIpcHandleGroup(MEMORY_IPC_CHANNELS, async (ipc) => {
     const { registerMemoryHandlers } = await import('../memory')
     registerMemoryHandlers(store, ipc)
+  })
+  registerLazyIpcHandleGroup(TASK_CONSOLE_IPC_CHANNELS, async (ipc) => {
+    const { registerTaskConsoleHandlers } = await import('../task-console')
+    registerTaskConsoleHandlers(ipc)
   })
   registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
     const { registerGoogleSetupHandlers } = await import('../google-setup')

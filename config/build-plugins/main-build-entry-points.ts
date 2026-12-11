@@ -42,6 +42,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
     'src/main/agent-hooks/identity/agent-identity-worker-entry.ts'
   ),
   'bots-db-worker-entry': resolve('src/main/bots/db-worker/bots-db-worker-entry.ts'),
+  'task-console-storage-worker-entry': resolve(
+    'src/main/task-console/task-console-storage-worker-entry.ts'
+  ),
   'orchestration-reader-entry': resolve(
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts'
   ),
@@ -87,6 +90,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // A long PDF's text extraction would freeze the window on the main thread.
   'google-pdf-text-worker-entry': resolve('src/main/google/google-pdf-text-worker-entry.ts'),
+  // Tiled screenshot decoding, stitching, and PNG encoding would otherwise stall main.
+  'cdp-screenshot-stitch-worker-entry': resolve(
+    'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'
+  ),
   // Why: a first account setup can merge a large history tree with sync fs calls.
   'claude-profile-setup-worker-entry': resolve(
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts'

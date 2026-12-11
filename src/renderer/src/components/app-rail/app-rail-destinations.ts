@@ -22,6 +22,7 @@ const DESTINATION_VISIBLE: Record<
   artifacts: shouldShowArtifactsButton,
   skills: shouldShowSkillsButton,
   plugins: shouldShowPluginsRailPage,
+  'task-console': (settings) => settings?.showTaskConsoleButton !== false,
   mobile: shouldShowMobileButton
 }
 
@@ -33,6 +34,7 @@ const DESTINATION_SETTING: Record<
   | 'showArtifactsButton'
   | 'showSkillsButton'
   | 'showPluginsButton'
+  | 'showTaskConsoleButton'
   | 'showMobileButton'
 > = {
   tasks: 'showTasksButton',
@@ -40,6 +42,7 @@ const DESTINATION_SETTING: Record<
   artifacts: 'showArtifactsButton',
   skills: 'showSkillsButton',
   plugins: 'showPluginsButton',
+  'task-console': 'showTaskConsoleButton',
   mobile: 'showMobileButton'
 }
 
@@ -54,6 +57,7 @@ const DESTINATION_OPEN: Record<AppRailDestinationId, (state: AppState) => void> 
   artifacts: (state) => state.openArtifactsPage(),
   skills: (state) => state.openSkillsPage(),
   plugins: (state) => state.openPluginsPage(),
+  'task-console': (state) => state.openTaskConsolePage(),
   mobile: (state) => state.openMobilePage()
 }
 

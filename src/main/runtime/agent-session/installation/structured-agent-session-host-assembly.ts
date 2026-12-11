@@ -11,7 +11,11 @@ import {
   withProviderNaming
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { scheduleNativeChatVisualsSweep } from '../../../native-chat/conversation-files/native-chat-visuals-sweep'
+import {
+  bindHostChatFileCleanup,
+  createChatFileCleanup,
+  type ChatFileCleanup
+} from '../../../native-chat/chat-files/chat-file-cleanup'
 import {
   createPendingWritesDrainer,
   type InstalledRuntime
@@ -34,6 +38,7 @@ import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-sessi
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { toolFreeSession } from '../../../bots/bot-look-around-policy'
+import { isTaskConsoleReviewSessionId } from '../../../../shared/task-console/task-console-env-overrides'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -41,7 +46,14 @@ export async function installOnJournal(
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
   const envResolvers = catalogOwner.environment
+  const readOnlySession: NonNullable<StructuredAgentSessionRuntimeDeps['readOnlySession']> = (
+    sessionId
+  ) =>
+    isTaskConsoleReviewSessionId(sessionId)
+      ? 'reply-only'
+      : (deps.readOnlySession?.(sessionId) ?? null)
   let host: StructuredAgentSessionHost | null = null
+  let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
     handle: (event) => host?.handleAdapterEvent(event),
     noteOutcomeLost: (event) => host?.eventRecovery.noteLost(event),
@@ -54,7 +66,7 @@ export async function installOnJournal(
     }
   })
   const context: StructuredAgentAdapterContext = {
-    deps,
+    deps: { ...deps, readOnlySession },
     store,
     journalDatabase,
     environment: envResolvers,
@@ -76,8 +88,7 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const isToolFree = (sessionId: string): boolean =>
-    toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
+  const isToolFree = (sessionId: string): boolean => toolFreeSession(readOnlySession(sessionId))
   const nameProvider = (record: AgentSessionRecord): void => {
     if (!isToolFree(record.sessionId)) {
       void providerNaming.push(record)
@@ -114,6 +125,10 @@ export async function installOnJournal(
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
+    onChildEnded: (sessionId) => {
+      const record = store.getRecord(sessionId)
+      return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
+    },
     observeCommittedRows: observePRWatchCommittedRows,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
@@ -208,7 +223,7 @@ export async function installOnJournal(
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
   let stopTurnAttention: (() => void) | undefined
-  let stopVisualsSweep: (() => void) | undefined
+  let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
   try {
@@ -231,13 +246,20 @@ export async function installOnJournal(
         : undefined,
       logger: deps.logger
     })
-    stopVisualsSweep = deps.nativeChatVisuals
-      ? scheduleNativeChatVisualsSweep({
-          stateDirectory: deps.stateDirectory,
-          listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
-          logger: deps.logger
-        })
-      : undefined
+    const installedHost = host
+    chatFileCleanup = createChatFileCleanup({
+      stateDirectory: deps.stateDirectory,
+      listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
+      listRecords: () => (store.readOnly ? null : store.listRecords()),
+      getRecord: (sessionId) => store.getRecord(sessionId),
+      hasLiveChild: (sessionId) => installedHost.agentRunning(sessionId),
+      serialize: (sessionId, task) => installedHost.serialize(sessionId, task),
+      reconcileRestartLeases: () => installedHost.reconcileRestartLeases(),
+      deleteSessionCheckpoints: (sessionId) => installedHost.deleteSessionCheckpoints(sessionId),
+      logger: deps.logger
+    })
+    bindHostChatFileCleanup(installedHost, chatFileCleanup)
+    stopChatFileSweep = chatFileCleanup.start()
     stopCommands = bindAtRestCommandContexts(
       registrations.map(({ adapter }) => adapter.atRestCommands)
     )
@@ -250,7 +272,7 @@ export async function installOnJournal(
     stopTurnAttention?.()
     detachCatalog?.()
     stopCommands?.()
-    stopVisualsSweep?.()
+    stopChatFileSweep?.()
     await providerNaming.stop()
     throw error
   }
@@ -270,7 +292,7 @@ export async function installOnJournal(
       const namingStopped = providerNaming.stop()
       detachCatalog?.()
       stopCommands?.()
-      stopVisualsSweep?.()
+      stopChatFileSweep?.()
       return namingStopped
     }
   }

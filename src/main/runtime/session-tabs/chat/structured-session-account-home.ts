@@ -9,6 +9,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { resolveTaskConsoleClaudeAccountHome } from '../../../task-console/task-console-session-env'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
@@ -16,14 +17,25 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     agent: StructuredAgentId,
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
-    hostLaunchDirectory?: string
+    hostLaunchDirectory?: string,
+    newSessionId?: string
   ) {
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
       return null
     }
-    return async ({ launchEnv, location }, permissionMode?: string) =>
-      registration.resolveAccountHome(
+    return async ({ launchEnv, location }, permissionMode?: string) => {
+      if (newSessionId) {
+        const presetHome = await resolveTaskConsoleClaudeAccountHome(
+          { sessionId: newSessionId, provider: agent },
+          getProfileUserDataPath(),
+          location?.wslDistro ?? null
+        )
+        if (presetHome) {
+          return presetHome
+        }
+      }
+      return registration.resolveAccountHome(
         {
           launchEnv,
           location: location ?? null,
@@ -57,6 +69,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           hostSettings: () => this.requireStore().getSettings()
         }
       )
+    }
   }
 
   /** The account home a start of this chat would launch under now, read without side effects; null

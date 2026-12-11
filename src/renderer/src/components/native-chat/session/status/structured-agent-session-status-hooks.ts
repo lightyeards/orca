@@ -72,6 +72,18 @@ export function useStructuredAgentSessionOptionStamp(
   )
 }
 
+export function useStructuredAgentSessionReportedModel(
+  sessionId: string,
+  target: RuntimeClientTarget
+): string | undefined {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  return useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.reportedModel,
+    () => undefined
+  )
+}
+
 /** Subscribe only to startup phase changes, avoiding unrelated status renders. */
 export function useStructuredAgentSessionHostExecutionPhase(
   sessionId: string,

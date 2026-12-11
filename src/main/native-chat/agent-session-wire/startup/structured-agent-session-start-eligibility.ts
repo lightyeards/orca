@@ -9,6 +9,7 @@ import type { AgentSessionRefusalDetailsByCode } from '../../../../shared/agent-
 import { terminalOwnerRefusalMessage } from '../../../../shared/agent-session/lifecycle/leases/agent-session-legacy-handoff-lease'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
+import { isTaskConsoleDiscussionSessionId } from '../../../../shared/task-console/task-console-env-overrides'
 import { hostCanStartRecord } from '../providers/structured-agent-session-provider-support'
 import {
   structuredAgentSessionResumeOperationId,
@@ -41,6 +42,22 @@ export async function structuredAgentSessionStartParams(
       'agent_session_identity_required',
       { reason: 'recordMissing' },
       'No structured session exists by that id.'
+    )
+  }
+  // A queued first prompt can already have a saved status without ever reaching a provider.
+  if (
+    isTaskConsoleDiscussionSessionId(sessionId) &&
+    (record.providerHandleChain.length ||
+      (
+        await context.sessions
+          .get(sessionId)
+          ?.journal.reads.input({ kind: 'latest-accepted-handover' })
+      )?.sequence)
+  ) {
+    return refusedStructuredAgentSessionStart(
+      'agent_session_ownership_unknown',
+      { reason: 'notResumable' },
+      'The discussion model session ended. Start a new session or distill the relevant history.'
     )
   }
   if (!hostCanStartRecord(context.deps, record)) {
