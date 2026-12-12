@@ -18,6 +18,10 @@ export function structuredAgentLaunchSources(
     ...(deps.resolveSessionEnvOverrides
       ? { resolveSessionEnvOverrides: deps.resolveSessionEnvOverrides }
       : {}),
+    ...(deps.prepareSelectedCodexHomeForChat
+      ? { prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat }
+      : {}),
+    logger: deps.logger,
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),

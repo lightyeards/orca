@@ -60,6 +60,8 @@ vi.mock('../../native-chat/attachments/uploads/native-chat-attachment-owner', ()
         }
       : { kind: 'local' as const }
 }))
+// Why: restored-path resolution imports the store lazily; its cold import outlasts a 5s waitFor.
+vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({}) } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('../bot-host-capability', () => ({ botHostTakes: () => true }))
 vi.mock('../bot-presentation', () => ({ botErrorMessage: (error: unknown) => String(error) }))
@@ -263,11 +265,12 @@ it('stamps the shared viewer on optimistic pending comments so a teammate sees Y
   expect(botItemActorName(pendingEvent!, view.result.current.view.item!, t, sharedBot)).toBe('You')
 })
 
-it('enables staged remote uploads for bot-item-comment scopes while leaving BotGroupChat non-staged', () => {
+it('enables staged remote uploads for bot-item-comment and bot-group scopes while leaving pane scopes non-staged', () => {
   expect(nativeChatDraftScopeSupportsStagedRemoteUploads(botItemCommentDraftScope(bot, 'i1'))).toBe(
     true
   )
-  expect(nativeChatDraftScopeSupportsStagedRemoteUploads('bot-group:room-1')).toBe(false)
+  expect(nativeChatDraftScopeSupportsStagedRemoteUploads('bot-group:room-1')).toBe(true)
+  expect(nativeChatDraftScopeSupportsStagedRemoteUploads('tab-1:leaf-1')).toBe(false)
 })
 
 const REMOTE_BOT = { id: 'agent', hostId: 'runtime:env-1' } as const

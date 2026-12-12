@@ -20,11 +20,11 @@ import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import {
   applySessionEnvironmentOverrides,
-  mergeSessionEnvironment,
-  sealStructuredSessionChildAsync,
+  sealStructuredLaunchChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
@@ -41,6 +41,9 @@ export type StructuredAgentLaunchSources = {
   resolveSessionEnvOverrides?: (
     record: AgentSessionRecord
   ) => Promise<Record<string, string> | null>
+  /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
+  prepareSelectedCodexHomeForChat?: () => Promise<string | null>
+  logger?: Pick<StructuredAgentSessionLogger, 'warn'>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -175,6 +178,7 @@ async function composedPart<L>(
 ): Promise<
   StructuredAgentLaunchPart<L> & {
     cwd: string
+    explicitLaunchEnv: Record<string, string>
     sessionEnvOverrides: Readonly<Record<string, string>> | null
   }
 > {
@@ -269,7 +273,8 @@ async function composedPart<L>(
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
     inheritedEnvToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...composed.inheritedEnvToDelete],
     sessionEnvOverrides,
-    cwd: await basis.launchDirectory()
+    cwd: await basis.launchDirectory(),
+    explicitLaunchEnv: launchEnv()
   }
 }
 
@@ -279,38 +284,36 @@ export function composeStructuredLaunch<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
-    const {
-      launch,
-      cwd,
-      env,
-      inheritedEnvToDelete,
-      cliRuntimeCommand,
-      commandEnv,
-      sessionEnvOverrides
-    } = await composedPart(definition, sources, part, identity, permissionMode, spawnToken)
+    const resolved = await composedPart(
+      definition,
+      sources,
+      part,
+      identity,
+      permissionMode,
+      spawnToken
+    )
     const record = admittedRecord(definition, sources.store, identity.sessionId)
     const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
-    // Enforce scrubbed keys and Windows case precedence when project env merges after part().
-    const merged = mergeSessionEnvironment(sessionEnv, env, inheritedEnvToDelete)
-    const overridden = applySessionEnvironmentOverrides(
-      sessionEnvOverrides,
-      merged.env,
-      merged.inheritedEnvToDelete
-    )
-    const child = await sealStructuredSessionChildAsync({
+    const child = await sealStructuredLaunchChildAsync({
+      agent: definition.agent,
       sessionId: identity.sessionId,
       spawnToken,
-      env: overridden.env,
-      inheritedEnvToDelete: overridden.inheritedEnvToDelete,
-      ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
+      env: resolved.env,
+      inheritedEnvToDelete: resolved.inheritedEnvToDelete,
+      explicitLaunchEnv: resolved.explicitLaunchEnv,
+      sessionEnv,
+      sessionEnvOverrides: resolved.sessionEnvOverrides,
+      cliRuntimeCommand: resolved.cliRuntimeCommand,
+      prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
+      logger: sources.logger
     })
     admittedRecord(definition, sources.store, identity.sessionId)
     return {
-      ...launch,
-      cwd,
+      ...resolved.launch,
+      cwd: resolved.cwd,
       env: child.env,
       envToDelete: child.envToDelete,
-      commandEnv: { ...commandEnv, ...child.commandEnv }
+      commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
     }
   }
 }
