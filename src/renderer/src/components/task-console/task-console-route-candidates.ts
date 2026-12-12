@@ -4,7 +4,14 @@ import type { TaskConsoleAgentProfile } from '../../../../shared/task-console/ta
 import type { SuggestionCandidate } from './task-console-suggestion-records'
 import { resolveProfileByHandle } from './task-console-session-runtime'
 
-export const DEFAULT_CONSOLE_AGENTS = ['claude', 'codex', 'dsh', 'opencode', 'gemini'] as const
+export const DEFAULT_CONSOLE_AGENTS = [
+  'claude',
+  'codex',
+  'antigravity',
+  'dsh',
+  'opencode',
+  'gemini'
+] as const
 
 export function rankTaskConsolePermittedCandidates(
   prompt: string,

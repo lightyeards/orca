@@ -59,6 +59,7 @@ export function TaskConsoleTaskModelBar({
   const selectedProvider = providerPick ?? activeProvider
   const handoff = selectedProvider !== activeProvider
   const usesCCSwitch = agent === 'claude' || agent === 'dsh'
+  const usesNativeAccountModels = agent === 'codex' || agent === 'antigravity'
   const busy = task.status === 'running' || task.status === 'waiting_input'
   const live = sessionOptions?.id === sessionId ? sessionOptions.options : undefined
   const modelForEffort = modelInput.trim() || live?.current.model || ''
@@ -133,7 +134,7 @@ export function TaskConsoleTaskModelBar({
   }, [agent, sessionId, setError, t, visible, usesCCSwitch])
 
   useEffect(() => {
-    if (!visible || !sessionId || busy || switching) {
+    if (!visible || usesNativeAccountModels || !sessionId || busy || switching) {
       return
     }
     let active = true
@@ -156,7 +157,7 @@ export function TaskConsoleTaskModelBar({
     return () => {
       active = false
     }
-  }, [sessionId, visible, busy, switching])
+  }, [sessionId, visible, busy, switching, usesNativeAccountModels])
 
   const handleApplySwitch = async (): Promise<void> => {
     if (disabled || (handoff && !modelInput.trim())) {
@@ -199,105 +200,107 @@ export function TaskConsoleTaskModelBar({
         ) : null}
       </div>
 
-      <fieldset disabled={disabled} className="flex flex-wrap items-center gap-1.5">
-        <Sparkles className="size-3.5 text-muted-foreground" aria-hidden="true" />
-        {usesCCSwitch && (activeProvider || providers.length > 0) ? (
-          <Select
-            disabled={disabled}
-            value={selectedProvider ? `provider:${selectedProvider}` : 'current'}
-            onValueChange={(option) => {
-              const id = option === 'current' ? '' : option.slice('provider:'.length)
-              const source = providers.find((candidate) => candidate.id === id)
-              const configuredModel = profiles.find(
-                (candidate) =>
-                  candidate.baseAgent === agent &&
-                  candidate.envOverrides[
-                    agent === 'dsh'
-                      ? TASK_CONSOLE_DSH_CC_SWITCH_SOURCE
-                      : TASK_CONSOLE_CC_SWITCH_SOURCE
-                  ] === id &&
-                  candidate.defaultModel
-              )?.defaultModel
-              setProviderPick(id === activeProvider ? null : id)
-              setModelInput(
-                id === activeProvider
-                  ? (model ?? '')
-                  : (source?.defaultModel ?? configuredModel ?? '')
-              )
-              setEffort(id === activeProvider ? currentEffort : '')
-            }}
-          >
-            <SelectTrigger
-              size="xs"
-              data-testid={`task-console-model-source-${task.alias}`}
-              aria-label={t(
-                'settings.taskConsole.workspaceModelSource',
-                'Model source (CC Switch)'
-              )}
-              className="min-w-0 max-w-52"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start" position="popper">
-              {!activeProvider ? (
-                <SelectItem value="current">
-                  {t('settings.taskConsole.workspaceCurrentModelSource', 'Current model source')}
-                </SelectItem>
-              ) : !providers.some(({ id }) => id === activeProvider) ? (
-                <SelectItem value={`provider:${activeProvider}`}>
-                  {t(
-                    'settings.taskConsole.workspaceCurrentCCSwitchSource',
-                    'Current CC Switch source'
-                  )}
-                </SelectItem>
-              ) : null}
-              {providers.map(({ id, name }) => (
-                <SelectItem key={id} value={`provider:${id}`}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-        <Input
-          data-testid={`task-console-model-input-${task.alias}`}
-          aria-label={t('settings.taskConsole.workspaceModelName', 'Model name')}
-          type="text"
-          value={modelInput}
-          onChange={(event) => {
-            setModelInput(event.target.value)
-            setEffort('')
-          }}
-          placeholder={
-            handoff
-              ? t(
-                  'settings.taskConsole.workspaceTargetModelId',
-                  'Enter the ID of the model from the new provider'
+      {usesNativeAccountModels ? null : (
+        <fieldset disabled={disabled} className="flex flex-wrap items-center gap-1.5">
+          <Sparkles className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          {usesCCSwitch && (activeProvider || providers.length > 0) ? (
+            <Select
+              disabled={disabled}
+              value={selectedProvider ? `provider:${selectedProvider}` : 'current'}
+              onValueChange={(option) => {
+                const id = option === 'current' ? '' : option.slice('provider:'.length)
+                const source = providers.find((candidate) => candidate.id === id)
+                const configuredModel = profiles.find(
+                  (candidate) =>
+                    candidate.baseAgent === agent &&
+                    candidate.envOverrides[
+                      agent === 'dsh'
+                        ? TASK_CONSOLE_DSH_CC_SWITCH_SOURCE
+                        : TASK_CONSOLE_CC_SWITCH_SOURCE
+                    ] === id &&
+                    candidate.defaultModel
+                )?.defaultModel
+                setProviderPick(id === activeProvider ? null : id)
+                setModelInput(
+                  id === activeProvider
+                    ? (model ?? '')
+                    : (source?.defaultModel ?? configuredModel ?? '')
                 )
-              : t('settings.taskConsole.workspaceDefaultModel', 'Default model')
-          }
-          className="h-7 w-48 text-xs"
-        />
-        <TaskConsoleEffortSelect
-          choices={effortChoices}
-          value={effort}
-          onChange={setEffort}
-          disabled={disabled}
-          compact
-          sessionDefault={!handoff}
-        />
-        <button
-          data-testid={`task-console-apply-model-${task.alias}`}
-          type="button"
-          disabled={disabled || (handoff && !modelInput.trim())}
-          onClick={() => void handleApplySwitch()}
-          className="rounded bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
-        >
-          {switching
-            ? t('settings.taskConsole.workspaceModelSwitching', 'Switching…')
-            : t('settings.taskConsole.workspaceSwitchModel', 'Switch model')}
-        </button>
-      </fieldset>
+                setEffort(id === activeProvider ? currentEffort : '')
+              }}
+            >
+              <SelectTrigger
+                size="xs"
+                data-testid={`task-console-model-source-${task.alias}`}
+                aria-label={t(
+                  'settings.taskConsole.workspaceModelSource',
+                  'Model source (CC Switch)'
+                )}
+                className="min-w-0 max-w-52"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start" position="popper">
+                {!activeProvider ? (
+                  <SelectItem value="current">
+                    {t('settings.taskConsole.workspaceCurrentModelSource', 'Current model source')}
+                  </SelectItem>
+                ) : !providers.some(({ id }) => id === activeProvider) ? (
+                  <SelectItem value={`provider:${activeProvider}`}>
+                    {t(
+                      'settings.taskConsole.workspaceCurrentCCSwitchSource',
+                      'Current CC Switch source'
+                    )}
+                  </SelectItem>
+                ) : null}
+                {providers.map(({ id, name }) => (
+                  <SelectItem key={id} value={`provider:${id}`}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+          <Input
+            data-testid={`task-console-model-input-${task.alias}`}
+            aria-label={t('settings.taskConsole.workspaceModelName', 'Model name')}
+            type="text"
+            value={modelInput}
+            onChange={(event) => {
+              setModelInput(event.target.value)
+              setEffort('')
+            }}
+            placeholder={
+              handoff
+                ? t(
+                    'settings.taskConsole.workspaceTargetModelId',
+                    'Enter the ID of the model from the new provider'
+                  )
+                : t('settings.taskConsole.workspaceDefaultModel', 'Default model')
+            }
+            className="h-7 w-48 text-xs"
+          />
+          <TaskConsoleEffortSelect
+            choices={effortChoices}
+            value={effort}
+            onChange={setEffort}
+            disabled={disabled}
+            compact
+            sessionDefault={!handoff}
+          />
+          <button
+            data-testid={`task-console-apply-model-${task.alias}`}
+            type="button"
+            disabled={disabled || (handoff && !modelInput.trim())}
+            onClick={() => void handleApplySwitch()}
+            className="rounded bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
+          >
+            {switching
+              ? t('settings.taskConsole.workspaceModelSwitching', 'Switching…')
+              : t('settings.taskConsole.workspaceSwitchModel', 'Switch model')}
+          </button>
+        </fieldset>
+      )}
 
       {task.worktreePath ? (
         <p className="basis-full truncate text-muted-foreground" title={task.worktreePath}>
@@ -306,7 +309,7 @@ export function TaskConsoleTaskModelBar({
           })}
         </p>
       ) : null}
-      {busy || handoff || providerListError ? (
+      {!usesNativeAccountModels && (busy || handoff || providerListError) ? (
         <p className="basis-full text-muted-foreground">
           {busy
             ? t(

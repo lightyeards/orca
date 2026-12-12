@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { TaskConsoleAgentProfile } from '../../../../shared/task-console/task-console-types'
 import {
+  DEFAULT_CONSOLE_AGENTS,
   matchesTaskConsoleRoute,
   rankTaskConsolePermittedCandidates
 } from './task-console-route-candidates'
@@ -37,4 +38,6 @@ it('does not fall back to a built-in that a broken custom route shadows, or conf
   }
   expect(matchesTaskConsoleRoute(previous, previous)).toBe(true)
   expect(matchesTaskConsoleRoute(previous, next)).toBe(false)
+  expect(DEFAULT_CONSOLE_AGENTS).toContain('codex')
+  expect(DEFAULT_CONSOLE_AGENTS).toContain('antigravity')
 })
