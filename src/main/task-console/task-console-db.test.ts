@@ -433,4 +433,47 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     })
     expect(db.getSessionEnvOverrides('tc-env-unknown')).toBeNull()
   })
+
+  it('persists per-group overview workflow snapshot and overview routing defaults across restart', () => {
+    const group = db.createGroup({
+      title: 'Overview Group',
+      workspaceId: 'ws-overview',
+      repoId: 'repo-overview',
+      repoPath: '/tmp/repo',
+      baseBranch: 'main',
+      masterAgent: 'codex'
+    })
+    db.saveRoutingConfig({
+      overviewProfileId: 'agent:dsh',
+      overviewAutoRefresh: true
+    })
+    const saved = db.saveWorkflow({
+      groupId: group.id,
+      kind: 'overview',
+      expectedRevision: 0,
+      value: {
+        headline: '整体推进顺利',
+        highlights: ['@dsh0001 已完成'],
+        risks: [],
+        nextSteps: ['合并分支'],
+        generatedAt: 1700000000000,
+        sourceDigest: 'v1_test_1',
+        selectionId: 'agent:dsh',
+        modelLabel: 'dsh · deepseek-v4.1-flash',
+        harness: 'dsh',
+        taskCount: 1
+      }
+    })
+    expect(saved.revision).toBe(1)
+
+    db.close()
+    db = openTaskConsoleDatabase(tempDir)
+
+    const routing = db.getRoutingConfig()
+    expect(routing.overviewProfileId).toBe('agent:dsh')
+    expect(routing.overviewAutoRefresh).toBe(true)
+    const loaded = db.getWorkflow({ groupId: group.id, kind: 'overview' })
+    expect(loaded?.revision).toBe(1)
+    expect(loaded?.value).toMatchObject({ headline: '整体推进顺利' })
+  })
 })

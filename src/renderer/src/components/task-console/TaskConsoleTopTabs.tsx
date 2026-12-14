@@ -1,12 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React from 'react'
-import { Bot, Loader, X } from 'lucide-react'
+import { Bot, LayoutDashboard, Loader, X } from 'lucide-react'
 import type {
   TaskConsoleTask,
   TaskConsoleTaskStatus
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
-import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
+import { MASTER_TAB_ID, OVERVIEW_TAB_ID, useTaskConsoleStore } from './task-console-store'
 
 function statusDotClass(status: TaskConsoleTaskStatus): string {
   switch (status) {
@@ -58,6 +58,21 @@ export function TaskConsoleTopTabs({
       >
         <Bot className="size-3.5 text-primary" />
         <span>{t('settings.taskConsole.workspaceMasterTab', 'Master console')}</span>
+      </button>
+
+      {/* Tab 2 is permanently pinned as the per-collection Overview Board */}
+      <button
+        data-testid="task-console-tab-overview"
+        type="button"
+        onClick={() => setActiveConsoleTabId(OVERVIEW_TAB_ID)}
+        className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
+          activeConsoleTabId === OVERVIEW_TAB_ID
+            ? 'bg-background text-foreground shadow-xs ring-1 ring-border'
+            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+        }`}
+      >
+        <LayoutDashboard className="size-3.5 text-primary" />
+        <span>{t('settings.taskConsole.overview.tab', '全局看板')}</span>
       </button>
 
       {/* Dispatched agent task tabs */}

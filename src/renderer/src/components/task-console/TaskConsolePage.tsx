@@ -11,11 +11,12 @@ import NativeChatView from '@/components/native-chat/NativeChatView'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
 import { TaskConsoleMasterChat } from './TaskConsoleMasterChat'
+import { TaskConsoleOverviewBoard } from './TaskConsoleOverviewBoard'
 import { TaskConsoleSidebar } from './TaskConsoleSidebar'
 import { TaskConsoleSessionObserver } from './TaskConsoleSessionObserver'
 import { TaskConsoleTaskModelBar } from './TaskConsoleTaskModelBar'
 import { TaskConsoleTopTabs } from './TaskConsoleTopTabs'
-import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
+import { MASTER_TAB_ID, OVERVIEW_TAB_ID, useTaskConsoleStore } from './task-console-store'
 
 export function TaskConsolePage(): React.JSX.Element {
   const t = useTranslate()
@@ -145,6 +146,21 @@ export function TaskConsolePage(): React.JSX.Element {
                     setDiscussionReference(reference)
                     setDiscussionGroupId(detail.group.id)
                   }}
+                />
+              </div>
+
+              {/* Pinned Tab 2: Per-collection Overview Board */}
+              <div
+                className={
+                  activeConsoleTabId === OVERVIEW_TAB_ID
+                    ? 'flex h-full min-h-0 flex-1 flex-col'
+                    : 'hidden'
+                }
+              >
+                <TaskConsoleOverviewBoard
+                  key={detail.group.id}
+                  detail={detail}
+                  visible={!discussionVisible && activeConsoleTabId === OVERVIEW_TAB_ID}
                 />
               </div>
 

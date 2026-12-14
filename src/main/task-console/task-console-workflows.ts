@@ -8,7 +8,7 @@ import type { TaskConsoleStore } from './task-console-db'
 function workflowKey({ groupId, kind }: TaskConsoleWorkflowKey): string {
   if (
     !/^tcg_[a-zA-Z0-9_-]{1,64}$/.test(groupId) ||
-    (kind !== 'plan' && kind !== 'flagship' && kind !== 'discussion')
+    (kind !== 'plan' && kind !== 'flagship' && kind !== 'discussion' && kind !== 'overview')
   ) {
     throw new Error('无效的任务总控工作流。')
   }

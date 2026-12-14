@@ -1,5 +1,9 @@
 import { create } from 'zustand'
-import { createLoadTaskConsoleGroups, MASTER_TAB_ID } from './task-console-load-groups'
+import {
+  createLoadTaskConsoleGroups,
+  MASTER_TAB_ID,
+  OVERVIEW_TAB_ID
+} from './task-console-load-groups'
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
@@ -12,7 +16,7 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 
-export { MASTER_TAB_ID }
+export { MASTER_TAB_ID, OVERVIEW_TAB_ID }
 
 export type PendingRouteContext = {
   groupId: string
@@ -219,7 +223,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   closeTaskTab: (tabId, targetGroupId) =>
     set((state) => {
       const groupId = targetGroupId ?? state.activeGroupId
-      if (!groupId || tabId === MASTER_TAB_ID) {
+      if (!groupId || tabId === MASTER_TAB_ID || tabId === OVERVIEW_TAB_ID) {
         return state
       }
       const currentOpen = state.openTabIdsByGroup[groupId]

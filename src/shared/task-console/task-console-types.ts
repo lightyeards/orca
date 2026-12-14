@@ -306,6 +306,10 @@ export type TaskConsoleRouteCandidate = {
 export type TaskConsoleRoutingConfig = {
   balancedProfileId?: string | null
   flagshipProfileId?: string | null
+  /** Default profile id (or `agent:<name>`) for the per-collection overview board summary. */
+  overviewProfileId?: string | null
+  /** Automatically refresh the overview board summary once all running tasks settle. */
+  overviewAutoRefresh?: boolean
   planConcurrency?: number
   /** Agent/profile handle for @suggest (e.g. flagship profile or 'master' to follow group master) */
   suggestAgent: string
@@ -317,7 +321,10 @@ export type TaskConsoleRoutingConfig = {
   autoModel: string
 }
 
-export type TaskConsoleWorkflowKey = { groupId: string; kind: 'plan' | 'flagship' | 'discussion' }
+export type TaskConsoleWorkflowKey = {
+  groupId: string
+  kind: 'plan' | 'flagship' | 'discussion' | 'overview'
+}
 export type TaskConsoleWorkflowRecord = { revision: number; value: unknown }
 export type SaveTaskConsoleWorkflow = TaskConsoleWorkflowKey & {
   expectedRevision: number

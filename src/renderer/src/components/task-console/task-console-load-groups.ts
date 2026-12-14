@@ -2,6 +2,7 @@ import type { StoreApi } from 'zustand'
 import type { TaskConsoleState } from './task-console-store'
 
 export const MASTER_TAB_ID = 'master' as const
+export const OVERVIEW_TAB_ID = 'overview' as const
 
 export function createLoadTaskConsoleGroups(
   set: StoreApi<TaskConsoleState>['setState'],
