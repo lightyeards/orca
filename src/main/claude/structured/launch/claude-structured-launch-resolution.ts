@@ -1,4 +1,5 @@
 import { resolveClaudeStructuredInvocation } from './claude-structured-invocation'
+export { resolveClaudeStructuredInvocation }
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {

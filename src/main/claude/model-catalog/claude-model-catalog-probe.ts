@@ -24,8 +24,10 @@ import {
   envWithPathRelativeTo,
   catalogListingDirectory
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveClaudeStructuredInvocation } from '../structured/launch/claude-structured-invocation'
-import type { ClaudeStructuredLaunchPartDeps } from '../structured/launch/claude-structured-launch-resolution'
+import {
+  resolveClaudeStructuredInvocation,
+  type ClaudeStructuredLaunchPartDeps
+} from '../structured/launch/claude-structured-launch-resolution'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
 import {
   resolveClaudeChildEnvSources,
