@@ -3803,6 +3803,11 @@
         "permissionDeniedPublickey": "Permission denied (publickey)"
       }
     },
+    "taskConsole": {
+      "composer": {
+        "commandConflict": "Use one dispatch command per message. Existing task IDs can be used as references."
+      }
+    },
     "uninstall": {
       "hookTargets": {
         "agents_one": "1 agent",

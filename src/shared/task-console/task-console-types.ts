@@ -1,0 +1,325 @@
+import type {
+  AgentJournalApprovalItem,
+  AgentJournalQuestion
+} from '../agent-session/journal/agent-session-journal-types'
+import type { TaskConsoleTokenHistory } from './task-console-token-usage'
+
+export type TaskConsoleTaskStatus = 'pending' | 'running' | 'waiting_input' | 'completed' | 'error'
+
+export type TaskConsoleTaskSurface = 'native-chat' | 'terminal'
+
+export type TaskConsoleTaskKind = 'work' | 'reference' | 'integration'
+
+/** An opaque provider option ID; an empty value follows the provider's default. */
+export type TaskConsoleEffortLevel = string
+
+export type TaskConsoleCCSwitchProvider = {
+  id: string
+  name: string
+  defaultModel?: string
+  models: string[]
+  modelEfforts?: Record<string, string[]>
+}
+
+export type TaskConsolePermissionMode = 'default' | 'auto' | 'full'
+
+/**
+ * Bot-style reusable Agent Profile (supports multiple configs for the same underlying CLI,
+ * e.g. `claude1` -> DeepSeek via CC Switch env, `claude2` -> GLM via CC Switch env).
+ */
+export type TaskConsoleAgentProfile = {
+  id: string
+  /** Mention handle used after `@`, e.g. `claude1`, `claude2`, `pr-review` */
+  handle: string
+  /** Display name, e.g. `Claude1 (DeepSeek)` */
+  displayName: string
+  /** Bundled mascot key, normalized inline PNG, or legacy emoji. */
+  avatar: string
+  /** Optional system prompt / role instructions (like Orca's New Bot dialog) */
+  systemPrompt: string
+  /** Optional console/profile-level markdown prompt file path (Tier 2) */
+  promptMdPath: string | null
+  /** Underlying Orca agent runtime, e.g. `claude`, `codex`, `dsh`, `opencode`, `gemini` */
+  baseAgent: string
+  /** Default model id, e.g. `deepseek-v4.1-flash[1m]`, `glm-4.7`, `claude-opus-4-6` */
+  defaultModel: string
+  effort: TaskConsoleEffortLevel
+  permissionMode: TaskConsolePermissionMode
+  /** Process-scoped env overrides (e.g. ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, ANTHROPIC_MODEL, CLAUDE_CONFIG_DIR) */
+  envOverrides: Record<string, string>
+  planRouteRevision?: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type CreateTaskConsoleProfileInput = {
+  handle: string
+  displayName: string
+  avatar?: string
+  systemPrompt?: string
+  promptMdPath?: string | null
+  baseAgent: string
+  defaultModel: string
+  effort?: TaskConsoleEffortLevel
+  permissionMode?: TaskConsolePermissionMode
+  envOverrides?: Record<string, string>
+}
+
+export type UpdateTaskConsoleProfilePatch = Partial<CreateTaskConsoleProfileInput>
+
+export type TaskConsoleAttachment = {
+  id: string
+  fileName: string
+  mimeType: string
+  /** Absolute path on local disk inside userData/task-console/attachments/<groupId>/ */
+  localPath: string
+  /** Optional inline preview URL (data:image/... or file URL) for fast rendering */
+  previewDataUrl?: string
+  sizeBytes?: number
+}
+
+export type TaskConsoleGroup = {
+  id: string
+  title: string
+  /** Checkout or folder-workspace ID used as the master session's execution scope. */
+  workspaceId: string
+  repoId: string
+  repoPath: string
+  /** Branch or detached commit used for Git worktrees. Empty for a folder project. */
+  baseBranch: string
+  /** Can be a base agent (`claude`) or a custom profile handle (`claude1`) */
+  masterAgent: string
+  /** Optional explicit model override (`null`/`undefined` inherits profile default, `''` forces provider default) */
+  masterModel?: string | null
+  /** Optional explicit effort override (`null`/`undefined` inherits profile default, `''` forces provider default) */
+  masterEffort?: TaskConsoleEffortLevel | null
+  masterSessionId: string | null
+  promptMdPath?: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+export type TaskConsoleTask = {
+  id: string
+  groupId: string
+  /** Group-scoped numbered alias, e.g. `claude0001` or `claude1-0001` */
+  alias: string
+  /** Underlying agent identifier, e.g. `claude`, `codex`, `dsh` */
+  agent: string
+  /** Bot that owns this task; model switches must not change it. */
+  profileId: string | null
+  /** Active model id (editable mid-task in the task tab to escalate to flagship models) */
+  model: string | null
+  effort: TaskConsoleEffortLevel
+  title: string
+  prompt: string
+  status: TaskConsoleTaskStatus
+  archived?: boolean
+  worktreeId: string | null
+  worktreePath: string | null
+  branchName: string | null
+  sessionId: string | null
+  tabId: string
+  surface: TaskConsoleTaskSurface
+  taskKind: TaskConsoleTaskKind
+  lastSummary: string | null
+  errorMessage: string | null
+  /** Settled duration per [session ID, turn ID] so resumed tasks never double-count a turn. */
+  executionTurnMs?: Record<string, number>
+  tokenHistory?: TaskConsoleTokenHistory
+  createdAt: number
+  updatedAt: number
+}
+
+export type TaskConsoleMessageSenderKind = 'user' | 'master' | 'agent' | 'system'
+export type TaskConsoleActivityKind = 'dispatch' | 'followup' | 'routing'
+
+export type TaskConsoleMessage = {
+  id: string
+  groupId: string
+  senderKind: TaskConsoleMessageSenderKind
+  /** e.g. 'user', 'master', 'claude0001', 'claude1-0001' */
+  senderAlias: string
+  /** e.g. 'claude0001', 'claude1-0001', or 'master' */
+  targetAlias: string | null
+  content: string
+  attachments: TaskConsoleAttachment[]
+  taskId: string | null
+  activityKind?: TaskConsoleActivityKind
+  createdAt: number
+}
+
+export type TaskConsoleGroupDetail = {
+  group: TaskConsoleGroup
+  tasks: TaskConsoleTask[]
+  messages: TaskConsoleMessage[]
+}
+
+export type TaskConsolePendingPrompt = {
+  id: string
+  groupId: string
+  /** 'master' or task alias like 'claude0001' */
+  sourceAlias: string
+  sourceLabel: string
+  sessionId: string
+  itemId: string
+  revision: number
+  kind: 'question' | 'approval'
+  approval?: AgentJournalApprovalItem
+  questions: readonly AgentJournalQuestion[]
+  createdAt: number
+}
+
+export type CreateTaskConsoleGroupInput = {
+  title: string
+  workspaceId: string
+  repoId: string
+  repoPath: string
+  baseBranch: string
+  masterAgent: string
+  masterModel?: string | null
+  masterEffort?: TaskConsoleEffortLevel | null
+}
+
+export type UpdateTaskConsoleGroupPatch = {
+  title?: string
+  masterAgent?: string
+  masterModel?: string | null
+  masterEffort?: TaskConsoleEffortLevel | null
+  masterSessionId?: string | null
+}
+
+export type CreateTaskConsoleTaskInput = {
+  dispatchKey?: string
+  plannedAliasHandle?: string
+  groupId: string
+  alias: string
+  agent: string
+  profileId?: string | null
+  model?: string | null
+  effort?: TaskConsoleEffortLevel
+  title: string
+  prompt: string
+  worktreeId?: string | null
+  worktreePath?: string | null
+  branchName?: string | null
+  sessionId?: string | null
+  tabId: string
+  surface?: TaskConsoleTaskSurface
+  taskKind?: TaskConsoleTaskKind
+}
+
+export type UpdateTaskConsoleTaskPatch = {
+  status?: TaskConsoleTaskStatus
+  model?: string | null
+  effort?: TaskConsoleEffortLevel
+  worktreeId?: string | null
+  worktreePath?: string | null
+  branchName?: string | null
+  sessionId?: string | null
+  surface?: TaskConsoleTaskSurface
+  lastSummary?: string | null
+  errorMessage?: string | null
+  executionTurnMs?: TaskConsoleTask['executionTurnMs']
+}
+
+export type AppendTaskConsoleMessageInput = {
+  groupId: string
+  senderKind: TaskConsoleMessageSenderKind
+  senderAlias: string
+  targetAlias?: string | null
+  content: string
+  attachments?: TaskConsoleAttachment[]
+  taskId?: string | null
+  activityKind?: TaskConsoleActivityKind
+  source?: { sessionId: string; itemId: string; observedAt: number }
+}
+
+export type SaveTaskConsoleAttachmentInput = {
+  groupId: string
+  fileName: string
+  mimeType: string
+  /** Base64 payload (raw or data URL) */
+  base64Data: string
+}
+
+export type PrepareGroupMergeInput = {
+  groupId: string
+  useIntegrationBranch: boolean
+  integrationBranchName?: string
+}
+
+export type PrepareGroupMergeResult = {
+  targetBranch: string
+  createdIntegrationBranch: boolean
+  worktreePath: string
+  targetCommit?: string
+  targetProblem?: 'unavailable' | 'dirty' | 'conflict' | 'integration-active'
+  skipped?: {
+    alias: string
+    branchName: string | null
+    reason:
+      | 'reference'
+      | 'unfinished'
+      | 'unavailable'
+      | 'branch-changed'
+      | 'dirty'
+      | 'conflict'
+      | 'already-merged'
+  }[]
+  branchesToMerge: {
+    alias: string
+    agent: string
+    branchName: string
+    worktreePath: string
+    prompt: string
+    hasUncommittedChanges: boolean
+    commit?: string
+  }[]
+}
+
+export type TaskConsoleGlobalPromptConfig = {
+  globalPromptMdPath: string
+  globalPromptContent: string
+}
+
+export type ResolvedTaskConsolePromptLayers = {
+  projectMd: { path: string; content: string } | null
+  consoleMd: { source: string; content: string } | null
+  globalMd: { path: string; content: string } | null
+  composedSystemBlock: string
+}
+
+/** Mutually exclusive default routing mode for messages without an explicit @mention. */
+export type TaskConsoleRoutingMode = 'master' | 'suggest' | 'auto'
+
+export type TaskConsoleRouteCandidate = {
+  handle: string
+  displayName: string
+  baseAgent: string
+  model: string
+  score: number
+  reason: string
+  recommended: boolean
+}
+
+export type TaskConsoleRoutingConfig = {
+  balancedProfileId?: string | null
+  flagshipProfileId?: string | null
+  planConcurrency?: number
+  /** Agent/profile handle for @suggest (e.g. flagship profile or 'master' to follow group master) */
+  suggestAgent: string
+  /** Optional explicit model override for @suggest (e.g. 'claude-opus-4-6') */
+  suggestModel: string
+  /** Agent/profile handle for @auto ('local-rules' for zero-token instant classifier, or fast profile like 'claude1') */
+  autoAgent: string
+  /** Optional explicit model override for @auto (e.g. 'deepseek-v4.1-flash[1m]') */
+  autoModel: string
+}
+
+export type TaskConsoleWorkflowKey = { groupId: string; kind: 'plan' | 'flagship' | 'discussion' }
+export type TaskConsoleWorkflowRecord = { revision: number; value: unknown }
+export type SaveTaskConsoleWorkflow = TaskConsoleWorkflowKey & {
+  expectedRevision: number
+  value: unknown
+}

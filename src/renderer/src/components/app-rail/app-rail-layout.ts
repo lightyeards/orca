@@ -35,6 +35,7 @@ export const APP_RAIL_DESTINATION_IDS = [
   'artifacts',
   'skills',
   'plugins',
+  'task-console',
   'mobile'
 ] as const
 export type AppRailDestinationId = (typeof APP_RAIL_DESTINATION_IDS)[number]

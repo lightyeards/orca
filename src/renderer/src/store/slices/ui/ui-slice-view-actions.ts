@@ -183,6 +183,18 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
+    openTaskConsolePage: () =>
+      set((state) => ({
+        activeView: 'task-console',
+        previousViewBeforeTaskConsole:
+          state.activeView === 'task-console'
+            ? state.previousViewBeforeTaskConsole
+            : state.activeView
+      })),
+    closeTaskConsolePage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeTaskConsole
+      })),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }
