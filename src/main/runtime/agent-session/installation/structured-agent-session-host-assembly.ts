@@ -91,9 +91,10 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
+  const isReadOnly = (sessionId: string): boolean => readOnlySession(sessionId) !== null
   const isToolFree = (sessionId: string): boolean => toolFreeSession(readOnlySession(sessionId))
   const nameProvider = (record: AgentSessionRecord): void => {
-    if (!isToolFree(record.sessionId)) {
+    if (!isReadOnly(record.sessionId)) {
       void providerNaming.push(record)
     }
   }
@@ -101,7 +102,7 @@ export async function installOnJournal(
     store,
     adapter,
     nameProviderConversation: (record) => {
-      if (!isToolFree(record.sessionId)) {
+      if (!isReadOnly(record.sessionId)) {
         void providerNaming.push(record, true)
       }
     },
@@ -128,6 +129,10 @@ export async function installOnJournal(
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
+    ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
+    ...(deps.resolveDefaultTargetSelection
+      ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
+      : {}),
     onChildEnded: (sessionId) => {
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
@@ -157,6 +162,7 @@ export async function installOnJournal(
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
     toolFreeSession: isToolFree,
+    ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })
