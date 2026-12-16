@@ -130,9 +130,10 @@ playwright-report/
 # Claude Code settings are machine-local.
 **/.claude/settings.local.json
 
-# Agent skills are installed per machine.
+# Keep machine-local skills private except the shared Orca test runner.
 /.claude/skills/
-/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/orca-background-test/
 /skills-lock.json
 
 # Generated Clawpatch state includes machine-local paths and review records.

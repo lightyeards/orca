@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Orca 后台测试'
+  short_description: '在独立配置中用 Playwright 验证 Orca 桌面功能，全程隐藏测试窗口'
+  default_prompt: '使用 $orca-background-test 在后台验证 Orca 的桌面功能并报告结果。'
