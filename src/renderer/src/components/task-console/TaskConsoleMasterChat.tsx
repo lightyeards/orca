@@ -2,21 +2,18 @@ import React, { useEffect, useMemo, useRef, useState, type SetStateAction } from
 import { ClipboardList } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import type {
   TaskConsoleAttachment,
-  TaskConsoleGroupDetail
+  TaskConsoleGroupDetail,
+  TaskConsoleProjectEnvStatus
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleComposer } from './TaskConsoleComposer'
-import { TaskConsoleFlagshipPanel } from './TaskConsoleFlagshipPanel'
-import { TaskConsoleMasterModelPicker } from './TaskConsoleMasterModelPicker'
 import { TaskConsolePlanDialog } from './TaskConsolePlanDialog'
 import { discussTaskConsoleSuggestion } from './task-console-suggestions'
 import { updateTaskConsolePlans } from './task-console-plan-persistence'
 import { useTaskConsolePlans } from './use-task-console-plans'
-import {
-  isTaskConsoleSuggestionRecord,
-  taskConsoleSuggestionCards
-} from './task-console-suggestion-records'
+import { taskConsoleSuggestionCards } from './task-console-suggestion-records'
 import { generateTaskConsolePlan } from './task-console-plan-model'
 import { TaskConsoleMasterFeed } from './TaskConsoleMasterFeed'
 import { TaskConsoleMergeDialog } from './TaskConsoleMergeDialog'
@@ -46,19 +43,19 @@ type SuggestionDraft = { input: string; attachments: TaskConsoleAttachment[] }
 const EMPTY_SUGGESTION_DRAFT: SuggestionDraft = { input: '', attachments: [] }
 
 export function TaskConsoleMasterChat({
+  filterHost,
   detail,
   visible,
   incomingDiscussionDraft,
   onDiscussionDraftConsumed,
-  onReferenceToDiscussion,
-  legacyFlagshipEnabled = true
+  onReferenceToDiscussion
 }: {
   detail: TaskConsoleGroupDetail
+  filterHost: HTMLDivElement | null
   visible: boolean
   incomingDiscussionDraft?: DiscussionTaskDraft | null
   onDiscussionDraftConsumed?: (id: string) => void
   onReferenceToDiscussion?: (reference: DiscussionTaskReference) => void
-  legacyFlagshipEnabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const openAndFocusTaskTab = useTaskConsoleStore((s) => s.openAndFocusTaskTab)
@@ -66,19 +63,124 @@ export function TaskConsoleMasterChat({
   const previewTaskId = useTaskConsoleStore((s) => s.previewTaskId)
   const openTaskPreview = useTaskConsoleStore((s) => s.openTaskPreview)
   const closeTaskPreview = useTaskConsoleStore((s) => s.closeTaskPreview)
-  const flagshipProfileId = useTaskConsoleStore((s) => s.routingConfig.flagshipProfileId)
   const [input, setInput] = useState('')
   const [suggestionDrafts, setSuggestionDrafts] = useState<Record<string, SuggestionDraft>>({})
   const [selectedSuggestionId, setSelectedSuggestionId] = useState<string | null>(null)
-  const [legacyOpen, setFlagshipOpen] = useState(false)
-  const flagshipOpen = legacyFlagshipEnabled && legacyOpen
   const [planOpen, setPlanOpen] = useState(false)
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
   const [masterActivity, setMasterActivity] = useState<TaskConsoleMasterActivity | null>(null)
+  const [envStatus, setEnvStatus] = useState<TaskConsoleProjectEnvStatus | null>(null)
+  const [settingUpEnv, setSettingUpEnv] = useState(false)
+  const [envError, setEnvError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   const { group, tasks, messages } = detail
+
+  const buildFailedEnvStatus = (reason: unknown): TaskConsoleProjectEnvStatus => ({
+    repoId: group.repoId,
+    repoPath: group.repoPath,
+    gitAvailable: true,
+    isGitRepo: false,
+    hasInitialCommit: false,
+    branch: group.baseBranch || '',
+    repoKind: group.baseBranch ? 'git' : 'folder',
+    worktreeReady: false,
+    issues: ['check-failed'],
+    detail: reason instanceof Error ? reason.message : String(reason)
+  })
+
+  const inspectGroupEnv = async (): Promise<TaskConsoleProjectEnvStatus | null> => {
+    const api = window.api?.taskConsole
+    if (!api?.inspectProjectEnv) {
+      setEnvStatus(null)
+      return null
+    }
+    setEnvError(null)
+    try {
+      const status = await api.inspectProjectEnv({
+        repoId: group.repoId,
+        repoPath: group.repoPath,
+        groupId: group.id
+      })
+      setEnvStatus(status)
+      return status
+    } catch (reason) {
+      const failed = buildFailedEnvStatus(reason)
+      setEnvStatus(failed)
+      return failed
+    }
+  }
+
+  useEffect(() => {
+    const api = window.api?.taskConsole
+    if (!api?.inspectProjectEnv) {
+      setEnvStatus(null)
+      return
+    }
+    let active = true
+    setEnvError(null)
+    void api
+      .inspectProjectEnv({ repoId: group.repoId, repoPath: group.repoPath, groupId: group.id })
+      .then((status) => {
+        if (active) {
+          setEnvStatus(status)
+        }
+      })
+      .catch((reason) => {
+        if (active) {
+          setEnvStatus({
+            repoId: group.repoId,
+            repoPath: group.repoPath,
+            gitAvailable: true,
+            isGitRepo: false,
+            hasInitialCommit: false,
+            branch: group.baseBranch || '',
+            repoKind: group.baseBranch ? 'git' : 'folder',
+            worktreeReady: false,
+            issues: ['check-failed'],
+            detail: reason instanceof Error ? reason.message : String(reason)
+          })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [group.baseBranch, group.id, group.repoId, group.repoPath])
+
+  const setupGroupEnv = async (): Promise<boolean> => {
+    const api = window.api?.taskConsole
+    if (!api?.setupGitEnv || settingUpEnv) {
+      return false
+    }
+    setSettingUpEnv(true)
+    setEnvError(null)
+    try {
+      const result = await api.setupGitEnv({
+        repoId: group.repoId,
+        repoPath: group.repoPath,
+        groupId: group.id
+      })
+      setEnvStatus(result.status)
+      if (result.group) {
+        useTaskConsoleStore.getState().upsertGroup(result.group)
+      }
+      if (result.error) {
+        setEnvError(result.error)
+        return false
+      }
+      const appState = useAppStore.getState()
+      await appState.fetchReposForAllHosts()
+      await appState.awaitLocalRepoCatalogSettlement()
+      await appState.fetchWorktrees(group.repoId, { forceLocalOwner: true })
+      return result.status.worktreeReady
+    } catch (reason) {
+      setEnvError(reason instanceof Error ? reason.message : String(reason))
+      return false
+    } finally {
+      setSettingUpEnv(false)
+    }
+  }
   const [consumedDiscussionDraftId, setConsumedDiscussionDraftId] = useState('')
   if (
     visible &&
@@ -88,7 +190,6 @@ export function TaskConsoleMasterChat({
   ) {
     setConsumedDiscussionDraftId(incomingDiscussionDraft.id)
     setSelectedSuggestionId(null)
-    setFlagshipOpen(false)
     setInput((draft) => appendDiscussionTaskDraft(draft, incomingDiscussionDraft))
   }
   useEffect(() => {
@@ -122,7 +223,7 @@ export function TaskConsoleMasterChat({
     [messages, selectedSuggestionId]
   )
   const working = activity?.working === true
-  const activeSuggestionId = flagshipOpen ? undefined : selectedSuggestion?.anchorMessageId
+  const activeSuggestionId = selectedSuggestion?.anchorMessageId
   const activeSuggestionDraft = activeSuggestionId
     ? (suggestionDrafts[activeSuggestionId] ?? EMPTY_SUGGESTION_DRAFT)
     : undefined
@@ -215,47 +316,34 @@ export function TaskConsoleMasterChat({
       onDrop={handleDrop}
       className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background"
     >
-      {/* Header bar with group metadata & one-click worktree merge */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">{group.title}</h2>
-          <p className="text-[11px] text-muted-foreground">
-            {t('settings.taskConsole.groupForm.boundProject', 'Project {{path}}', {
-              path: group.repoPath
-            })}
-            {group.baseBranch
-              ? ` · ${t('settings.taskConsole.groupForm.base', 'Base {{ref}}', {
-                  ref: group.baseBranch
-                })}`
-              : ''}
-            {' · '}
-            {t('settings.taskConsole.groupForm.master', 'Master {{agent}}', {
-              agent: group.masterAgent
-            })}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <TaskConsoleMasterModelPicker group={group} />
-          <Button variant="outline" size="sm" onClick={() => setPlanOpen(true)}>
-            <ClipboardList className="size-4" />
-            {plans.length
-              ? t('settings.taskConsole.workflowPlanListWithCount', 'Plans ({{total}})', {
-                  total: plans.length
-                })
-              : t('settings.taskConsole.workflowPlanList', 'Plans')}
-          </Button>
-          {group.baseBranch ? (
-            <TaskConsoleMergeDialog
-              groupId={group.id}
-              disabled={!tasks.some((task) => task.taskKind === 'work')}
-            />
-          ) : null}
-        </div>
-      </div>
-
       {/* Left dispatched task cards + right master conversation + optional preview drawer */}
-      <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+      <div className="@container/master relative flex min-h-0 flex-1 flex-row overflow-hidden">
         <TaskConsoleTaskList
+          actions={
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                title={t('settings.taskConsole.workflowPlanList', 'Plans')}
+                onClick={() => setPlanOpen(true)}
+              >
+                <ClipboardList className="size-4" />
+                <span className="@max-[8rem]/actions:sr-only">
+                  {plans.length
+                    ? t('settings.taskConsole.workflowPlanListWithCount', 'Plans ({{total}})', {
+                        total: plans.length
+                      })
+                    : t('settings.taskConsole.workflowPlanList', 'Plans')}
+                </span>
+              </Button>
+              {group.baseBranch ? (
+                <TaskConsoleMergeDialog
+                  groupId={group.id}
+                  disabled={!tasks.some((task) => task.taskKind === 'work')}
+                />
+              ) : null}
+            </>
+          }
           key={group.id}
           tasks={tasks}
           visible={visible}
@@ -277,86 +365,60 @@ export function TaskConsoleMasterChat({
               onMasterActivity={setMasterActivity}
             />
           ) : null}
-          {flagshipOpen ? (
-            <TaskConsoleFlagshipPanel
-              group={group}
-              profiles={profiles}
-              messages={timeline.filter((message) => !isTaskConsoleSuggestionRecord(message))}
-              attachments={attachments}
-              initialQuestion={input}
-              flagshipProfileId={flagshipProfileId}
-              onClose={() => setFlagshipOpen(false)}
-              onUseConclusion={(conclusion, mode) => {
-                setSelectedSuggestionId(null)
-                setInput((draft) =>
-                  mode === 'plan'
-                    ? [
-                        `@plan 请根据以下经用户选定的旗舰结论规划任务：\n${conclusion}`,
-                        draft.trim()
-                          ? `主控草稿（仅作补充材料）：\n${draft.replaceAll('@', '＠')}`
-                          : ''
-                      ]
-                        .filter(Boolean)
-                        .join('\n\n')
-                    : [`旗舰讨论参考结论（仅供讨论）：\n${conclusion}`, draft]
-                        .filter(Boolean)
-                        .join('\n\n')
-                )
-                setFlagshipOpen(false)
-              }}
-            />
-          ) : (
-            <>
-              <TaskConsoleMasterFeed
-                group={group}
-                tasks={tasks}
-                profiles={profiles}
-                messages={timeline}
-                visible={visible}
-                working={working}
-                onPreview={openTaskPreview}
-                onJump={openAndFocusTaskTab}
-                onDiscussSuggestion={(card) => {
-                  setSelectedSuggestionId(card.anchorMessageId)
-                  requestAnimationFrame(() => textareaRef.current?.focus())
-                }}
-              />
-              {/* Mirrored Native Question Card Overlay */}
-              <div className="px-4">
-                <TaskConsolePromptOverlay groupId={group.id} />
-              </div>
+          <TaskConsoleMasterFeed
+            filterHost={filterHost}
+            group={group}
+            tasks={tasks}
+            profiles={profiles}
+            messages={timeline}
+            visible={visible}
+            working={working}
+            thinking={activity?.thinking ?? null}
+            onPreview={openTaskPreview}
+            onJump={openAndFocusTaskTab}
+            onDiscussSuggestion={(card) => {
+              setSelectedSuggestionId(card.anchorMessageId)
+              requestAnimationFrame(() => textareaRef.current?.focus())
+            }}
+          />
+          {/* Mirrored Native Question Card Overlay */}
+          <div className="px-4">
+            <TaskConsolePromptOverlay groupId={group.id} />
+          </div>
 
-              <TaskConsoleComposer
-                group={group}
-                tasks={tasks}
-                key={selectedSuggestion?.id ?? 'master'}
-                input={activeSuggestionDraft?.input ?? input}
-                setInput={setComposerInput}
-                attachments={activeSuggestionDraft?.attachments ?? attachments}
-                setAttachments={setComposerAttachments}
-                persistImageFiles={persistImageFiles}
-                textareaRef={textareaRef}
-                onOpenFlagship={legacyFlagshipEnabled ? () => setFlagshipOpen(true) : undefined}
-                onPlan={onPlan}
-                discussion={
-                  selectedSuggestion
-                    ? {
-                        mode: 'suggestion',
-                        title: selectedSuggestion.title,
-                        onExit: () => setSelectedSuggestionId(null),
-                        onSend: (prompt, files) =>
-                          discussTaskConsoleSuggestion({
-                            groupId: group.id,
-                            cardId: selectedSuggestion.id,
-                            prompt,
-                            attachments: files
-                          })
-                      }
-                    : undefined
-                }
-              />
-            </>
-          )}
+          <TaskConsoleComposer
+            group={group}
+            tasks={tasks}
+            key={selectedSuggestion?.id ?? 'master'}
+            input={activeSuggestionDraft?.input ?? input}
+            setInput={setComposerInput}
+            attachments={activeSuggestionDraft?.attachments ?? attachments}
+            setAttachments={setComposerAttachments}
+            persistImageFiles={persistImageFiles}
+            textareaRef={textareaRef}
+            onPlan={onPlan}
+            envStatus={envStatus}
+            settingUpEnv={settingUpEnv}
+            envError={envError}
+            onInspectEnv={inspectGroupEnv}
+            onSetupEnv={setupGroupEnv}
+            discussion={
+              selectedSuggestion
+                ? {
+                    mode: 'suggestion',
+                    title: selectedSuggestion.title,
+                    onExit: () => setSelectedSuggestionId(null),
+                    onSend: (prompt, files) =>
+                      discussTaskConsoleSuggestion({
+                        groupId: group.id,
+                        cardId: selectedSuggestion.id,
+                        prompt,
+                        attachments: files
+                      })
+                  }
+                : undefined
+            }
+          />
         </div>
 
         <TaskConsolePreviewDrawer

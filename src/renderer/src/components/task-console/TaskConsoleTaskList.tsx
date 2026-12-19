@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import {
+  PanelLeft,
   Archive,
   ArchiveRestore,
+  Trash2,
   ArrowUpRight,
   ChevronRight,
   Ellipsis,
@@ -25,10 +27,20 @@ import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
 import { TaskConsoleTaskMetrics } from './TaskConsoleTaskMetrics'
 import { openTaskConsoleChanges } from './task-console-open-changes'
-import { setTaskConsoleTaskArchived } from './task-console-task-actions'
+import { TaskConsoleRecoveryActions } from './TaskConsoleRecoveryActions'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter
+} from '@/components/ui/dialog'
+import { deleteArchivedTask, setTaskConsoleTaskArchived } from './task-console-task-actions'
 import { useTaskConsoleStore } from './task-console-store'
 
 export function TaskConsoleTaskList({
+  actions,
   tasks,
   visible,
   profiles,
@@ -36,21 +48,20 @@ export function TaskConsoleTaskList({
   onReference,
   onJump
 }: {
+  actions: ReactNode
   tasks: readonly TaskConsoleTask[]
   visible: boolean
   profiles: readonly TaskConsoleAgentProfile[]
   onPreview: (taskId: string) => void
   onReference: (alias: string) => void
   onJump: (task: TaskConsoleTask) => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
+  const [expanded, setExpanded] = useState(false)
   const modelSwitchTaskIds = useTaskConsoleStore((state) => state.modelSwitchTaskIds)
   const [pendingTaskIds, setPendingTaskIds] = useState<string[]>([])
+  const [deleting, setDeleting] = useState<TaskConsoleTask | null>(null)
   const [archiveError, setArchiveError] = useState<string | null>(null)
-
-  if (tasks.length === 0) {
-    return null
-  }
 
   const changeArchive = async (task: TaskConsoleTask, archived: boolean): Promise<void> => {
     setArchiveError(null)
@@ -70,6 +81,17 @@ export function TaskConsoleTaskList({
     setPendingTaskIds((ids) => ids.filter((id) => id !== task.id))
   }
 
+  const remove = async (task: TaskConsoleTask) => {
+    setPendingTaskIds((ids) => [...ids, task.id])
+    setArchiveError(null)
+    try {
+      await deleteArchivedTask(task)
+    } catch (error) {
+      setArchiveError(error instanceof Error ? error.message : String(error))
+    }
+    setPendingTaskIds((ids) => ids.filter((id) => id !== task.id))
+    setDeleting(null)
+  }
   const renderTask = (task: TaskConsoleTask): React.JSX.Element => {
     const profile = profiles.find((p) => p.id === task.profileId)
     const running = task.status !== 'completed' && task.status !== 'error'
@@ -136,11 +158,16 @@ export function TaskConsoleTaskList({
           </div>
         </div>
         <p className="line-clamp-2 text-muted-foreground">{task.prompt || task.title}</p>
+        <TaskConsoleRecoveryActions task={task} />
         {task.branchName ? (
           <span className="truncate font-mono text-[10px] text-muted-foreground/80">
             {t('settings.taskConsole.workspaceBranch', 'Branch: {{name}}', {
               name: task.branchName
             })}
+          </span>
+        ) : task.taskKind === 'reference' ? (
+          <span className="w-fit rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            {t('settings.taskConsole.taskMode.checkBadge', 'Read-only check · No worktree')}
           </span>
         ) : null}
         <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-border/60 pt-1">
@@ -163,10 +190,16 @@ export function TaskConsoleTaskList({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {task.archived ? (
-                <DropdownMenuItem onSelect={() => void changeArchive(task, false)}>
-                  <ArchiveRestore />
-                  {t('settings.taskConsole.taskArchive.restore', 'Restore task')}
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuItem onSelect={() => void changeArchive(task, false)}>
+                    <ArchiveRestore />
+                    {t('settings.taskConsole.taskArchive.restore', 'Restore task')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!canArchive} onSelect={() => setDeleting(task)}>
+                    <Trash2 />
+                    {t('settings.taskConsole.taskRecovery.remove', 'Delete archived task')}
+                  </DropdownMenuItem>
+                </>
               ) : (
                 <>
                   <DropdownMenuItem
@@ -195,27 +228,91 @@ export function TaskConsoleTaskList({
 
   const archivedTasks = tasks.filter((task) => task.archived)
   return (
-    <aside
-      data-testid="task-console-task-list"
-      className="scrollbar-sleek flex h-full min-h-0 w-80 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border bg-muted/20 p-2.5"
-    >
-      {tasks.filter((task) => !task.archived).map(renderTask)}
-      {archivedTasks.length > 0 ? (
-        <details className="group/archived shrink-0">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent [&::-webkit-details-marker]:hidden">
-            <ChevronRight aria-hidden="true" className="size-3.5 group-open/archived:rotate-90" />
-            {t('settings.taskConsole.taskArchive.archived', 'Archived ({{total}})', {
-              total: archivedTasks.length
-            })}
-          </summary>
-          <div className="mt-2 space-y-2">{archivedTasks.map(renderTask)}</div>
-        </details>
-      ) : null}
-      {archiveError ? (
-        <p role="alert" className="text-xs text-destructive">
-          {archiveError}
-        </p>
-      ) : null}
-    </aside>
+    <div className="h-full w-80 shrink-0 @max-3xl/master:w-60 @max-xl/master:w-11">
+      <aside
+        data-testid="task-console-task-list"
+        className={`@container/actions flex h-full min-h-0 flex-col border-r border-border bg-muted/20 ${expanded ? '@max-xl/master:absolute @max-xl/master:inset-y-0 @max-xl/master:left-0 @max-xl/master:z-20 @max-xl/master:w-64 @max-xl/master:bg-background @max-xl/master:shadow-lg' : ''}`}
+      >
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-2.5 py-1.5 @max-[8rem]/actions:justify-center @max-[8rem]/actions:px-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="@xl/master:hidden"
+            title={t('settings.taskConsole.subtasks', 'Subtasks')}
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <PanelLeft />
+          </Button>
+          <span className="mr-auto text-xs font-medium text-muted-foreground @max-[8rem]/actions:hidden">
+            {t('settings.taskConsole.subtasks', 'Subtasks')} · {tasks.length - archivedTasks.length}
+          </span>
+          {actions}
+        </div>
+        <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5 @max-[8rem]/actions:hidden">
+          {tasks.filter((task) => !task.archived).map(renderTask)}
+          {archivedTasks.length > 0 ? (
+            <details className="group/archived shrink-0">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-3.5 group-open/archived:rotate-90"
+                />
+                {t('settings.taskConsole.taskArchive.archived', 'Archived ({{total}})', {
+                  total: archivedTasks.length
+                })}
+              </summary>
+              <div className="mt-2 space-y-2">{archivedTasks.map(renderTask)}</div>
+            </details>
+          ) : null}
+          {archiveError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {archiveError}
+            </p>
+          ) : null}
+        </div>
+      </aside>
+      <Dialog
+        open={Boolean(deleting)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleting(null)
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {t('settings.taskConsole.taskRecovery.confirm', 'Delete @{{alias}}?', {
+                alias: deleting?.alias ?? ''
+              })}
+            </DialogTitle>
+            <DialogDescription>
+              {t(
+                'settings.taskConsole.taskRecovery.details',
+                'This permanently removes the task and its linked messages from the console. Files, Git branches, worktrees and provider history are kept.'
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleting(null)}>
+              {t('settings.taskConsole.taskRecovery.cancel', 'Cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={!deleting || pendingTaskIds.includes(deleting.id)}
+              onClick={() => {
+                if (deleting) {
+                  void remove(deleting)
+                }
+              }}
+            >
+              {t('settings.taskConsole.taskRecovery.removeNow', 'Delete permanently')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, Sparkles, Square } from 'lucide-react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { RefreshCw, Network, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -21,7 +21,7 @@ import {
   type TaskConsoleOverviewSnapshot
 } from './task-console-overview-board'
 import { generateTaskConsoleOverview } from './task-console-overview-runner'
-import { useTaskConsoleStore } from './task-console-store'
+import { MASTER_TAB_ID, useTaskConsoleStore } from './task-console-store'
 
 async function persistOverviewWorkflow(
   groupId: string,
@@ -60,6 +60,7 @@ export function TaskConsoleOverviewBoard({
   visible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
   const profiles = useTaskConsoleStore((s) => s.profiles)
   const routingConfig = useTaskConsoleStore((s) => s.routingConfig)
   const saveRoutingConfig = useTaskConsoleStore((s) => s.saveRoutingConfig)
@@ -74,9 +75,18 @@ export function TaskConsoleOverviewBoard({
   const revisionRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
   const detailRef = useRef(detail)
-  detailRef.current = detail
+  useLayoutEffect(() => {
+    detailRef.current = detail
+  }, [detail])
 
-  const options = useMemo(() => buildOverviewOptions(profiles), [profiles])
+  const options = useMemo(
+    () =>
+      buildOverviewOptions(profiles, {
+        defaultModel: t('settings.taskConsole.overview.defaultModel', 'Default model'),
+        localModel: t('settings.taskConsole.overview.localModel', 'Local default model')
+      }),
+    [profiles, t]
+  )
   const defaultSelectionId = useMemo(
     () =>
       resolveDefaultOverviewSelection({
@@ -157,20 +167,18 @@ export function TaskConsoleOverviewBoard({
         option: selectedOption,
         signal: controller.signal
       })
-      if (controller.signal.aborted || detailRef.current.group.id !== groupId) {
-        return
+      if (!controller.signal.aborted && detailRef.current.group.id === groupId) {
+        setSnapshot(next)
+        revisionRef.current = await persistOverviewWorkflow(groupId, revisionRef.current, next)
       }
-      setSnapshot(next)
-      revisionRef.current = await persistOverviewWorkflow(groupId, revisionRef.current, next)
     } catch (reason) {
       if (!controller.signal.aborted && detailRef.current.group.id === groupId) {
         setError(reason instanceof Error ? reason.message : String(reason))
       }
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null
-        setGenerating(false)
-      }
+    }
+    if (abortRef.current === controller) {
+      abortRef.current = null
+      setGenerating(false)
     }
   }, [selectedOption])
 
@@ -212,11 +220,13 @@ export function TaskConsoleOverviewBoard({
     >
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur-xs">
         <div className="flex min-w-0 items-center gap-2">
-          <Sparkles className="size-4 shrink-0 text-primary" />
-          <h2 className="truncate text-sm font-semibold">{detail.group.title}</h2>
+          <Network className="size-4 shrink-0 text-primary" />
+          <h2 className="truncate text-sm font-semibold">
+            {t('settings.taskConsole.overview.map', 'Task map')}
+          </h2>
           {isStale ? (
             <span className="rounded-full bg-status-warning-background px-2 py-0.5 text-[11px] font-medium text-status-warning-text ring-1 ring-status-warning-border">
-              {t('settings.taskConsole.overview.stale', '有新任务变更，可刷新总结')}
+              {t('settings.taskConsole.overview.stale', 'Tasks changed. Refresh the summary.')}
             </span>
           ) : null}
         </div>
@@ -225,7 +235,7 @@ export function TaskConsoleOverviewBoard({
           <Select value={selectedId} onValueChange={setManualSelectionId} disabled={generating}>
             <SelectTrigger
               size="sm"
-              aria-label={t('settings.taskConsole.overview.modelSelect', '选择总结模型')}
+              aria-label={t('settings.taskConsole.overview.modelSelect', 'Select summary model')}
               className="h-7 max-w-64 text-xs"
             >
               <SelectValue />
@@ -252,7 +262,7 @@ export function TaskConsoleOverviewBoard({
               }}
               className="size-3.5 rounded border-border accent-primary"
             />
-            {t('settings.taskConsole.overview.setDefault', '设为默认')}
+            {t('settings.taskConsole.overview.setDefault', 'Set as default')}
           </label>
 
           <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground select-none">
@@ -265,7 +275,7 @@ export function TaskConsoleOverviewBoard({
               }}
               className="size-3.5 rounded border-border accent-primary"
             />
-            {t('settings.taskConsole.overview.autoRefresh', '任务全部结束后自动刷新')}
+            {t('settings.taskConsole.overview.autoRefresh', 'Refresh when all tasks finish')}
           </label>
 
           {generating ? (
@@ -277,7 +287,7 @@ export function TaskConsoleOverviewBoard({
               className="h-7 gap-1 px-2.5 text-xs"
             >
               <Square className="size-3" />
-              {t('settings.taskConsole.overview.stop', '停止')}
+              {t('settings.taskConsole.overview.stop', 'Stop')}
             </Button>
           ) : (
             <Button
@@ -290,29 +300,29 @@ export function TaskConsoleOverviewBoard({
             >
               <RefreshCw className="size-3" />
               {snapshot
-                ? t('settings.taskConsole.overview.refresh', '刷新 AI 总结')
-                : t('settings.taskConsole.overview.generate', '生成 AI 总结')}
+                ? t('settings.taskConsole.overview.refresh', 'Refresh AI summary')
+                : t('settings.taskConsole.overview.generate', 'Generate AI summary')}
             </Button>
           )}
         </div>
       </div>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4">
-        <TaskConsoleOverviewTasks
-          tasks={detail.tasks}
-          profiles={profiles}
-          stats={stats}
-          visible={visible}
-          onOpenTask={openAndFocusTaskTab}
-        />
-
+      <TaskConsoleOverviewTasks
+        title={detail.group.title}
+        onOpenMaster={() => setActiveConsoleTabId(MASTER_TAB_ID)}
+        tasks={detail.tasks}
+        profiles={profiles}
+        stats={stats}
+        visible={visible}
+        onOpenTask={openAndFocusTaskTab}
+      >
         <TaskConsoleOverviewSummaryCard
           snapshot={snapshot}
           generating={generating}
           error={error}
           activeModelLabel={selectedOption?.label}
         />
-      </div>
+      </TaskConsoleOverviewTasks>
     </div>
   )
 }

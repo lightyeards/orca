@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react'
-import { ArrowUpRight, GitBranch } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Archive, ArrowUpRight, GitBranch, Network, Plus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleAgentProfile,
@@ -8,155 +8,152 @@ import type {
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleStatusBadge } from './TaskConsoleStatusBadge'
 import { TaskConsoleTaskMetrics } from './TaskConsoleTaskMetrics'
+import { TaskConsoleOverviewBranch } from './TaskConsoleOverviewBranch'
 import type { TaskConsoleOverviewStats } from './task-console-overview-board'
+import './task-console-overview-map.css'
+
+const branches = ['running', 'waiting_input', 'error', 'pending', 'completed', 'archived'] as const
 
 export function TaskConsoleOverviewTasks({
+  title,
   tasks,
   profiles,
   stats,
   visible,
-  onOpenTask
+  onOpenTask,
+  onOpenMaster,
+  children
 }: {
+  title: string
   tasks: readonly TaskConsoleTask[]
   profiles: readonly TaskConsoleAgentProfile[]
   stats: TaskConsoleOverviewStats
   visible: boolean
   onOpenTask: (task: TaskConsoleTask) => void
+  onOpenMaster: () => void
+  children?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const [showArchived, setShowArchived] = useState(false)
-
-  const displayedTasks = useMemo(
-    () => (showArchived ? tasks : tasks.filter((task) => !task.archived)),
-    [showArchived, tasks]
-  )
-
-  const summaryCards = [
-    { label: t('settings.taskConsole.overview.activeTasks', '活跃任务'), value: stats.active },
-    {
-      label: t('settings.taskConsole.workspaceStatusRunning', 'Running'),
-      value: stats.counts.running,
-      tone: stats.counts.running > 0 ? 'text-callout-note' : undefined
-    },
-    {
-      label: t('settings.taskConsole.workspaceStatusWaiting', 'Waiting for input'),
-      value: stats.counts.waiting_input,
-      tone: stats.counts.waiting_input > 0 ? 'text-status-warning-text' : undefined
-    },
-    {
-      label: t('settings.taskConsole.workspaceStatusCompleted', 'Completed'),
-      value: stats.counts.completed,
-      tone: stats.counts.completed > 0 ? 'text-status-success' : undefined
-    },
-    {
-      label: t('settings.taskConsole.workspaceStatusError', 'Error'),
-      value: stats.counts.error,
-      tone: stats.counts.error > 0 ? 'text-destructive' : undefined
-    }
-  ]
-
+  const archived = t('settings.taskConsole.overview.archived', 'Archived')
   return (
     <section
-      className="space-y-3"
-      aria-label={t('settings.taskConsole.overview.facts', '实时任务状态')}
+      data-overview-canvas=""
+      className="flex flex-1 flex-col"
+      aria-label={t('settings.taskConsole.overview.facts', 'Live task status')}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {t('settings.taskConsole.overview.facts', '实时任务状态（0 Token）')}
-        </h3>
-        {stats.archived > 0 ? (
-          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={showArchived}
-              onChange={(event) => setShowArchived(event.target.checked)}
-              className="size-3.5 rounded border-border accent-primary"
-            />
-            {t('settings.taskConsole.overview.showArchived', '显示已归档 ({{count}})', {
-              count: stats.archived
-            })}
-          </label>
-        ) : null}
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {summaryCards.map((card) => (
-          <div key={card.label} className="rounded-lg border border-border bg-card/60 px-3 py-2">
-            <div className="text-[11px] text-muted-foreground">{card.label}</div>
-            <div className={`mt-0.5 text-lg font-semibold tabular-nums ${card.tone ?? ''}`}>
-              {card.value}
+      <div data-overview-map="">
+        <div
+          data-overview-root=""
+          className="space-y-3 rounded-2xl bg-primary p-4 text-primary-foreground shadow-md"
+        >
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Network className="size-4 shrink-0" />
+            <span className="wrap-anywhere">{title}</span>
+          </h3>
+          {stats.active > 0 ? (
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs">
+                <span>{t('settings.taskConsole.workspaceStatusCompleted', 'Completed')}</span>
+                <span className="tabular-nums">
+                  {stats.counts.completed} / {stats.active}
+                </span>
+              </div>
+              <div className="h-1 overflow-hidden rounded-full bg-primary-foreground/25">
+                <div
+                  className="h-full rounded-full bg-primary-foreground"
+                  style={{ width: `${(100 * stats.counts.completed) / stats.active}%` }}
+                />
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
-
-      {displayedTasks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
-          {t(
-            'settings.taskConsole.overview.noTasks',
-            '当前任务集还没有子任务，可在 Master console 中派发。'
-          )}
+          ) : null}
         </div>
-      ) : (
-        <div className="grid gap-2.5 md:grid-cols-2">
-          {displayedTasks.map((task) => {
-            const profile = profiles.find((item) => item.id === task.profileId)
-            const preview = task.errorMessage || task.lastSummary || task.prompt
-            return (
+        <ul>
+          {stats.total === 0 && (
+            <li>
               <button
-                key={task.id}
                 type="button"
-                onClick={() => onOpenTask(task)}
-                className="group flex flex-col gap-1.5 rounded-lg border border-border bg-card/50 p-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
+                onClick={onOpenMaster}
+                className="flex items-center gap-2 rounded-xl border border-dashed bg-card p-4 text-xs hover:bg-accent"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <TaskConsoleAgentAvatar avatar={profile?.avatar} className="size-5 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-medium text-foreground">
-                        {task.title}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <span>@{task.alias}</span>
-                        <span>·</span>
-                        <span>{task.model || task.agent}</span>
-                        {task.archived ? (
-                          <span className="rounded bg-muted px-1 py-0.2 text-[10px]">
-                            {t('settings.taskConsole.overview.archived', '已归档')}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <TaskConsoleStatusBadge status={task.status} />
-                    <ArrowUpRight className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-                  </div>
-                </div>
-
-                {task.branchName ? (
-                  <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <GitBranch className="size-3 shrink-0" />
-                    <span className="truncate font-mono">{task.branchName}</span>
-                  </div>
-                ) : null}
-
-                {preview ? (
-                  <p
-                    className={`line-clamp-2 text-[11px] leading-relaxed ${
-                      task.errorMessage ? 'text-destructive' : 'text-muted-foreground'
-                    }`}
-                  >
-                    {preview}
-                  </p>
-                ) : null}
-
-                <TaskConsoleTaskMetrics task={task} visible={visible} />
+                <Plus className="size-4" />
+                {t(
+                  'settings.taskConsole.overview.dispatch',
+                  'Open master console to dispatch a task'
+                )}
               </button>
+            </li>
+          )}
+          {branches.map((status) => {
+            const group = tasks.filter(
+              (task) => (task.archived ? 'archived' : task.status) === status
+            )
+            if (!group.length) {
+              return null
+            }
+            return (
+              <TaskConsoleOverviewBranch
+                key={status}
+                count={group.length}
+                defaultOpen={status !== 'archived' || stats.active === 0}
+                label={
+                  status === 'archived' ? (
+                    <>
+                      <Archive className="size-4 text-muted-foreground" />
+                      {archived}
+                    </>
+                  ) : (
+                    <TaskConsoleStatusBadge status={status} />
+                  )
+                }
+              >
+                {group.map((task) => {
+                  const profile = profiles.find((item) => item.id === task.profileId)
+                  return (
+                    <li key={task.id}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenTask(task)}
+                        title={task.errorMessage || task.lastSummary || task.prompt}
+                        className="group flex w-full min-w-0 flex-col gap-1.5 rounded-xl border bg-card px-4 py-3 text-left shadow-xs transition-colors hover:border-primary/40 hover:bg-accent"
+                      >
+                        <div className="flex w-full items-center gap-2">
+                          <TaskConsoleAgentAvatar
+                            avatar={profile?.avatar}
+                            className="size-5 shrink-0"
+                          />
+                          <span className="line-clamp-2 flex-1 text-xs font-semibold wrap-anywhere">
+                            {task.title}
+                          </span>
+                          {task.archived && <TaskConsoleStatusBadge status={task.status} />}
+                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                        </div>
+                        <div className="flex w-full items-center gap-2 text-[11px] text-muted-foreground">
+                          <span className="truncate">
+                            @{task.alias} · {task.model || task.agent}
+                          </span>
+                          {task.branchName && (
+                            <span className="flex min-w-0 items-center gap-1">
+                              <GitBranch className="size-3 shrink-0" />
+                              <span className="truncate font-mono">{task.branchName}</span>
+                            </span>
+                          )}
+                        </div>
+                        {task.errorMessage && (
+                          <span className="line-clamp-2 text-xs wrap-anywhere text-destructive">
+                            {task.errorMessage}
+                          </span>
+                        )}
+                        <TaskConsoleTaskMetrics task={task} visible={visible} />
+                      </button>
+                    </li>
+                  )
+                })}
+              </TaskConsoleOverviewBranch>
             )
           })}
-        </div>
-      )}
+          {children}
+        </ul>
+      </div>
     </section>
   )
 }

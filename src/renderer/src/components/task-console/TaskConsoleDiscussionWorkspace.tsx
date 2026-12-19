@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { MessageSquare, Plus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { TaskConsoleGroup } from '../../../../shared/task-console/task-console-types'
@@ -7,7 +7,10 @@ import { useTaskConsoleStore } from './task-console-store'
 import { DiscussionForkHistory } from './TaskConsoleDiscussionFork'
 import { forkCopiedDiscussionHistory, readDiscussionFork } from './task-console-discussion-fork'
 import { newDiscussionTopic } from './task-console-discussion-state'
-import { TaskConsoleDiscussionTranscript } from './TaskConsoleDiscussionTranscript'
+import {
+  TaskConsoleDiscussionTranscript,
+  type DiscussionActiveRun
+} from './TaskConsoleDiscussionTranscript'
 import { TaskConsoleDiscussionComposer } from './TaskConsoleDiscussionComposer'
 import { TaskConsoleDiscussionToolbar } from './TaskConsoleDiscussionToolbar'
 import { TaskConsoleDiscussionManage } from './TaskConsoleDiscussionManage'
@@ -35,14 +38,56 @@ export function TaskConsoleDiscussionWorkspace({
   const t = useTranslate()
   const profiles = useTaskConsoleStore((current) => current.profiles)
   const routing = useTaskConsoleStore((current) => current.routingConfig)
-  const discussion = useTaskConsoleDiscussion(group, routing.balancedProfileId)
+  const defaultProfileId = routing.balancedProfileId ?? profiles[0]?.id ?? null
+  const discussion = useTaskConsoleDiscussion(group, defaultProfileId)
   const { state, topic, error, persistenceError, edit, stage } = discussion
   const [legacy, setLegacy] = useState<FlagshipTopic[]>([])
   const [legacyId, setLegacyId] = useState<string | null>(null)
   const [legacyError, setLegacyError] = useState('')
   const [rename, setRename] = useState<{ id: string; title: string } | null>(null)
+  const [activeRuns, setActiveRuns] = useState<Record<string, DiscussionActiveRun>>({})
+  const autoOpenedRef = useRef(false)
   const selectedLegacy = legacy.find(({ id }) => id === legacyId)
   const visibleReference = incomingReference?.groupId === group.id ? incomingReference : null
+
+  const handleActiveRunChange = useCallback(
+    (sessionId: string, run: DiscussionActiveRun | null) => {
+      setActiveRuns((current) => {
+        if (!run) {
+          if (!Object.hasOwn(current, sessionId)) {
+            return current
+          }
+          const next = { ...current }
+          delete next[sessionId]
+          return next
+        }
+        const prev = current[sessionId]
+        if (
+          prev?.turnId === run.turnId &&
+          prev?.modelLabel === run.modelLabel &&
+          prev?.startedAt === run.startedAt &&
+          prev?.activityText === run.activityText
+        ) {
+          return current
+        }
+        return { ...current, [sessionId]: run }
+      })
+    },
+    []
+  )
+
+  useEffect(() => {
+    if (
+      visible &&
+      state &&
+      !persistenceError &&
+      state.topics.length === 0 &&
+      !autoOpenedRef.current
+    ) {
+      autoOpenedRef.current = true
+      discussion.openNew(t('settings.taskConsole.discussionUntitled', 'New discussion'))
+    }
+  }, [discussion, persistenceError, state, t, visible])
 
   useEffect(() => {
     if (!visible) {
@@ -88,7 +133,12 @@ export function TaskConsoleDiscussionWorkspace({
             title: topic.title.slice(0, 80)
           })
         ),
-        selection: { profileId: fork.route.profileId, model: fork.route.model },
+        selection: {
+          profileId: fork.route.profileId,
+          model: fork.route.model,
+          effort: fork.route.effort,
+          accessMode: fork.route.accessMode
+        },
         fork
       }
       stage((current) => {
@@ -111,13 +161,21 @@ export function TaskConsoleDiscussionWorkspace({
     })
   }
 
+  const activeRun =
+    topic?.epochs
+      .map((segment) => (segment.sessionId ? activeRuns[segment.sessionId] : undefined))
+      .find((entry): entry is DiscussionActiveRun => Boolean(entry)) ?? null
+
   return (
-    <section className="flex min-h-0 flex-1 overflow-hidden" data-testid="task-console-discussion">
-      <aside className="scrollbar-sleek w-48 shrink-0 space-y-1 overflow-y-auto border-r border-border p-2">
+    <section
+      className="flex min-h-0 flex-1 overflow-hidden bg-background"
+      data-testid="task-console-discussion"
+    >
+      <aside className="scrollbar-sleek w-48 shrink-0 space-y-1 overflow-y-auto border-r border-border/70 bg-muted/15 p-2">
         <Button
           size="sm"
           variant="outline"
-          className="mb-2 w-full justify-start"
+          className="mb-2 w-full justify-start rounded-lg"
           disabled={!state || Boolean(persistenceError)}
           onClick={() => {
             setLegacyId(null)
@@ -133,15 +191,16 @@ export function TaskConsoleDiscussionWorkspace({
             variant={!legacyId && topic?.id === id ? 'secondary' : 'ghost-inset'}
             size="sm"
             data-current={!legacyId && topic?.id === id}
-            className="w-full justify-start"
+            className="w-full justify-start rounded-lg"
             onClick={() => selectTopic(id)}
           >
+            <MessageSquare className="size-3.5 shrink-0 opacity-60" />
             <span className="truncate">{title}</span>
           </Button>
         ))}
         {legacy.length ? (
-          <p className="px-2 pt-4 text-xs text-muted-foreground">
-            {t('settings.taskConsole.discussionLegacy', 'Previous flagship discussions')}
+          <p className="px-2 pt-4 text-[11px] text-muted-foreground">
+            {t('settings.taskConsole.discussionLegacy', 'Archived discussions')}
           </p>
         ) : null}
         {legacy.map(({ id, title }) => (
@@ -150,7 +209,7 @@ export function TaskConsoleDiscussionWorkspace({
             variant={legacyId === id ? 'secondary' : 'ghost-inset'}
             size="sm"
             data-current={legacyId === id}
-            className="w-full justify-start"
+            className="w-full justify-start rounded-lg"
             onClick={() => setLegacyId(id)}
           >
             <span className="truncate">{title}</span>
@@ -190,101 +249,112 @@ export function TaskConsoleDiscussionWorkspace({
         ) : null}
         {selectedLegacy ? (
           <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-4">
-            <h2 className="pt-3 text-sm font-semibold">{selectedLegacy.title}</h2>
-            <TaskConsoleDiscussionTranscript
-              key={selectedLegacy.id}
-              legacy
-              visible={visible}
-              sessionId={selectedLegacy.sessionId}
-              groupId={group.id}
-              topicId={selectedLegacy.id}
-              agent={selectedLegacy.baseAgent}
-              model={selectedLegacy.model}
-              displayQuestions={{}}
-              onTransfer={onTransfer}
-              onError={discussion.setError}
-            />
+            <div className="mx-auto max-w-3xl">
+              <h2 className="pt-4 text-sm font-semibold">{selectedLegacy.title}</h2>
+              <TaskConsoleDiscussionTranscript
+                key={selectedLegacy.id}
+                legacy
+                visible={visible}
+                sessionId={selectedLegacy.sessionId}
+                groupId={group.id}
+                topicId={selectedLegacy.id}
+                agent={selectedLegacy.baseAgent}
+                model={selectedLegacy.model}
+                displayQuestions={{}}
+                onTransfer={onTransfer}
+              />
+            </div>
           </div>
         ) : topic ? (
           <>
             <TaskConsoleDiscussionToolbar
+              discussion={discussion}
+              profiles={profiles}
+              onManage={() => setRename({ id: topic.id, title: topic.title })}
+            />
+            <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-4">
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col">
+                {topic.fork ? (
+                  <DiscussionForkHistory
+                    fork={topic.fork}
+                    onFork={
+                      discussion.busy || persistenceError
+                        ? undefined
+                        : (messageId) => forkFromMessage(null, messageId)
+                    }
+                    showCarry={
+                      topic.fork.carryContext && !topic.epochs.some(({ started }) => started)
+                    }
+                    locked={Boolean(
+                      discussion.busy ||
+                      persistenceError ||
+                      topic.pending?.state === 'sending' ||
+                      topic.pending?.state === 'unknown'
+                    )}
+                    onDropContext={() =>
+                      edit(topic.id, (previous) =>
+                        previous.fork
+                          ? { ...previous, fork: { ...previous.fork, carryContext: false } }
+                          : previous
+                      )
+                    }
+                  />
+                ) : null}
+                {topic.epochs.map((segment, idx) =>
+                  segment.sessionId ? (
+                    <TaskConsoleDiscussionTranscript
+                      key={segment.id}
+                      visible={visible}
+                      showDivider={idx > 0}
+                      sessionId={segment.sessionId}
+                      groupId={group.id}
+                      topicId={topic.id}
+                      agent={segment.route.baseAgent}
+                      model={segment.route.model}
+                      displayQuestions={topic.displayQuestions}
+                      pending={topic.pending?.epochId === segment.id ? topic.pending : null}
+                      onReceipt={(key, status, reason) =>
+                        discussion.observeDelivery(topic.id, key, status, reason)
+                      }
+                      onTransfer={onTransfer}
+                      onFork={
+                        discussion.busy || persistenceError
+                          ? undefined
+                          : (messageId) => forkFromMessage(segment.id, messageId)
+                      }
+                      onActiveRunChange={handleActiveRunChange}
+                    />
+                  ) : null
+                )}
+                {topic.epochs.length === 0 && !topic.fork ? (
+                  <div className="my-auto flex flex-col items-center justify-center gap-2 py-12 text-center">
+                    <h3 className="text-base font-medium text-foreground">{group.title}</h3>
+                    <p className="max-w-md text-xs leading-5 text-muted-foreground">
+                      {t(
+                        'settings.taskConsole.discussionStarter',
+                        'Discuss ideas, inspect code, or compare models without dispatching tasks. Switch permissions or models directly below.'
+                      )}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <TaskConsoleDiscussionComposer
               group={group}
               discussion={discussion}
               profiles={profiles}
               routing={routing}
-              onManage={() => setRename({ id: topic.id, title: topic.title })}
+              activeRun={activeRun}
             />
-            <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-4">
-              {topic.fork ? (
-                <DiscussionForkHistory
-                  fork={topic.fork}
-                  onFork={
-                    discussion.busy || persistenceError
-                      ? undefined
-                      : (messageId) => forkFromMessage(null, messageId)
-                  }
-                  showCarry={
-                    topic.fork.carryContext && !topic.epochs.some(({ started }) => started)
-                  }
-                  locked={Boolean(
-                    discussion.busy ||
-                    persistenceError ||
-                    topic.pending?.state === 'sending' ||
-                    topic.pending?.state === 'unknown'
-                  )}
-                  onDropContext={() =>
-                    edit(topic.id, (previous) =>
-                      previous.fork
-                        ? { ...previous, fork: { ...previous.fork, carryContext: false } }
-                        : previous
-                    )
-                  }
-                />
-              ) : null}
-              {topic.epochs.map((segment) =>
-                segment.sessionId ? (
-                  <TaskConsoleDiscussionTranscript
-                    key={segment.id}
-                    visible={visible}
-                    sessionId={segment.sessionId}
-                    groupId={group.id}
-                    topicId={topic.id}
-                    agent={segment.route.baseAgent}
-                    model={segment.route.model}
-                    displayQuestions={topic.displayQuestions}
-                    pending={topic.pending?.epochId === segment.id ? topic.pending : null}
-                    onReceipt={(key, status, reason) =>
-                      discussion.observeDelivery(topic.id, key, status, reason)
-                    }
-                    onTransfer={onTransfer}
-                    onFork={
-                      discussion.busy || persistenceError
-                        ? undefined
-                        : (messageId) => forkFromMessage(segment.id, messageId)
-                    }
-                    onError={discussion.setError}
-                  />
-                ) : null
-              )}
-              {topic.epochs.length === 0 && !topic.fork ? (
-                <p className="p-4 text-sm text-muted-foreground">
-                  {t(
-                    'settings.taskConsole.discussionStarter',
-                    'Discuss freely. Switch models without carrying over the transcript, or use @distill with a question to review relevant history first.'
-                  )}
-                </p>
-              ) : null}
-            </div>
-
-            <TaskConsoleDiscussionComposer group={group} discussion={discussion} />
           </>
         ) : (
-          <p className="p-4 text-sm text-muted-foreground">
+          <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
             {t(
               'settings.taskConsole.discussionEmpty',
               'Start a discussion to talk about this project without dispatching tasks.'
             )}
-          </p>
+          </div>
         )}
       </div>
 

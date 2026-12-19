@@ -12,10 +12,16 @@ import type {
 } from '../../../../shared/task-console/task-console-types'
 import { useTaskConsoleMasterOptions } from './use-task-console-master-options'
 
+export type DiscussionAccessMode = 'look-around' | 'reply-only' | 'ask' | 'full-access'
+
+export const DEFAULT_DISCUSSION_ACCESS_MODE: DiscussionAccessMode = 'look-around'
+
 export type DiscussionRoute = {
   profileId: string
   baseAgent: string
   model: string | null
+  effort?: string | null
+  accessMode?: DiscussionAccessMode
   revision: string
 }
 
@@ -30,7 +36,9 @@ export function changedDiscussionRoute(): Error {
 
 export async function readDiscussionSelection(
   profileId: string,
-  explicitModel?: string | null
+  explicitModel?: string | null,
+  explicitEffort?: string | null,
+  accessMode: DiscussionAccessMode = DEFAULT_DISCUSSION_ACCESS_MODE
 ): Promise<{ route: DiscussionRoute; profile: TaskConsoleAgentProfile }> {
   const api = window.api.taskConsole
   const profile = (await api.listPlanProfiles()).find(({ id }) => id === profileId)
@@ -65,19 +73,23 @@ export async function readDiscussionSelection(
   if (model === undefined) {
     throw changedDiscussionRoute()
   }
+  const effort = explicitEffort !== undefined ? explicitEffort : profile.effort || null
   return {
     profile,
     route: {
       profileId,
       baseAgent: profile.baseAgent,
       model,
+      effort,
+      accessMode,
       revision: structuredAgentSessionPayloadFingerprint({
         method: 'taskConsole.discussion.route',
         sessionId: profileId,
         fields: {
           agent: profile.baseAgent,
           defaultModel: profile.defaultModel,
-          effort: profile.effort,
+          effort: effort ?? '',
+          accessMode,
           providerId,
           providerDefault: provider?.defaultModel,
           providerRevision: profile.planRouteRevision,
@@ -90,9 +102,11 @@ export async function readDiscussionSelection(
 
 export async function resolveDiscussionRoute(
   profileId: string,
-  model?: string | null
+  model?: string | null,
+  effort?: string | null,
+  accessMode?: DiscussionAccessMode
 ): Promise<DiscussionRoute> {
-  return (await readDiscussionSelection(profileId, model)).route
+  return (await readDiscussionSelection(profileId, model, effort, accessMode)).route
 }
 
 export function discussionRouteMatches(a: DiscussionRoute, b: DiscussionRoute): boolean {
@@ -100,6 +114,8 @@ export function discussionRouteMatches(a: DiscussionRoute, b: DiscussionRoute): 
     a.profileId === b.profileId &&
     a.baseAgent === b.baseAgent &&
     a.model === b.model &&
+    (a.effort ?? '') === (b.effort ?? '') &&
+    (a.accessMode ?? 'reply-only') === (b.accessMode ?? 'reply-only') &&
     a.revision === b.revision
   )
 }
@@ -107,13 +123,14 @@ export function discussionRouteMatches(a: DiscussionRoute, b: DiscussionRoute): 
 export function useDiscussionModelOptions(
   group: TaskConsoleGroup,
   profile: TaskConsoleAgentProfile | null,
-  model: string | null
+  model: string | null,
+  effort: string | null = null
 ) {
   const options = useTaskConsoleMasterOptions(
     {
       ...group,
       masterAgent: profile?.handle ?? '',
-      masterEffort: null,
+      masterEffort: effort,
       masterModel: model
     },
     profile ? [profile] : []

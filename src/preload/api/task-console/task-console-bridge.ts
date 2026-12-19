@@ -32,9 +32,13 @@ export const taskConsoleApi: TaskConsolePreloadApi = {
   deleteGroup: (args) => ipcRenderer.invoke('taskConsole:deleteGroup', args),
   createTask: (input) => ipcRenderer.invoke('taskConsole:createTask', input),
   updateTask: (args) => ipcRenderer.invoke('taskConsole:updateTask', args),
+  recoverTask: (input) => ipcRenderer.invoke('taskConsole:recoverTask', input),
+  deleteArchivedTask: (args) => ipcRenderer.invoke('taskConsole:deleteArchivedTask', args),
   setTaskArchived: (args) => ipcRenderer.invoke('taskConsole:setTaskArchived', args),
   appendMessage: (input) => ipcRenderer.invoke('taskConsole:appendMessage', input),
   saveAttachment: (input) => ipcRenderer.invoke('taskConsole:saveAttachment', input),
   prepareMerge: (input) => ipcRenderer.invoke('taskConsole:prepareMerge', input),
-  readReviewMaterials: (input) => ipcRenderer.invoke('taskConsole:readReviewMaterials', input)
+  readReviewMaterials: (input) => ipcRenderer.invoke('taskConsole:readReviewMaterials', input),
+  inspectProjectEnv: (input) => ipcRenderer.invoke('taskConsole:inspectProjectEnv', input),
+  setupGitEnv: (input) => ipcRenderer.invoke('taskConsole:setupGitEnv', input)
 }

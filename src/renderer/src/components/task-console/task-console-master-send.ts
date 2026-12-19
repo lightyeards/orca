@@ -1,3 +1,4 @@
+import { taskConsoleWorkspaceHint } from '../../../../shared/task-console/task-console-workspace-hint'
 import { sayAgentSessionFailureTranslated } from '@/components/native-chat/messages/notices/agent-session-failure-words-text'
 import { translate } from '@/i18n/i18n'
 import { agentSessionSendSubmission } from '../../../../shared/agent-session/agent-session-wire'
@@ -24,7 +25,12 @@ export async function sendTaskConsoleMasterMessage(
       sessionId: await ensureMasterSession(group, profiles),
       agent: baseAgent,
       model: model || null,
-      text: prompt || '请查看图片并协助处理。',
+      text: [
+        group.outerWorkspacePath && taskConsoleWorkspaceHint(group.outerWorkspacePath),
+        prompt || '请查看图片并协助处理。'
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
       attachments
     })
     const submission = agentSessionSendSubmission(result)

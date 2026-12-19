@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import {
+  isTaskConsoleDiscussionSessionId,
+  isTaskConsoleInspectSessionId,
+  isTaskConsoleReviewSessionId
+} from '../../../../shared/task-console/task-console-env-overrides'
 import { discussionStateSchema } from './task-console-discussion-schema'
 import { buildDiscussionEnvelope } from './task-console-discussion-envelope'
+import {
+  matchesDiscussionSessionOperation,
+  taskConsoleSessionIdForOperation
+} from './task-console-session-operation'
 import {
   changeDiscussionSelection,
   newDiscussionTopic,
@@ -98,5 +107,25 @@ describe('task console discussion send boundary', () => {
     const back = changeDiscussionSelection(switched, topic.selection)
     expect(back.activeEpochId).toBeNull()
     expect(changeDiscussionSelection(back, topic.selection, epoch.id).activeEpochId).toBe(epoch.id)
+  })
+
+  it('tags look-around, reply-only, and chat discussion sessions with distinct host guard prefixes', () => {
+    const key = '1780000000123-00000001000240038004000000000009'
+    const inspectId = taskConsoleSessionIdForOperation(key, true, false, true, 'look-around')
+    const replyOnlyId = taskConsoleSessionIdForOperation(key, false, true, true, 'reply-only')
+    const chatId = taskConsoleSessionIdForOperation(key, true, false, true, 'chat')
+    expect(isTaskConsoleInspectSessionId(inspectId)).toBe(true)
+    expect(isTaskConsoleReviewSessionId(inspectId)).toBe(false)
+    expect(isTaskConsoleDiscussionSessionId(inspectId)).toBe(true)
+    expect(matchesDiscussionSessionOperation(inspectId, key)).toBe(true)
+
+    expect(isTaskConsoleReviewSessionId(replyOnlyId)).toBe(true)
+    expect(isTaskConsoleDiscussionSessionId(replyOnlyId)).toBe(true)
+    expect(matchesDiscussionSessionOperation(replyOnlyId, key)).toBe(true)
+
+    expect(isTaskConsoleInspectSessionId(chatId)).toBe(false)
+    expect(isTaskConsoleReviewSessionId(chatId)).toBe(false)
+    expect(isTaskConsoleDiscussionSessionId(chatId)).toBe(true)
+    expect(matchesDiscussionSessionOperation(chatId, key)).toBe(true)
   })
 })

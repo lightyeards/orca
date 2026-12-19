@@ -1,3 +1,4 @@
+import { taskConsoleWorkspaceHint } from '../../shared/task-console/task-console-workspace-hint'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
@@ -57,6 +58,7 @@ export function saveGlobalPromptConfig(
 export function resolveTaskConsolePromptLayers(params: {
   baseDir: string
   worktreePath?: string | null
+  outerWorkspacePath?: string
   groupPromptMdPath?: string | null
   profilePromptMdPath?: string | null
   profileSystemPrompt?: string | null
@@ -107,6 +109,9 @@ export function resolveTaskConsolePromptLayers(params: {
   const globalMd = globalContent ? { path: globalPath, content: globalContent } : null
 
   const sections: string[] = []
+  if (params.outerWorkspacePath) {
+    sections.push(taskConsoleWorkspaceHint(params.outerWorkspacePath))
+  }
   if (projectMd || consoleMd || globalMd) {
     sections.push(
       '[提示词优先级声明] 以下规范若存在冲突，严格按「1. 项目下 Markdown > 2. 控制台/智能体设置 Markdown > 3. 全局通用 Markdown」优先级覆盖执行。'

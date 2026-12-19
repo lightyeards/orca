@@ -17,16 +17,20 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { TaskConsoleNestedRepos, TaskConsoleProjectEnvBanner } from './TaskConsoleProjectEnvBanner'
 import { useTaskConsoleStore } from './task-console-store'
 import { resolveTaskConsoleProjectBinding } from './task-console-projects'
-import { useTaskConsoleProjects } from './use-task-console-projects'
+import { usePickedProjectEnv, useTaskConsoleProjects } from './use-task-console-projects'
 
 export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): React.JSX.Element {
   const t = useTranslate()
   const profiles = useTaskConsoleStore((state) => state.profiles)
-  const openModal = useAppStore((state) => state.openModal)
   const { projects, activeRepoId, refreshState, refresh } = useTaskConsoleProjects()
+  const [outerWorkspacePath, setOuterWorkspacePath] = useState<string>()
+  const [scanKey, setScanKey] = useState(0)
   const [title, setTitle] = useState('')
   const [selectedProjectId, setSelectedProjectId] = useState('')
   const balancedProfileId = useTaskConsoleStore((state) => state.routingConfig.balancedProfileId)
@@ -35,15 +39,76 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
     selectedMasterAgent ?? profiles.find(({ id }) => id === balancedProfileId)?.handle ?? 'claude'
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
   const localProjects = projects.filter(isRepoOnCatalogHost)
   const picked = selectedProjectId
     ? localProjects.find((repo) => getRepoHostIdentity(repo) === selectedProjectId)
     : (localProjects.find((repo) => repo.id === activeRepoId) ?? localProjects[0])
 
+  const { envStatus, setEnvStatus, envError, setEnvError, settingUpEnv, setSettingUpEnv } =
+    usePickedProjectEnv(picked, scanKey)
+
+  const switchRepo = async (path: string): Promise<void> => {
+    if (!picked || settingUpEnv || submitting) {
+      return
+    }
+    setSettingUpEnv(true)
+    setError(null)
+    try {
+      const existing = localProjects.find(
+        (repo) =>
+          normalizeRuntimePathForComparison(repo.path) === normalizeRuntimePathForComparison(path)
+      )
+      const repo =
+        existing ??
+        (await useAppStore.getState().addRepoPath(path, 'git', { runtimeEnvironmentId: null }))
+      if (
+        !repo ||
+        normalizeRuntimePathForComparison(repo.path) !== normalizeRuntimePathForComparison(path)
+      ) {
+        setError(
+          t(
+            'settings.taskConsole.groupForm.checkoutUnavailable',
+            'Orca could not open this project’s checkout. Check the project and try again.'
+          )
+        )
+      } else {
+        setOuterWorkspacePath(picked.path)
+        setSelectedProjectId(getRepoHostIdentity(repo))
+        setEnvStatus(null)
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    }
+    setSettingUpEnv(false)
+  }
+
+  const setupPickedEnv = async (): Promise<void> => {
+    const api = window.api?.taskConsole
+    if (!picked || !api?.setupGitEnv || settingUpEnv) {
+      return
+    }
+    setSettingUpEnv(true)
+    setEnvError(null)
+    try {
+      const result = await api.setupGitEnv({ repoId: picked.id, repoPath: picked.path })
+      setEnvStatus(result.status)
+      if (result.error) {
+        setEnvError(result.error)
+      } else {
+        const appState = useAppStore.getState()
+        await appState.fetchReposForAllHosts()
+        await appState.awaitLocalRepoCatalogSettlement()
+        await appState.fetchWorktrees(picked.id, { forceLocalOwner: true })
+      }
+    } catch (reason) {
+      setEnvError(reason instanceof Error ? reason.message : String(reason))
+    }
+    setSettingUpEnv(false)
+  }
+
   const create = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
-    if (!picked || submitting) {
+    if (!picked || submitting || settingUpEnv) {
       return
     }
     const api = window.api?.taskConsole
@@ -93,6 +158,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
             number: state.groups.length + 1
           }),
         ...binding,
+        outerWorkspacePath,
         masterAgent
       })
       onClose()
@@ -125,10 +191,11 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
       <Select
         value={picked ? getRepoHostIdentity(picked) : ''}
         onValueChange={(value) => {
+          setOuterWorkspacePath(undefined)
           setSelectedProjectId(value)
           setError(null)
         }}
-        disabled={projects.length === 0 || submitting}
+        disabled={projects.length === 0 || submitting || settingUpEnv}
       >
         <SelectTrigger
           size="sm"
@@ -184,8 +251,8 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           size="xs"
           variant="ghost"
           type="button"
-          disabled={submitting}
-          onClick={() => openModal('add-repo')}
+          disabled={submitting || settingUpEnv}
+          onClick={() => useAppStore.getState().openModal('add-repo')}
         >
           <Plus className="size-4" />
           {t('settings.taskConsole.groupForm.addProject', 'Add project')}
@@ -194,14 +261,24 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           size="xs"
           variant="ghost"
           type="button"
-          disabled={submitting || refreshState === 'checking'}
-          onClick={refresh}
+          disabled={submitting || settingUpEnv || refreshState === 'checking'}
+          onClick={() => {
+            refresh()
+            setScanKey((key) => key + 1)
+          }}
         >
           {refreshState === 'checking'
             ? t('settings.taskConsole.groupForm.syncing', 'Syncing projects…')
             : t('settings.taskConsole.groupForm.refresh', 'Refresh projects')}
         </Button>
       </div>
+      {outerWorkspacePath ? (
+        <p className="break-all text-muted-foreground">
+          {t('settings.taskConsole.env.outerPath', 'Outer workspace for scripts · {{path}}', {
+            path: outerWorkspacePath
+          })}
+        </p>
+      ) : null}
       {refreshState === 'failed' ? (
         <p role="status" className="text-muted-foreground">
           {t(
@@ -216,6 +293,28 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
             'Add a local project to create a collection.'
           )}
         </p>
+      ) : picked && envStatus?.repoId === picked.id && envStatus.repoPath === picked.path ? (
+        <>
+          <TaskConsoleNestedRepos
+            status={envStatus}
+            disabled={settingUpEnv || submitting}
+            onSwitch={(path) => void switchRepo(path)}
+          />
+          {envStatus.nestedRepos?.length && !envStatus.hasInitialCommit ? (
+            envError ? (
+              <p className="break-all text-destructive">{envError}</p>
+            ) : null
+          ) : (
+            <TaskConsoleProjectEnvBanner
+              status={envStatus}
+              settingUp={settingUpEnv || submitting}
+              setupError={envError}
+              compact
+              onSetup={() => void setupPickedEnv()}
+              onRefresh={() => setScanKey((key) => key + 1)}
+            />
+          )}
+        </>
       ) : picked && isFolderRepo(picked) ? (
         <p className="text-muted-foreground">
           {t(
@@ -272,7 +371,12 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           data-testid="task-console-create-group-submit"
           type="submit"
           size="sm"
-          disabled={!picked || submitting}
+          disabled={
+            !picked ||
+            submitting ||
+            settingUpEnv ||
+            Boolean(envStatus?.hasNestedGit && !envStatus.hasInitialCommit && !isFolderRepo(picked))
+          }
         >
           {submitting
             ? t('settings.taskConsole.groupForm.creating', 'Creating…')

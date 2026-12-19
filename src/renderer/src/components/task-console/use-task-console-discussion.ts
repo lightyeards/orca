@@ -82,6 +82,9 @@ export function useTaskConsoleDiscussion(
     stage((current) => ({ ...current, activeId: next.id, topics: [...current.topics, next] }))
   }
 
+  const resolveSelectedRoute = (choice: DiscussionModelChoice) =>
+    resolveDiscussionRoute(choice.profileId, choice.model, choice.effort, choice.accessMode)
+
   function prepare(question: string, budget: number, includeModelViews: boolean): void {
     if (!question.trim() || !topic || !selection) {
       return
@@ -89,7 +92,7 @@ export function useTaskConsoleDiscussion(
     run('distill', async () => {
       const controller = new AbortController()
       abort.current = controller
-      const route = await resolveDiscussionRoute(selection.profileId, selection.model)
+      const route = await resolveSelectedRoute(selection)
       controller.signal.throwIfAborted()
       const card: DiscussionDistillCard = {
         id: discussionOperationId(),
@@ -212,7 +215,7 @@ export function useTaskConsoleDiscussion(
       return
     }
     run('send', async () => {
-      const route = await resolveDiscussionRoute(selection.profileId, selection.model)
+      const route = await resolveSelectedRoute(selection)
       if (card && !discussionRouteMatches(card.target, route)) {
         throw new Error('目标供应商配置已变化。请重新提炼并确认。')
       }

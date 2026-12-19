@@ -17,6 +17,7 @@ import {
   projectTaskConsoleMasterReplies,
   type TaskConsoleMasterActivity
 } from './task-console-master-replies'
+import { extractTaskConsoleThinkingProcess } from './task-console-thinking-process'
 
 export function TaskConsoleSessionObserver({
   groupId,
@@ -57,7 +58,7 @@ export function TaskConsoleSessionObserver({
       if (taskId) {
         setTaskConsoleRunningStart(sessionId)
       }
-      onMasterActivity?.({ sessionId, replies: [], working: false })
+      onMasterActivity?.({ sessionId, replies: [], working: false, thinking: null })
       return
     }
     const store = useTaskConsoleStore.getState()
@@ -102,10 +103,19 @@ export function TaskConsoleSessionObserver({
         groupId,
         sessionId
       )
+      const masterWorking =
+        prompts.length === 0 && (state.working ?? latestTurn?.turn.state === 'running')
+      const thinking = extractTaskConsoleThinkingProcess(
+        state.items,
+        latestTurn,
+        masterWorking,
+        state.activity?.text
+      )
       onMasterActivity?.({
         sessionId,
         replies: replies.map(({ message }) => message),
-        working: prompts.length === 0 && (state.working ?? latestTurn?.turn.state === 'running')
+        working: masterWorking,
+        thinking
       })
       const pending = pendingMasterWrites.current
       for (const { itemId, message, settled } of replies) {

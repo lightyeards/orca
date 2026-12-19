@@ -35,6 +35,8 @@ type WorkDispatchInput = {
   prompt: string
   attachments: TaskConsoleAttachment[]
   rawInput?: string
+  taskMode?: 'work' | 'check'
+  useSharedWorkspace?: boolean
   profileId?: string | null
   expectedProfileUpdatedAt?: number | null
   confirmedRoute?: { revision?: string }
@@ -52,7 +54,7 @@ export class TaskConsoleWorkPreflightFailed extends Error {}
 
 const groupLaunches = new Map<string, Promise<TaskConsoleTask>>()
 
-async function sendWork(
+export async function sendWork(
   task: TaskConsoleTask,
   input: WorkDispatchInput,
   group: TaskConsoleGroup,
@@ -67,7 +69,7 @@ async function sendWork(
   const referenced = tasks.filter((item) => referencedAliases.includes(item.alias))
   if (task.taskKind === 'reference') {
     await dispatchTaskConsoleReference({
-      task,
+      task: { ...task, prompt: input.prompt },
       group,
       referencedTasks: referenced,
       profile: input.confirmedRoute ? await readTaskConsoleDispatchProfile(input) : profile,
@@ -81,19 +83,30 @@ async function sendWork(
   const reservation = input.plan ?? input.suggestion
   let current = task
   if (current.worktreeId === null || reservation) {
-    const tree = await worktreeForTask(
-      group,
-      current,
-      reservation?.dispatchKey,
-      Boolean(input.plan),
-      !input.suggestion?.expectedTaskId
-    )
-    if (current.worktreeId === null) {
+    if (input.useSharedWorkspace && !input.plan && !reservation && current.worktreeId === null) {
+      if (!group.workspaceId || !group.repoPath) {
+        throw new Error('项目原目录工作区不可用，无法以共享目录继续。')
+      }
       current = await patch({
-        worktreeId: tree.id,
-        worktreePath: tree.path,
-        branchName: group.baseBranch ? worktreeBranch(tree.branch) : null
+        worktreeId: group.workspaceId,
+        worktreePath: group.repoPath,
+        branchName: null
       })
+    } else {
+      const tree = await worktreeForTask(
+        group,
+        current,
+        reservation?.dispatchKey,
+        Boolean(input.plan),
+        !input.suggestion?.expectedTaskId
+      )
+      if (current.worktreeId === null) {
+        current = await patch({
+          worktreeId: tree.id,
+          worktreePath: tree.path,
+          branchName: group.baseBranch ? worktreeBranch(tree.branch) : null
+        })
+      }
     }
   }
   const { worktreeId, worktreePath } = current
@@ -109,8 +122,8 @@ async function sendWork(
     const session = await createTaskConsoleSession({
       agent: task.agent,
       worktreeId,
-      model: freshProfile?.defaultModel,
-      effort: freshProfile?.effort,
+      model: task.model ?? freshProfile?.defaultModel,
+      effort: task.effort || freshProfile?.effort,
       profile: freshProfile,
       requestWriteApproval: true,
       ...(reservation ? { stableSessionKey: taskConsoleWorkOperationKey(task, 'create') } : {})
@@ -157,7 +170,7 @@ async function sendWork(
     agent: task.agent,
     text,
     attachments: input.attachments,
-    ...(!reservation && profile?.defaultModel ? { model: profile.defaultModel } : {}),
+    ...(!reservation && task.model ? { model: task.model } : {}),
     ...(send?.kind === 'send' ? { stableSendKey: send.key } : {})
   })
   const submission = agentSessionSendSubmission(result)
@@ -206,7 +219,10 @@ async function launchWork(input: WorkDispatchInput): Promise<TaskConsoleTask> {
   const alias = allocateNextAgentAlias(input.handle, aliases)
   const referenceAliases = extractReferencedTaskAliases(input.prompt, aliases)
   const taskKind =
-    !input.plan && isReadOnlyReferenceIntent(input.prompt, referenceAliases) ? 'reference' : 'work'
+    !input.plan &&
+    (input.taskMode === 'check' || isReadOnlyReferenceIntent(input.prompt, referenceAliases))
+      ? 'reference'
+      : 'work'
   const task = await api.createTask({
     groupId: group.id,
     alias,
@@ -217,10 +233,9 @@ async function launchWork(input: WorkDispatchInput): Promise<TaskConsoleTask> {
     title: deriveTaskTitle(alias, input.prompt || '图片任务'),
     prompt: input.prompt,
     tabId: `tc_tab_${group.id}_${alias}`,
+    plannedAliasHandle: input.handle,
     taskKind,
-    ...(reservation
-      ? { dispatchKey: reservation.dispatchKey, plannedAliasHandle: input.handle }
-      : {})
+    ...(reservation ? { dispatchKey: reservation.dispatchKey } : {})
   })
   if (reservation && task.archived) {
     throw new Error('该建议或编排任务已归档，不会重新派发。')

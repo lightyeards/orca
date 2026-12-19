@@ -15,6 +15,7 @@ export type SessionEnvOverrideEntry = {
 }
 
 export type PersistedSnapshot = {
+  deletedTasks?: { groupId: string; taskId: string; alias: string }[]
   workflows?: Record<string, TaskConsoleWorkflowRecord>
   routingConfig?: TaskConsoleRoutingConfig
   profiles: TaskConsoleAgentProfile[]
@@ -46,6 +47,7 @@ export type GroupRow = {
   workspace_id: string
   repo_id: string
   repo_path: string
+  outer_workspace_path: string | null
   base_branch: string
   master_agent: string
   master_model: string | null
@@ -124,6 +126,7 @@ CREATE TABLE IF NOT EXISTS task_console_groups (
   workspace_id TEXT NOT NULL,
   repo_id TEXT NOT NULL,
   repo_path TEXT NOT NULL,
+  outer_workspace_path TEXT,
   base_branch TEXT NOT NULL,
   master_agent TEXT NOT NULL,
   master_model TEXT,
@@ -169,6 +172,13 @@ CREATE TABLE IF NOT EXISTS task_console_tasks (
   updated_at INTEGER NOT NULL,
   UNIQUE(group_id, alias),
   FOREIGN KEY (group_id) REFERENCES task_console_groups(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS task_console_deleted_tasks (
+  group_id TEXT NOT NULL REFERENCES task_console_groups(id) ON DELETE CASCADE,
+  task_id TEXT PRIMARY KEY,
+  alias TEXT NOT NULL,
+  UNIQUE(group_id, alias)
 );
 
 CREATE TABLE IF NOT EXISTS task_console_messages (
@@ -234,6 +244,7 @@ export function mapGroup(row: GroupRow): TaskConsoleGroup {
     workspaceId: row.workspace_id,
     repoId: row.repo_id,
     repoPath: row.repo_path,
+    ...(row.outer_workspace_path ? { outerWorkspacePath: row.outer_workspace_path } : {}),
     baseBranch: row.base_branch,
     masterAgent: row.master_agent,
     masterModel: row.master_model ?? null,

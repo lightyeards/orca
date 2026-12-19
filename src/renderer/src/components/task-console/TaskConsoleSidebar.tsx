@@ -95,6 +95,21 @@ export function TaskConsoleSidebar(): React.JSX.Element {
                   <button
                     data-testid={`task-console-group-item-${group.id}`}
                     type="button"
+                    title={[
+                      group.title,
+                      t('settings.taskConsole.groupForm.boundProject', 'Project {{path}}', {
+                        path: group.repoPath
+                      }),
+                      group.baseBranch &&
+                        t('settings.taskConsole.groupForm.base', 'Base {{ref}}', {
+                          ref: group.baseBranch
+                        }),
+                      t('settings.taskConsole.groupForm.master', 'Master {{agent}}', {
+                        agent: group.masterAgent
+                      })
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                     onClick={() => void selectGroup(group.id)}
                     className={`group flex w-full flex-col gap-1 rounded-md px-2.5 py-2 text-left transition-colors ${
                       active

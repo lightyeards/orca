@@ -1,3 +1,4 @@
+import { recoverFailedTask } from './task-console-recovery'
 import {
   buildCrossAgentReferenceContext,
   extractReferencedTaskAliases,
@@ -43,6 +44,8 @@ async function dispatchMessage(params: {
   groupId: string
   rawInput: string
   attachments: TaskConsoleAttachment[]
+  taskMode?: 'work' | 'check'
+  useSharedWorkspace?: boolean
   onPlan?: (prompt: string, attachments: TaskConsoleAttachment[]) => Promise<void>
 }): Promise<void> {
   const api = window.api?.taskConsole
@@ -112,6 +115,8 @@ async function dispatchMessage(params: {
       handle: picked.handle,
       prompt: parsed.prompt,
       attachments: params.attachments,
+      taskMode: params.taskMode,
+      useSharedWorkspace: params.useSharedWorkspace,
       profileId: picked.profileId,
       expectedProfileUpdatedAt: picked.profileUpdatedAt,
       confirmedRoute: { revision: picked.routeRevision }
@@ -133,7 +138,9 @@ async function dispatchMessage(params: {
       handle: parsed.agent,
       prompt: parsed.prompt,
       attachments: params.attachments,
-      rawInput: params.rawInput
+      rawInput: params.rawInput,
+      taskMode: params.taskMode,
+      useSharedWorkspace: params.useSharedWorkspace
     })
     return
   }
@@ -144,6 +151,15 @@ async function dispatchMessage(params: {
     )
     if (targetTask) {
       assertTaskConsoleFollowupSession(targetTask)
+      if (targetTask.status === 'error' && targetTask.taskKind !== 'integration') {
+        await recoverFailedTask(targetTask, {
+          text: parsed.prompt,
+          attachments: params.attachments,
+          raw: params.rawInput.trim(),
+          checkOnly: params.taskMode === 'check'
+        })
+        return
+      }
     }
     await append({
       groupId: detail.group.id,

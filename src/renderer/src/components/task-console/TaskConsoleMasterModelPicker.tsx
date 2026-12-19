@@ -221,12 +221,15 @@ export function TaskConsoleMasterModelPicker({
             }
           }}
           title={`${masterLabel}${selection.model ? ` · ${selection.model}` : ''}`}
-          className="flex max-w-60 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+          className="flex w-fit max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
         >
           {selection.profile ? (
             <TaskConsoleAgentAvatar avatar={selection.profile.avatar} className="size-4 shrink-0" />
           ) : null}
-          <span className="truncate font-medium text-foreground">{modelDisplay}</span>
+          {masterLabel !== modelDisplay && (
+            <span className="max-w-28 truncate @max-md/footer:hidden">{masterLabel}</span>
+          )}
+          <span className="max-w-56 truncate font-medium text-foreground">{modelDisplay}</span>
           {effortDisplay ? (
             <span className="shrink-0 text-[11px] text-muted-foreground">{effortDisplay}</span>
           ) : null}
@@ -241,7 +244,7 @@ export function TaskConsoleMasterModelPicker({
         data-testid="task-console-master-model-popover"
         onKeyDown={handlePickerKeyDown}
         side="top"
-        align="end"
+        align="start"
         tone="menu"
         wheelScroll
         className="w-72"

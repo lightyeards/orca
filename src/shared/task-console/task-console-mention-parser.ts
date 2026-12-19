@@ -1,36 +1,8 @@
 export type ParsedTaskConsoleInput =
-  | {
-      kind: 'spawn'
-      /** Base agent id or custom profile handle (e.g. `claude`, `claude1`, `claude2`) */
-      agent: string
-      prompt: string
-    }
-  | {
-      kind: 'followup'
-      alias: string
-      agent: string
-      prompt: string
-    }
-  | {
-      kind: 'route_suggest'
-      prompt: string
-    }
-  | {
-      kind: 'route_auto'
-      prompt: string
-    }
-  | {
-      kind: 'plan'
-      prompt: string
-    }
-  | {
-      kind: 'conflict'
-      message: string
-    }
-  | {
-      kind: 'master'
-      prompt: string
-    }
+  | { kind: 'spawn'; agent: string; prompt: string }
+  | { kind: 'followup'; alias: string; agent: string; prompt: string }
+  | { kind: 'route_suggest' | 'route_auto' | 'plan' | 'master'; prompt: string }
+  | { kind: 'conflict'; message: string }
 
 export type TaskConsoleAutocompleteItem = {
   mention: string
@@ -128,11 +100,6 @@ export function parseTaskConsoleInput(
     : { kind: 'master', prompt: trimmed }
 }
 
-/**
- * Allocate the next group-scoped 4-digit alias for an agent or custom profile handle:
- * - `claude` -> `claude0001`, `claude0002`
- * - `claude1` (ends with digit) -> `claude1-0001`, `claude1-0002`
- */
 export function allocateNextAgentAlias(handle: string, existingAliases: readonly string[]): string {
   const normalized = handle.trim().toLowerCase()
   let maxNumber = 0
@@ -150,9 +117,6 @@ export function allocateNextAgentAlias(handle: string, existingAliases: readonly
   return `${normalized}${separator}${nextNumber}`
 }
 
-/**
- * Build a concise tab/card title from the user's task prompt.
- */
 export function deriveTaskTitle(alias: string, prompt: string, maxChars = 24): string {
   const firstLine = prompt
     .split(/\r?\n/)
@@ -167,9 +131,6 @@ export function deriveTaskTitle(alias: string, prompt: string, maxChars = 24): s
   return `${alias} · ${firstLine.slice(0, maxChars - 1)}…`
 }
 
-/**
- * Generate autocomplete candidates when typing `@...` in the Master Console composer.
- */
 export function buildTaskConsoleAutocomplete(
   query: string,
   availableAgents: readonly string[],
@@ -278,11 +239,13 @@ export function buildTaskConsoleAutocomplete(
 const REFERENCE_MENTION_RE = /@([a-zA-Z][a-zA-Z0-9_-]*)/g
 const READ_ONLY_REVIEW_INTENT_RE =
   /(评审|审查|核对|检查|评估|复核|挑刺|看下|看看.*(遗漏|风险|问题|结论)|review|audit|check|verify)/i
+const STANDALONE_CHECK_INTENT_RE =
+  /(检查.*(?:bug|问题|错误|报错|原因|日志|异常|逻辑|代码)|排查|定位.*(?:bug|问题|原因|报错|故障)|诊断|分析.*(?:bug|原因|报错|崩溃|异常|内存|性能)|审查|复核|核查|为什么(?:报错|失败|崩|卡|不行|不工作)|只读|不要改代码|别改代码|inspect|diagnose|investigate|audit|root cause|find.*bug|check.*bug|why.*(?:fail|error|crash|broken))/i
+const CODE_MODIFY_INTENT_RE =
+  /(修复|修改|改一下|改下|改动|改造|实现|新增|添加|编写|重构|优化并|解决并|删除|移除|补齐|加上|换成|替换|升级|fix|implement|refactor|rewrite|add|create|update|modify|edit|patch|remove|delete|write)/i
+const PLAN_BEFORE_MODIFY_RE =
+  /(?:先(?:给出?|提供|出|写|列|整理|分析|评估)[^，。；\n]{0,16}(?:方案|计划|思路|建议)[^，。；\n]{0,16}(?:确认|同意|批准|看|审|再(?:改|修|做|动|进行|执行|实施))|确认后再(?:改|修|做|动|进行|执行|实施)|暂不(?:修改|改动|改代码)|先不要(?:改|修|动手)|plan\s+first|propose\s+a\s+(?:fix|plan)\s+before)/i
 
-/**
- * Extract existing task aliases referenced inside a prompt body, e.g.:
- * `@dsh 核对一下 @claude1-0001 的改动` -> ['claude1-0001']
- */
 export function extractReferencedTaskAliases(
   prompt: string,
   existingAliases: readonly string[]
@@ -303,11 +266,6 @@ export function extractReferencedTaskAliases(
   return found
 }
 
-/**
- * Determine whether a newly spawned task referencing existing task(s) is a read-only
- * review/check/plan-evaluation task (gets a numbered alias like `dsh0001`, mounts the
- * referenced worktree read-only, and does NOT create a redundant Git branch for merging).
- */
 export function isReadOnlyReferenceIntent(
   prompt: string,
   referencedAliases: readonly string[]
@@ -315,10 +273,25 @@ export function isReadOnlyReferenceIntent(
   return referencedAliases.length > 0 && READ_ONLY_REVIEW_INTENT_RE.test(prompt)
 }
 
-/**
- * Build structured cross-agent reference context injected when one agent evaluates
- * or builds upon another task's output.
- */
+export function isReadOnlyCheckIntent(prompt: string): boolean {
+  const trimmed = prompt.trim()
+  if (!trimmed) {
+    return false
+  }
+  if (PLAN_BEFORE_MODIFY_RE.test(trimmed)) {
+    return true
+  }
+  return (
+    STANDALONE_CHECK_INTENT_RE.test(trimmed) &&
+    !CODE_MODIFY_INTENT_RE.test(
+      trimmed.replace(
+        /(?:不要|禁止|不得|无需|不允许|请勿|别)\s*(?:修改|改动|编写|删除|改)\s*(?:任何)?(?:代码|文件)/gu,
+        ''
+      )
+    )
+  )
+}
+
 export function buildCrossAgentReferenceContext(
   referencedTasks: readonly {
     alias: string

@@ -64,6 +64,7 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
       workspaceId: input.workspaceId,
       repoId: input.repoId,
       repoPath: input.repoPath,
+      ...(input.outerWorkspacePath ? { outerWorkspacePath: input.outerWorkspacePath } : {}),
       baseBranch: input.baseBranch ?? 'main',
       masterAgent: input.masterAgent || 'claude',
       masterModel: input.masterModel ?? null,
@@ -76,14 +77,15 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
     if (db) {
       db.prepare(
         `INSERT INTO task_console_groups
-           (id, title, workspace_id, repo_id, repo_path, base_branch, master_agent, master_model, master_effort, master_session_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, title, workspace_id, repo_id, repo_path, outer_workspace_path, base_branch, master_agent, master_model, master_effort, master_session_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         group.id,
         group.title,
         group.workspaceId,
         group.repoId,
         group.repoPath,
+        group.outerWorkspacePath ?? null,
         group.baseBranch,
         group.masterAgent,
         group.masterModel ?? null,
@@ -110,6 +112,9 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
     const updated: TaskConsoleGroup = {
       ...existing,
       ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.workspaceId !== undefined ? { workspaceId: patch.workspaceId } : {}),
+      ...(patch.repoPath !== undefined ? { repoPath: patch.repoPath } : {}),
+      ...(patch.baseBranch !== undefined ? { baseBranch: patch.baseBranch } : {}),
       ...(patch.masterAgent !== undefined ? { masterAgent: patch.masterAgent } : {}),
       ...(patch.masterModel !== undefined ? { masterModel: patch.masterModel } : {}),
       ...(patch.masterEffort !== undefined ? { masterEffort: patch.masterEffort } : {}),
@@ -119,10 +124,13 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
     if (db) {
       db.prepare(
         `UPDATE task_console_groups
-           SET title = ?, master_agent = ?, master_model = ?, master_effort = ?, master_session_id = ?, updated_at = ?
+           SET title = ?, workspace_id = ?, repo_path = ?, base_branch = ?, master_agent = ?, master_model = ?, master_effort = ?, master_session_id = ?, updated_at = ?
            WHERE id = ?`
       ).run(
         updated.title,
+        updated.workspaceId,
+        updated.repoPath,
+        updated.baseBranch,
         updated.masterAgent,
         updated.masterModel ?? null,
         updated.masterEffort ?? null,
@@ -147,6 +155,7 @@ export function taskConsoleGroups({ db, snapshot, persist }: TaskConsoleStore) {
     }
     const before = snapshot.groups.length
     snapshot.groups = snapshot.groups.filter((g) => g.id !== groupId)
+    snapshot.deletedTasks = snapshot.deletedTasks?.filter((t) => t.groupId !== groupId)
     snapshot.tasks = snapshot.tasks.filter((t) => t.groupId !== groupId)
     snapshot.messages = snapshot.messages.filter((m) => m.groupId !== groupId)
     delete snapshot.workflows?.[`${groupId}:plan`]

@@ -26,6 +26,7 @@ import {
 } from './task-console-session-runtime'
 import {
   changedDiscussionRoute,
+  DEFAULT_DISCUSSION_ACCESS_MODE,
   discussionRouteMatches,
   readDiscussionSelection,
   resolveDiscussionRoute,
@@ -33,9 +34,11 @@ import {
 } from './task-console-discussion-route'
 
 export {
+  DEFAULT_DISCUSSION_ACCESS_MODE,
   discussionRouteMatches,
   resolveDiscussionRoute,
   useDiscussionModelOptions,
+  type DiscussionAccessMode,
   type DiscussionRoute
 } from './task-console-discussion-route'
 
@@ -44,7 +47,13 @@ export async function createDiscussionSession(
   route: DiscussionRoute,
   stableKey: string
 ): Promise<string> {
-  const current = await readDiscussionSelection(route.profileId, route.model)
+  const accessMode = route.accessMode ?? DEFAULT_DISCUSSION_ACCESS_MODE
+  const current = await readDiscussionSelection(
+    route.profileId,
+    route.model,
+    route.effort,
+    accessMode
+  )
   if (!discussionRouteMatches(current.route, route)) {
     throw changedDiscussionRoute()
   }
@@ -52,9 +61,11 @@ export async function createDiscussionSession(
     worktreeId: group.workspaceId,
     agent: route.baseAgent,
     model: route.model,
-    effort: current.profile.effort,
+    effort: route.effort ?? current.profile.effort,
     profile: current.profile,
-    replyOnly: true,
+    ...(accessMode === 'reply-only' || accessMode === 'look-around'
+      ? { readOnlyMode: accessMode }
+      : { permissionOverride: accessMode }),
     discussion: true,
     stableSessionKey: stableKey
   })
@@ -81,12 +92,21 @@ function lostDiscussionContext(): Error {
   )
 }
 
+function resolveRouteForCheck(route: DiscussionRoute): Promise<DiscussionRoute> {
+  return resolveDiscussionRoute(
+    route.profileId,
+    route.model,
+    route.effort,
+    route.accessMode ?? 'reply-only'
+  )
+}
+
 export async function requireDiscussionContinuity(
   sessionId: string,
   route: DiscussionRoute
 ): Promise<void> {
   assertDiscussionSession(sessionId)
-  if (!discussionRouteMatches(route, await resolveDiscussionRoute(route.profileId, route.model))) {
+  if (!discussionRouteMatches(route, await resolveRouteForCheck(route))) {
     throw changedDiscussionRoute()
   }
   const feed = getStructuredAgentSessionStatusFeed(LOCAL_RUNTIME_TARGET)
@@ -158,9 +178,7 @@ export async function sendDiscussionTurn({
     assertDiscussionSession(sessionId)
     if (continuation) {
       await requireDiscussionContinuity(sessionId, route)
-    } else if (
-      !discussionRouteMatches(route, await resolveDiscussionRoute(route.profileId, route.model))
-    ) {
+    } else if (!discussionRouteMatches(route, await resolveRouteForCheck(route))) {
       throw changedDiscussionRoute()
     }
     const safeText = text.trim().startsWith('/') ? `讨论内容：\n${text}` : text

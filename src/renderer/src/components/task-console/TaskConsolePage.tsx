@@ -1,7 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { ClipboardList, MessagesSquare } from 'lucide-react'
 import { TaskConsoleDiscussionWorkspace } from './TaskConsoleDiscussionWorkspace'
 import type {
   DiscussionTaskDraft,
@@ -30,6 +28,7 @@ export function TaskConsolePage(): React.JSX.Element {
   const modelSwitchTaskIds = useTaskConsoleStore((s) => s.modelSwitchTaskIds)
   const error = useTaskConsoleStore((s) => s.error)
   const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
+  const [filterHost, setFilterHost] = useState<HTMLDivElement | null>(null)
   const [discussionGroupId, setDiscussionGroupId] = useState<string | null>(null)
   const [discussionDraft, setDiscussionDraft] = useState<DiscussionTaskDraft>()
   const [discussionReference, setDiscussionReference] = useState<DiscussionTaskReference>()
@@ -82,34 +81,16 @@ export function TaskConsolePage(): React.JSX.Element {
                 />
               ) : null
             )}
-            <nav
-              className="flex items-center gap-1 border-b border-border px-2 py-1"
-              aria-label={t('settings.taskConsole.discussionWorkspaceLabel', 'Project workspaces')}
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant={discussionVisible ? 'secondary' : 'ghost'}
-                aria-pressed={discussionVisible}
-                onClick={() => setDiscussionGroupId(detail.group.id)}
-              >
-                <MessagesSquare className="size-4" />
-                {t('settings.taskConsole.discussionWorkspace', 'Chat discussion')}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={discussionVisible ? 'ghost' : 'secondary'}
-                aria-pressed={!discussionVisible}
-                onClick={() => setDiscussionGroupId(null)}
-              >
-                <ClipboardList className="size-4" />
-                {t('settings.taskConsole.discussionTaskWorkspace', 'Task Console')}
-              </Button>
-            </nav>
-            <div className={discussionVisible ? 'hidden' : undefined}>
-              <TaskConsoleTopTabs tasks={detail.tasks} openTabIds={openTabIds} />
-            </div>
+            <TaskConsoleTopTabs
+              tasks={openTasks}
+              discussionVisible={discussionVisible}
+              onDiscussion={() => setDiscussionGroupId(detail.group.id)}
+              onSelect={(id) => {
+                setDiscussionGroupId(null)
+                setActiveConsoleTabId(id)
+              }}
+              filterHostRef={setFilterHost}
+            />
             <div className={discussionVisible ? 'flex min-h-0 flex-1' : 'hidden'}>
               <TaskConsoleDiscussionWorkspace
                 key={detail.group.id}
@@ -135,6 +116,7 @@ export function TaskConsolePage(): React.JSX.Element {
                 }
               >
                 <TaskConsoleMasterChat
+                  filterHost={filterHost}
                   key={detail.group.id}
                   detail={detail}
                   visible={!discussionVisible && activeConsoleTabId === MASTER_TAB_ID}

@@ -2,6 +2,7 @@ import type {
   AgentJournalApprovalItem,
   AgentJournalQuestion
 } from '../agent-session/journal/agent-session-journal-types'
+import type { TaskConsoleProjectEnvStatus } from './task-console-project-env-types'
 import type { TaskConsoleTokenHistory } from './task-console-token-usage'
 
 export type TaskConsoleTaskStatus = 'pending' | 'running' | 'waiting_input' | 'completed' | 'error'
@@ -85,6 +86,7 @@ export type TaskConsoleGroup = {
   workspaceId: string
   repoId: string
   repoPath: string
+  outerWorkspacePath?: string
   /** Branch or detached commit used for Git worktrees. Empty for a folder project. */
   baseBranch: string
   /** Can be a base agent (`claude`) or a custom profile handle (`claude1`) */
@@ -175,6 +177,7 @@ export type CreateTaskConsoleGroupInput = {
   workspaceId: string
   repoId: string
   repoPath: string
+  outerWorkspacePath?: string
   baseBranch: string
   masterAgent: string
   masterModel?: string | null
@@ -183,10 +186,27 @@ export type CreateTaskConsoleGroupInput = {
 
 export type UpdateTaskConsoleGroupPatch = {
   title?: string
+  workspaceId?: string
+  repoPath?: string
+  baseBranch?: string
   masterAgent?: string
   masterModel?: string | null
   masterEffort?: TaskConsoleEffortLevel | null
   masterSessionId?: string | null
+}
+
+export type {
+  TaskConsoleProjectEnvIssue,
+  TaskConsoleProjectEnvStatus
+} from './task-console-project-env-types'
+
+export type TaskConsoleSetupGitEnvResult = {
+  status: TaskConsoleProjectEnvStatus
+  group?: TaskConsoleGroup | null
+  initializedGit: boolean
+  createdInitialCommit: boolean
+  upgradedRepo: boolean
+  error?: string
 }
 
 export type CreateTaskConsoleTaskInput = {
@@ -207,6 +227,13 @@ export type CreateTaskConsoleTaskInput = {
   tabId: string
   surface?: TaskConsoleTaskSurface
   taskKind?: TaskConsoleTaskKind
+}
+
+export type RecoverTaskConsoleTaskInput = {
+  groupId: string
+  taskId: string
+  expectedUpdatedAt: number
+  checkOnly: boolean
 }
 
 export type UpdateTaskConsoleTaskPatch = {

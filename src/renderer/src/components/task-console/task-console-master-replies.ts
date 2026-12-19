@@ -12,11 +12,13 @@ import { rootAssistantProse } from '../../../../shared/agent-session/requests/st
 import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { TaskConsoleMessage } from '../../../../shared/task-console/task-console-types'
 import { translate } from '@/i18n/i18n'
+import type { TaskConsoleThinkingProcess } from './task-console-thinking-process'
 
 export type TaskConsoleMasterActivity = {
   sessionId: string
   replies: TaskConsoleMessage[]
   working: boolean
+  thinking?: TaskConsoleThinkingProcess | null
 }
 
 export function projectTaskConsoleMasterReplies(

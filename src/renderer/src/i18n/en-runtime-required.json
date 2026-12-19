@@ -3815,8 +3815,23 @@
     },
     "taskConsole": {
       "composer": {
-        "commandConflict": "Use one dispatch command per message. Existing task IDs can be used as references."
-      }
+        "commandConflict": "Use one dispatch command per message. Existing task IDs can be used as references.",
+        "flagship": "Flagship discussion",
+        "flagshipTopic": "Flagship discussion: {{title}}"
+      },
+      "discussionAttachFile": "Text or code file",
+      "discussionAttachImage": "Image",
+      "discussionCheckDelivery": "Check unconfirmed delivery",
+      "discussionDistillSettingHint": "Choose a low-cost preset for preparing context. Using a flagship here spends its allowance before confirmation.",
+      "discussionLegacy": "Previous flagship discussions",
+      "discussionModel": "Discussion model",
+      "discussionReadOnlyHistory": "Previous flagship history (read-only)",
+      "discussionResponding": "Model is responding…",
+      "discussionRestore": "Resume a previous model session",
+      "discussionSessionCurrent": "Continuing the selected model session",
+      "discussionSessionNew": "Next message starts a clean model session",
+      "discussionStartClean": "Start clean session",
+      "discussionStarter": "Discuss freely. Switch models without carrying over the transcript, or use @distill with a question to review relevant history first."
     },
     "uninstall": {
       "hookTargets": {

@@ -1,6 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
-import React from 'react'
-import { Bot, LayoutDashboard, Loader, X } from 'lucide-react'
+import { useRef, useEffect, type Ref } from 'react'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem
+} from '@/components/ui/dropdown-menu'
+import { Bot, LayoutDashboard, MessagesSquare, ChevronDown, X } from 'lucide-react'
 import type {
   TaskConsoleTask,
   TaskConsoleTaskStatus
@@ -23,107 +29,141 @@ function statusDotClass(status: TaskConsoleTaskStatus): string {
   }
 }
 
+const tabClass =
+  'flex h-full items-center gap-1.5 border-b-2 border-transparent px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground'
+
 export function TaskConsoleTopTabs({
   tasks,
-  openTabIds
+  discussionVisible,
+  onDiscussion,
+  onSelect,
+  filterHostRef
 }: {
   tasks: TaskConsoleTask[]
-  openTabIds: string[]
+  discussionVisible: boolean
+  onDiscussion: () => void
+  onSelect: (id: string) => void
+  filterHostRef: Ref<HTMLDivElement>
 }): React.JSX.Element {
   const t = useTranslate()
   const profiles = useTaskConsoleStore((s) => s.profiles)
-  const activeConsoleTabId = useTaskConsoleStore((s) => s.activeConsoleTabId)
-  const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
+  const selected = useTaskConsoleStore((s) => s.activeConsoleTabId)
   const closeTaskTab = useTaskConsoleStore((s) => s.closeTaskTab)
-
-  const openTasks = openTabIds
-    .map((tabId) => tasks.find((t) => t.tabId === tabId))
-    .filter((t): t is TaskConsoleTask => Boolean(t))
-
+  const active = discussionVisible ? null : selected
+  const tabs = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    tabs.current
+      ?.querySelector('[aria-pressed=true]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active, tasks.length])
+  const pinned = [
+    {
+      id: 'discussion',
+      label: t('settings.taskConsole.discussionWorkspace', 'Chat discussion'),
+      Icon: MessagesSquare,
+      pressed: discussionVisible,
+      choose: onDiscussion
+    },
+    {
+      id: 'master',
+      label: t('settings.taskConsole.workspaceMasterTab', 'Master console'),
+      Icon: Bot,
+      pressed: active === MASTER_TAB_ID,
+      choose: () => onSelect(MASTER_TAB_ID)
+    },
+    {
+      id: 'overview',
+      label: t('settings.taskConsole.overview.tab', 'Overview'),
+      Icon: LayoutDashboard,
+      pressed: active === OVERVIEW_TAB_ID,
+      choose: () => onSelect(OVERVIEW_TAB_ID)
+    }
+  ]
   return (
-    <div
+    <nav
       data-testid="task-console-top-tabs"
-      className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-muted/30 px-2"
+      className="@container/nav flex h-10 min-w-0 shrink-0 items-center overflow-x-auto border-b bg-muted/20 px-2"
+      aria-label={t('settings.taskConsole.discussionWorkspaceLabel', 'Project workspaces')}
     >
-      {/* Tab 1 is permanently pinned as the Master Console */}
-      <button
-        data-testid="task-console-tab-master"
-        type="button"
-        onClick={() => setActiveConsoleTabId(MASTER_TAB_ID)}
-        className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
-          activeConsoleTabId === MASTER_TAB_ID
-            ? 'bg-background text-foreground shadow-xs ring-1 ring-border'
-            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-        }`}
+      {pinned.map(({ id, label, Icon, pressed, choose }) => (
+        <button
+          key={id}
+          type="button"
+          data-testid={`task-console-tab-${id}`}
+          className={`${tabClass} shrink-0`}
+          aria-pressed={pressed}
+          title={label}
+          onClick={choose}
+        >
+          <Icon className="size-4" />
+          <span className="@max-2xl/nav:sr-only">{label}</span>
+        </button>
+      ))}
+      <div
+        ref={tabs}
+        className="flex h-full min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]"
+        onWheel={(event) => {
+          if (!event.ctrlKey && !event.shiftKey && !event.deltaX) {
+            event.currentTarget.scrollLeft += event.deltaY
+          }
+        }}
       >
-        <Bot className="size-3.5 text-primary" />
-        <span>{t('settings.taskConsole.workspaceMasterTab', 'Master console')}</span>
-      </button>
-
-      {/* Tab 2 is permanently pinned as the per-collection Overview Board */}
-      <button
-        data-testid="task-console-tab-overview"
-        type="button"
-        onClick={() => setActiveConsoleTabId(OVERVIEW_TAB_ID)}
-        className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
-          activeConsoleTabId === OVERVIEW_TAB_ID
-            ? 'bg-background text-foreground shadow-xs ring-1 ring-border'
-            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-        }`}
-      >
-        <LayoutDashboard className="size-3.5 text-primary" />
-        <span>{t('settings.taskConsole.overview.tab', '全局看板')}</span>
-      </button>
-
-      {/* Dispatched agent task tabs */}
-      {openTasks.map((task) => {
-        const profile = profiles.find((p) => p.id === task.profileId)
-        const isActive = activeConsoleTabId === task.tabId
-        return (
-          <div
-            key={task.tabId}
-            data-testid={`task-console-tab-${task.alias}`}
-            onClick={() => setActiveConsoleTabId(task.tabId)}
-            role="tab"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                setActiveConsoleTabId(task.tabId)
-              }
-            }}
-            className={`group flex h-7 max-w-52 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors ${
-              isActive
-                ? 'bg-background text-foreground shadow-xs ring-1 ring-border'
-                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-            }`}
-          >
-            {task.status === 'running' ? (
-              <Loader
-                aria-hidden="true"
-                className="size-3 shrink-0 animate-spin text-callout-note [animation-duration:1.4s] motion-reduce:animate-none"
-              />
-            ) : (
-              <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
-            )}
-            <TaskConsoleAgentAvatar avatar={profile?.avatar} className="size-4" />
-            <span className="truncate font-medium">{task.title}</span>
+        {tasks.map((task) => {
+          const profile = profiles.find((p) => p.id === task.profileId)
+          return (
+            <div
+              key={task.tabId}
+              className="flex h-full max-w-52 shrink-0 items-center first:before:h-4 first:before:border-l"
+            >
+              <button
+                data-testid={`task-console-tab-${task.alias}`}
+                type="button"
+                title={task.title}
+                aria-pressed={active === task.tabId}
+                onClick={() => onSelect(task.tabId)}
+                className={`${tabClass} min-w-0`}
+              >
+                <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
+                <TaskConsoleAgentAvatar avatar={profile?.avatar} className="size-4 shrink-0" />
+                <span className="truncate">{task.title}</span>
+              </button>
+              <button
+                type="button"
+                title={t(
+                  'settings.taskConsole.workspaceCloseTab',
+                  'Close tab. Open the task again from the master console.'
+                )}
+                onClick={() => closeTaskTab(task.tabId)}
+                className="mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      {tasks.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <button
               type="button"
-              title={t(
-                'settings.taskConsole.workspaceCloseTab',
-                'Close tab. Open the task again from the master console.'
-              )}
-              onClick={(e) => {
-                e.stopPropagation()
-                closeTaskTab(task.tabId)
-              }}
-              className="ml-0.5 rounded p-0.5 opacity-60 hover:bg-accent hover:opacity-100"
+              className="shrink-0 rounded p-1.5 text-muted-foreground hover:bg-accent"
+              aria-label={t('settings.taskConsole.openTabs', 'Open task tabs')}
             >
-              <X className="size-3" />
+              <ChevronDown className="size-4" />
             </button>
-          </div>
-        )
-      })}
-    </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-w-80">
+            {tasks.map((task) => (
+              <DropdownMenuItem key={task.tabId} onSelect={() => onSelect(task.tabId)}>
+                <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
+                <span className="truncate">{task.title}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <div ref={filterHostRef} className="ml-1 shrink-0 empty:hidden" />
+    </nav>
   )
 }

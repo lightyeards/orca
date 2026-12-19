@@ -15,9 +15,11 @@ import { useTaskConsoleStore } from './task-console-store'
  * reusing Orca's native `NativeChatStructuredQuestionCard`.
  */
 export function TaskConsolePromptOverlay({
-  groupId
+  groupId,
+  sessionId
 }: {
   groupId: string
+  sessionId?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const pendingPrompts = useTaskConsoleStore((s) => s.pendingPrompts)
@@ -25,7 +27,9 @@ export function TaskConsolePromptOverlay({
   const consumePendingRouteContext = useTaskConsoleStore((s) => s.consumePendingRouteContext)
   const setError = useTaskConsoleStore((s) => s.setError)
 
-  const groupPrompts = pendingPrompts.filter((p) => p.groupId === groupId)
+  const groupPrompts = pendingPrompts.filter(
+    (p) => p.groupId === groupId && (sessionId === undefined || p.sessionId === sessionId)
+  )
   const [index, setIndex] = useState(0)
   const [submitting, setSubmitting] = useState(false)
 

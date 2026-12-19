@@ -25,6 +25,7 @@ function loadSnapshot(path: string): PersistedSnapshot {
     return {
       routingConfig: parsed.routingConfig,
       workflows: parsed.workflows,
+      deletedTasks: parsed.deletedTasks,
       profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
       groups: Array.isArray(parsed.groups) ? parsed.groups : [],
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
@@ -57,6 +58,9 @@ export function openTaskConsoleDatabase(baseDir: string) {
           (col) => col.name
         )
       )
+      if (!groupColumns.has('outer_workspace_path')) {
+        db.exec('ALTER TABLE task_console_groups ADD COLUMN outer_workspace_path TEXT;')
+      }
       if (!groupColumns.has('master_model')) {
         db.exec('ALTER TABLE task_console_groups ADD COLUMN master_model TEXT;')
       }

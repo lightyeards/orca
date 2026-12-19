@@ -112,9 +112,17 @@ export function TaskConsoleMergeDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" size="sm" disabled={disabled} data-testid="task-console-merge-btn">
+        <Button
+          type="button"
+          size="sm"
+          disabled={disabled}
+          data-testid="task-console-merge-btn"
+          title={t('settings.taskConsole.merge.open', 'Merge worktrees')}
+        >
           <GitMerge aria-hidden="true" />
-          {t('settings.taskConsole.merge.open', 'Merge worktrees')}
+          <span className="@max-[8rem]/actions:sr-only">
+            {t('settings.taskConsole.merge.open', 'Merge worktrees')}
+          </span>
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">

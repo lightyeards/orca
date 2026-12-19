@@ -41,11 +41,12 @@ export type TaskConsoleOverviewOption = {
 }
 
 export function buildOverviewOptions(
-  profiles: readonly TaskConsoleAgentProfile[]
+  profiles: readonly TaskConsoleAgentProfile[],
+  labels = { defaultModel: '默认模型', localModel: '本机默认模型' }
 ): TaskConsoleOverviewOption[] {
   const profileOptions: TaskConsoleOverviewOption[] = profiles.map((profile) => ({
     id: profile.id,
-    label: `@${profile.handle} · ${profile.baseAgent} · ${profile.defaultModel || '默认模型'}`,
+    label: `@${profile.handle} · ${profile.baseAgent} · ${profile.defaultModel || labels.defaultModel}`,
     agent: profile.baseAgent,
     model: profile.defaultModel || null,
     effort: profile.effort,
@@ -53,7 +54,7 @@ export function buildOverviewOptions(
   }))
   const agentOptions: TaskConsoleOverviewOption[] = DEFAULT_CONSOLE_AGENTS.map((agent) => ({
     id: `${OVERVIEW_AGENT_PREFIX}${agent}`,
-    label: `${agent} · 本机默认模型`,
+    label: `${agent} · ${labels.localModel}`,
     agent,
     model: null,
     effort: '',

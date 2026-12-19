@@ -1,3 +1,4 @@
+import { isDeletedTask } from './task-console-task-deletion'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   allocateNextAgentAlias,
@@ -20,17 +21,46 @@ function plannedTaskId(groupId: string, dispatchKey: string): string {
 }
 
 export function taskConsolePlannedTasks(
-  { db, snapshot }: TaskConsoleStore,
+  store: TaskConsoleStore,
   insertTask: (input: CreateTaskConsoleTaskInput, id: string) => TaskConsoleTask
 ) {
+  const { db, snapshot } = store
   function createTask(input: CreateTaskConsoleTaskInput): TaskConsoleTask {
+    const retired = db
+      ? db
+          .prepare('SELECT alias FROM task_console_deleted_tasks WHERE group_id=?')
+          .all(input.groupId)
+          .map((row) => String(row.alias))
+      : (snapshot.deletedTasks ?? []).filter((t) => t.groupId === input.groupId).map((t) => t.alias)
     if (!input.dispatchKey) {
+      if (retired.includes(input.alias)) {
+        const handle = input.plannedAliasHandle ?? input.alias.replace(/-?\d{4,}$/, '')
+        const live = db
+          ? db
+              .prepare('SELECT alias FROM task_console_tasks WHERE group_id=?')
+              .all(input.groupId)
+              .map((row) => String(row.alias))
+          : snapshot.tasks.filter((t) => t.groupId === input.groupId).map((t) => t.alias)
+        const alias = allocateNextAgentAlias(handle, [...live, ...retired])
+        return insertTask(
+          {
+            ...input,
+            alias,
+            title: deriveTaskTitle(alias, input.prompt || input.title),
+            tabId: `tc_tab_${input.groupId}_${alias}`
+          },
+          `tct_${randomUUID().slice(0, 8)}`
+        )
+      }
       return insertTask(input, `tct_${randomUUID().slice(0, 8)}`)
     }
     if (typeof input.dispatchKey !== 'string' || input.dispatchKey.length > 160) {
       throw new Error('编排条目 ID 无效。')
     }
     const id = plannedTaskId(input.groupId, input.dispatchKey)
+    if (isDeletedTask(store, input.groupId, id)) {
+      throw new Error('此编排任务已删除，请重新编排。')
+    }
     if (!db) {
       const prior = snapshot.tasks.find((task) => task.id === id)
       if (prior) {
@@ -39,7 +69,10 @@ export function taskConsolePlannedTasks(
       return insertPlannedTask(
         input,
         id,
-        snapshot.tasks.filter((task) => task.groupId === input.groupId).map((task) => task.alias)
+        snapshot.tasks
+          .filter((task) => task.groupId === input.groupId)
+          .map((task) => task.alias)
+          .concat(retired)
       )
     }
     db.exec('BEGIN IMMEDIATE;')
@@ -54,6 +87,7 @@ export function taskConsolePlannedTasks(
               .prepare('SELECT alias FROM task_console_tasks WHERE group_id = ?')
               .all(input.groupId)
               .map((entry) => String(entry.alias))
+              .concat(retired)
           )
       db.exec('COMMIT;')
       return task

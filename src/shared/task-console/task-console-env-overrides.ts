@@ -1,21 +1,31 @@
 export const TASK_CONSOLE_ENV_SESSION_PREFIX = 'tc-env-'
 export const TASK_CONSOLE_REVIEW_SESSION_PREFIX = 'tc-review-'
+export const TASK_CONSOLE_INSPECT_SESSION_PREFIX = 'tc-inspect-'
 export const TASK_CONSOLE_DISCUSSION_SESSION_PREFIX = `${TASK_CONSOLE_REVIEW_SESSION_PREFIX}discussion-`
+export const TASK_CONSOLE_INSPECT_DISCUSSION_SESSION_PREFIX = `${TASK_CONSOLE_INSPECT_SESSION_PREFIX}discussion-`
+export const TASK_CONSOLE_CHAT_DISCUSSION_SESSION_PREFIX = 'tc-chat-discussion-'
+
+function stripTaskConsoleEnvPrefix(sessionId: string): string {
+  return sessionId.startsWith(TASK_CONSOLE_ENV_SESSION_PREFIX)
+    ? sessionId.slice(TASK_CONSOLE_ENV_SESSION_PREFIX.length)
+    : sessionId
+}
 
 export function isTaskConsoleDiscussionSessionId(sessionId: string): boolean {
+  const bare = stripTaskConsoleEnvPrefix(sessionId)
   return (
-    sessionId.startsWith(TASK_CONSOLE_DISCUSSION_SESSION_PREFIX) ||
-    sessionId.startsWith(
-      `${TASK_CONSOLE_ENV_SESSION_PREFIX}${TASK_CONSOLE_DISCUSSION_SESSION_PREFIX}`
-    )
+    bare.startsWith(TASK_CONSOLE_DISCUSSION_SESSION_PREFIX) ||
+    bare.startsWith(TASK_CONSOLE_INSPECT_DISCUSSION_SESSION_PREFIX) ||
+    bare.startsWith(TASK_CONSOLE_CHAT_DISCUSSION_SESSION_PREFIX)
   )
 }
 
+export function isTaskConsoleInspectSessionId(sessionId: string): boolean {
+  return stripTaskConsoleEnvPrefix(sessionId).startsWith(TASK_CONSOLE_INSPECT_SESSION_PREFIX)
+}
+
 export function isTaskConsoleReviewSessionId(sessionId: string): boolean {
-  return (
-    sessionId.startsWith(TASK_CONSOLE_REVIEW_SESSION_PREFIX) ||
-    sessionId.startsWith(`${TASK_CONSOLE_ENV_SESSION_PREFIX}${TASK_CONSOLE_REVIEW_SESSION_PREFIX}`)
-  )
+  return stripTaskConsoleEnvPrefix(sessionId).startsWith(TASK_CONSOLE_REVIEW_SESSION_PREFIX)
 }
 // Preset reference; only the resolved settings reach the Claude launch environment.
 export const TASK_CONSOLE_CC_SWITCH_SOURCE = 'TASK_CONSOLE_CC_SWITCH_SOURCE'

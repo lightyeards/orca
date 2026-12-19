@@ -27,6 +27,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
   it('persists confirmed workflow revisions and never mints a second planned task after restart', () => {
     const group = db.createGroup({
       title: 'Plan',
+      outerWorkspacePath: tmpdir(),
       workspaceId: 'ws-1',
       repoId: 'repo-1',
       repoPath: tempDir,
@@ -51,6 +52,7 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     db.updateTask(first.id, { worktreeId: 'worktree-1', sessionId: 'session-1' })
     db.close()
     db = openTaskConsoleDatabase(tempDir)
+    expect(db.getGroup(group.id)?.outerWorkspacePath).toBe(tmpdir())
     expect(db.getWorkflow(key)).toEqual({ revision: 2, value: ['confirmed'] })
     expect(() => db.saveWorkflow({ ...key, expectedRevision: 1, value: ['stale'] })).toThrow()
     expect(db.findPlannedTask(group.id, input.dispatchKey)?.id).toBe(first.id)

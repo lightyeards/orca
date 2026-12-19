@@ -31,3 +31,28 @@ export async function setTaskConsoleTaskArchived(
   }
   return true
 }
+
+export async function deleteArchivedTask(task: TaskConsoleTask): Promise<void> {
+  if (
+    !task.archived ||
+    useTaskConsoleStore.getState().modelSwitchTaskIds.includes(task.id) ||
+    !(await window.api.taskConsole.deleteArchivedTask({ groupId: task.groupId, taskId: task.id }))
+  ) {
+    throw new Error('只能删除已归档且已结束的任务，请刷新后重试。')
+  }
+  useTaskConsoleStore.getState().closeTaskTab(task.tabId, task.groupId)
+  useTaskConsoleStore.setState((state) => {
+    if (state.detail?.group.id !== task.groupId) {
+      return state
+    }
+    return {
+      detail: {
+        ...state.detail,
+        tasks: state.detail.tasks.filter((t) => t.id !== task.id),
+        messages: state.detail.messages.filter((m) => m.taskId !== task.id)
+      },
+      previewTaskId: state.previewTaskId === task.id ? null : state.previewTaskId,
+      pendingPrompts: state.pendingPrompts.filter((p) => p.sessionId !== task.sessionId)
+    }
+  })
+}

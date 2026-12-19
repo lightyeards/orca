@@ -3,6 +3,7 @@ import {
   allocateNextAgentAlias,
   buildCrossAgentReferenceContext,
   extractReferencedTaskAliases,
+  isReadOnlyCheckIntent,
   isReadOnlyReferenceIntent,
   buildTaskConsoleAutocomplete,
   deriveTaskTitle,
@@ -163,6 +164,23 @@ describe('task-console-mention-parser', () => {
     expect(ctx).toContain('只读核验约束')
     expect(ctx).toContain('@claude1-0001')
     expect(ctx).toContain('已完成手机号与密码校验')
+  })
+
+  it('distinguishes standalone read-only bug checks from code-modification requests', () => {
+    expect(isReadOnlyCheckIntent('检查一下登录接口为什么报错')).toBe(true)
+    expect(isReadOnlyCheckIntent('排查内存泄漏原因')).toBe(true)
+    expect(isReadOnlyCheckIntent('Investigate why the build fails on Windows')).toBe(true)
+    expect(
+      isReadOnlyCheckIntent(
+        '根据这个问题进行修复 https://chatgpt.com/s/example，先给出修复方案我确认后再进行。'
+      )
+    ).toBe(true)
+    expect(isReadOnlyCheckIntent('先出修改方案等我确认后再改')).toBe(true)
+    expect(isReadOnlyCheckIntent('修复按钮样式，暂不修改代码')).toBe(true)
+    expect(isReadOnlyCheckIntent('Propose a fix before editing the parser')).toBe(true)
+    expect(isReadOnlyCheckIntent('排查并修复登录接口报错')).toBe(false)
+    expect(isReadOnlyCheckIntent('实现新的筛选按钮')).toBe(false)
+    expect(isReadOnlyCheckIntent('Find and fix the crash in parser')).toBe(false)
   })
 
   it('builds merge prompt instructing the master model to ask via Question Card on conflicts', () => {

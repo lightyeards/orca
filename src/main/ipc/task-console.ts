@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { join } from 'node:path'
+import type { Store } from '../persistence/loading-store/store'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { listTaskConsoleOpenCodeGoModels } from '../task-console/task-console-opencode-go-catalog'
 import { callTaskConsoleStorage } from '../task-console/task-console-storage-client'
@@ -20,6 +21,10 @@ import { prepareGroupWorktreeMerge } from '../task-console/task-console-worktree
 import { readTaskConsolePlanArtifact } from '../task-console/task-console-plan-artifact'
 import { readTaskConsoleReviewMaterials } from '../task-console/task-console-review-materials'
 import {
+  inspectTaskConsoleProjectEnv,
+  setupTaskConsoleGitEnv
+} from '../task-console/task-console-project-env'
+import {
   collectTaskConsoleTokenHistories,
   readTaskConsoleLiveTokens
 } from '../task-console/task-console-token-usage'
@@ -35,6 +40,7 @@ import type {
   TaskConsoleRoutingConfig,
   UpdateTaskConsoleGroupPatch,
   UpdateTaskConsoleProfilePatch,
+  RecoverTaskConsoleTaskInput,
   UpdateTaskConsoleTaskPatch
 } from '../../shared/task-console/task-console-types'
 
@@ -49,7 +55,10 @@ function storage<K extends TaskConsoleStorageOperation>(
   return callTaskConsoleStorage(getTaskConsoleBaseDir(), operation, ...args)
 }
 
-export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerTaskConsoleHandlers(
+  ipc: IpcHandleRegistrar = ipcMain,
+  appStore?: Store
+): void {
   ipc.handle(
     'taskConsole:readPlanArtifact',
     async (_event, args: { groupId: string; taskId: string }) => {
@@ -216,6 +225,14 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     ) => storage('updateTask', args.taskId, args.patch, args.expectedSessionId)
   )
 
+  ipc.handle('taskConsole:recoverTask', (_event, input: RecoverTaskConsoleTaskInput) =>
+    storage('recoverTask', input)
+  )
+  ipc.handle(
+    'taskConsole:deleteArchivedTask',
+    (_event, args: { groupId: string; taskId: string }) =>
+      storage('deleteArchivedTask', args.groupId, args.taskId)
+  )
   ipc.handle(
     'taskConsole:setTaskArchived',
     (_event, args: { groupId: string; taskId: string; archived: boolean }) =>
@@ -252,6 +269,31 @@ export function registerTaskConsoleHandlers(ipc: IpcHandleRegistrar = ipcMain): 
         throw new Error(`Task console group not found: ${input.groupId}`)
       }
       return readTaskConsoleReviewMaterials(detail, input.taskIds)
+    }
+  )
+  ipc.handle(
+    'taskConsole:inspectProjectEnv',
+    async (_event, input: { repoId: string; repoPath: string; groupId?: string }) => {
+      const group = input.groupId ? await storage('getGroup', input.groupId) : null
+      return inspectTaskConsoleProjectEnv({
+        store: appStore,
+        repoId: input.repoId,
+        repoPath: input.repoPath,
+        group
+      })
+    }
+  )
+  ipc.handle(
+    'taskConsole:setupGitEnv',
+    async (_event, input: { repoId: string; repoPath: string; groupId?: string }) => {
+      const group = input.groupId ? await storage('getGroup', input.groupId) : null
+      return setupTaskConsoleGitEnv({
+        store: appStore,
+        repoId: input.repoId,
+        repoPath: input.repoPath,
+        group,
+        updateGroup: (groupId, patch) => storage('updateGroup', groupId, patch)
+      })
     }
   )
 }

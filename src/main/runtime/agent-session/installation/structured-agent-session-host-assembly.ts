@@ -41,7 +41,10 @@ import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-sessi
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { toolFreeSession } from '../../../bots/bot-look-around-policy'
-import { isTaskConsoleReviewSessionId } from '../../../../shared/task-console/task-console-env-overrides'
+import {
+  isTaskConsoleInspectSessionId,
+  isTaskConsoleReviewSessionId
+} from '../../../../shared/task-console/task-console-env-overrides'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -52,9 +55,11 @@ export async function installOnJournal(
   const readOnlySession: NonNullable<StructuredAgentSessionRuntimeDeps['readOnlySession']> = (
     sessionId
   ) =>
-    isTaskConsoleReviewSessionId(sessionId)
-      ? 'reply-only'
-      : (deps.readOnlySession?.(sessionId) ?? null)
+    isTaskConsoleInspectSessionId(sessionId)
+      ? 'look-around'
+      : isTaskConsoleReviewSessionId(sessionId)
+        ? 'reply-only'
+        : (deps.readOnlySession?.(sessionId) ?? null)
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({

@@ -1,6 +1,7 @@
-import React from 'react'
-import { AlertTriangle, CheckCircle2, ListChecks, Loader } from 'lucide-react'
+import type React from 'react'
+import { AlertTriangle, CheckCircle2, ListChecks, Loader, Sparkles } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { TaskConsoleOverviewBranch } from './TaskConsoleOverviewBranch'
 import type { TaskConsoleOverviewSnapshot } from './task-console-overview-board'
 
 export function TaskConsoleOverviewSummaryCard({
@@ -13,7 +14,7 @@ export function TaskConsoleOverviewSummaryCard({
   generating: boolean
   error: string | null
   activeModelLabel?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const locale = useIntlLocale()
 
@@ -26,106 +27,100 @@ export function TaskConsoleOverviewSummaryCard({
       }).format(snapshot.generatedAt)
     : null
 
+  if (!snapshot && !error && !generating) {
+    return null
+  }
+  const sections = snapshot
+    ? [
+        {
+          label: t('settings.taskConsole.overview.highlights', 'Key results'),
+          Icon: CheckCircle2,
+          tone: 'text-status-success',
+          items: [...new Set(snapshot.highlights)]
+        },
+        {
+          label: t('settings.taskConsole.overview.risks', 'Risks and blockers'),
+          Icon: AlertTriangle,
+          tone: 'text-status-warning-text',
+          items: [...new Set(snapshot.risks)]
+        },
+        {
+          label: t('settings.taskConsole.overview.nextSteps', 'Next steps'),
+          Icon: ListChecks,
+          tone: 'text-callout-note',
+          items: [...new Set(snapshot.nextSteps)]
+        }
+      ]
+    : []
   return (
-    <section
-      className="space-y-3"
-      aria-label={t('settings.taskConsole.overview.aiSection', 'AI 全局归纳')}
+    <TaskConsoleOverviewBranch
+      key={generating ? 'loading' : error ? 'error' : 'summary'}
+      label={
+        <>
+          <Sparkles className="size-4" />
+          {t('settings.taskConsole.overview.aiSection', 'AI summary')}
+        </>
+      }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {t('settings.taskConsole.overview.aiSection', 'AI 全局归纳')}
-        </h3>
-        {snapshot ? (
-          <div className="text-[11px] text-muted-foreground">
-            {snapshot.modelLabel} · {formattedTime} · {snapshot.taskCount} 个活跃任务
-          </div>
-        ) : null}
-      </div>
-
-      {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {error}
-        </div>
-      ) : null}
-
-      {generating ? (
-        <div className="flex items-center gap-2 rounded-lg border border-border bg-card/50 px-4 py-6 text-xs text-muted-foreground">
-          <Loader className="size-4 animate-spin text-primary" />
-          <span>正在使用 {activeModelLabel ?? '所选模型'} 归纳当前任务集进展…</span>
-        </div>
-      ) : !snapshot ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
-          <p>
-            点击右上角「生成 AI 总结」，即可归纳本任务集的整体进展、关键产出、阻塞风险与下一步建议。
+      {error && (
+        <li>
+          <p
+            role="alert"
+            className="rounded-xl border bg-card p-3 text-xs wrap-anywhere text-destructive"
+          >
+            {error}
           </p>
-        </div>
-      ) : snapshot.rawMarkdown ? (
-        <div className="rounded-lg border border-border bg-card/60 p-4 text-xs leading-relaxed whitespace-pre-wrap">
-          {snapshot.rawMarkdown}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="rounded-lg border border-primary/25 bg-primary/5 px-4 py-3 text-sm font-medium text-foreground">
-            {snapshot.headline}
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-lg border border-border bg-card/60 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-status-success">
-                <CheckCircle2 className="size-3.5" />
-                核心产出
-              </div>
-              {snapshot.highlights.length > 0 ? (
-                <ul className="space-y-1.5 text-xs text-foreground/90">
-                  {snapshot.highlights.map((item, idx) => (
-                    <li key={idx} className="leading-relaxed">
-                      • {item}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">暂无已完成产出</p>
-              )}
-            </div>
-
-            <div className="rounded-lg border border-border bg-card/60 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-status-warning-text">
-                <AlertTriangle className="size-3.5" />
-                风险与阻塞
-              </div>
-              {snapshot.risks.length > 0 ? (
-                <ul className="space-y-1.5 text-xs text-foreground/90">
-                  {snapshot.risks.map((item, idx) => (
-                    <li key={idx} className="leading-relaxed">
-                      • {item}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">暂未发现明显阻塞或冲突</p>
-              )}
-            </div>
-
-            <div className="rounded-lg border border-border bg-card/60 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-primary">
-                <ListChecks className="size-3.5" />
-                建议下一步
-              </div>
-              {snapshot.nextSteps.length > 0 ? (
-                <ul className="space-y-1.5 text-xs text-foreground/90">
-                  {snapshot.nextSteps.map((item, idx) => (
-                    <li key={idx} className="leading-relaxed">
-                      • {item}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">暂无待办建议</p>
-              )}
-            </div>
-          </div>
-        </div>
+        </li>
       )}
-    </section>
+      {generating ? (
+        <li>
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border bg-card p-3 text-xs wrap-anywhere"
+          >
+            <Loader className="size-4 shrink-0 animate-spin" />
+            {activeModelLabel}…
+          </div>
+        </li>
+      ) : (
+        snapshot && (
+          <>
+            <li>
+              <div className="w-full rounded-xl border bg-card p-3 text-xs wrap-anywhere shadow-xs">
+                <p className="font-semibold whitespace-pre-wrap">
+                  {snapshot.rawMarkdown || snapshot.headline}
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {snapshot.modelLabel} · {formattedTime} ·{' '}
+                  {t('settings.taskConsole.overview.activeTasks', 'Active tasks')}{' '}
+                  {snapshot.taskCount}
+                </p>
+              </div>
+            </li>
+            {sections.map(
+              ({ label, Icon, tone, items }) =>
+                items.length > 0 && (
+                  <li key={label}>
+                    <details
+                      open
+                      className="w-full rounded-xl border bg-card px-3 text-xs shadow-xs"
+                    >
+                      <summary className="cursor-pointer py-2.5 font-medium">
+                        <Icon className={`mx-1 inline-block size-4 ${tone}`} />
+                        {label} · {items.length}
+                      </summary>
+                      {items.map((item) => (
+                        <p className="border-t py-2 leading-relaxed wrap-anywhere" key={item}>
+                          {item}
+                        </p>
+                      ))}
+                    </details>
+                  </li>
+                )
+            )}
+          </>
+        )
+      )}
+    </TaskConsoleOverviewBranch>
   )
 }

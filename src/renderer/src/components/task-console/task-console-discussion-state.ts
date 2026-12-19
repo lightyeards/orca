@@ -1,7 +1,7 @@
 import type { TaskConsoleAttachment } from '../../../../shared/task-console/task-console-types'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import type { DiscussionRoute } from './task-console-discussion-runtime'
+import type { DiscussionAccessMode, DiscussionRoute } from './task-console-discussion-runtime'
 import { discussionStateSchema } from './task-console-discussion-schema'
 import type { DiscussionFork } from './task-console-discussion-fork'
 import type { TaskConsoleDistillation } from './task-console-distill'
@@ -12,7 +12,12 @@ export type DiscussionEpoch = {
   sessionId: string | null
   started?: boolean
 }
-export type DiscussionModelChoice = { profileId: string; model?: string | null }
+export type DiscussionModelChoice = {
+  profileId: string
+  model?: string | null
+  effort?: string | null
+  accessMode?: DiscussionAccessMode
+}
 export type DiscussionDistillCard = {
   id: string
   question: string
@@ -129,7 +134,10 @@ export function changeDiscussionSelection(
   restoreEpochId?: string
 ): DiscussionTopic {
   const unchanged =
-    topic.selection?.profileId === selection.profileId && topic.selection.model === selection.model
+    topic.selection?.profileId === selection.profileId &&
+    topic.selection.model === selection.model &&
+    (topic.selection.effort ?? null) === (selection.effort ?? null) &&
+    (topic.selection.accessMode ?? 'look-around') === (selection.accessMode ?? 'look-around')
   return {
     ...topic,
     ...(topic.fork && !unchanged ? { fork: { ...topic.fork, carryContext: false } } : {}),

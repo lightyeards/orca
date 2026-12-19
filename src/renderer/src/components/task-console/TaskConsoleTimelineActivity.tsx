@@ -1,3 +1,4 @@
+import { TaskConsoleRecoveryActions } from './TaskConsoleRecoveryActions'
 import { ArrowUpRight, ChevronRight, Eye, ListTodo } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -53,6 +54,7 @@ export function TaskConsoleTimelineActivity({
           </div>
           <TaskConsoleMessageTime timestamp={message.createdAt} />
         </header>
+        {task && <TaskConsoleRecoveryActions task={task} />}
         <p className="line-clamp-2 wrap-anywhere text-sm font-medium text-foreground">
           {task?.prompt || task?.title || message.content}
         </p>

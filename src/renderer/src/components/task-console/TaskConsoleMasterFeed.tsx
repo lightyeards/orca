@@ -1,6 +1,8 @@
+import { createPortal } from 'react-dom'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { NativeChatUserBubble } from '@/components/native-chat/messages/rows/NativeChatUserBubble'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
@@ -15,6 +17,8 @@ import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
 import { TaskConsoleTimelineActivity } from './TaskConsoleTimelineActivity'
 import { taskConsoleTimelineEntries } from './task-console-timeline'
 import { TaskConsoleSuggestionCard } from './TaskConsoleSuggestionCard'
+import { TaskConsoleThinkingProcess } from './TaskConsoleThinkingProcess'
+import type { TaskConsoleThinkingProcess as ThinkingProcessData } from './task-console-thinking-process'
 import {
   isTaskConsoleSuggestionRecord,
   taskConsoleSuggestionCards,
@@ -22,22 +26,26 @@ import {
 } from './task-console-suggestion-records'
 
 export function TaskConsoleMasterFeed({
+  filterHost,
   group,
   tasks,
   profiles,
   messages,
   visible,
   working,
+  thinking,
   onPreview,
   onJump,
   onDiscussSuggestion
 }: {
+  filterHost: HTMLDivElement | null
   group: TaskConsoleGroup
   tasks: readonly TaskConsoleTask[]
   profiles: readonly TaskConsoleAgentProfile[]
   messages: readonly TaskConsoleMessage[]
   visible: boolean
   working: boolean
+  thinking?: ThinkingProcessData | null
   onPreview: (taskId: string) => void
   onJump: (task: TaskConsoleTask) => void
   onDiscussSuggestion?: (card: Suggestion) => void
@@ -65,18 +73,20 @@ export function TaskConsoleMasterFeed({
     [entries, filter]
   )
   const showWorking = working && filter !== 'tasks'
+  const visibleThinking = filter !== 'tasks' ? (thinking ?? null) : null
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current
     if (visible && followLatest.current && scroll) {
       scroll.scrollTop = scroll.scrollHeight
     }
-  }, [filteredEntries, visible, showWorking])
+  }, [filteredEntries, visible, showWorking, visibleThinking])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-border/60 px-4 py-2">
-        <div className="mx-auto max-w-3xl">
+      {visible &&
+        filterHost &&
+        createPortal(
           <ToggleGroup
             type="single"
             variant="segmented-pill"
@@ -98,9 +108,9 @@ export function TaskConsoleMasterFeed({
             <ToggleGroupItem value="tasks">
               {t('settings.taskConsole.timeline.tasks', 'Task activity')}
             </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-      </div>
+          </ToggleGroup>,
+          filterHost
+        )}
       <div
         ref={scrollRef}
         onScroll={({ currentTarget }) => {
@@ -143,7 +153,7 @@ export function TaskConsoleMasterFeed({
             </ul>
           </div>
         ) : (
-          <div className="mx-auto flex max-w-3xl flex-col gap-3">
+          <div className="mx-auto flex max-w-3xl flex-col gap-5">
             {filteredEntries.map(({ message: msg, task: linkedTask, kind }) => {
               const suggestion = suggestions.get(msg.id)
               if (suggestion) {
@@ -185,13 +195,13 @@ export function TaskConsoleMasterFeed({
               return (
                 <div
                   key={msg.id}
-                  className={`flex flex-col gap-1 ${isUser ? 'items-end' : 'items-start'}`}
+                  className={`flex flex-col gap-1.5 ${isUser ? 'items-end' : 'items-start'}`}
                 >
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-chat-foreground-faint">
                     {senderProfile ? (
                       <TaskConsoleAgentAvatar avatar={senderProfile.avatar} className="size-4" />
                     ) : null}
-                    <span>
+                    <span className={!isUser ? 'font-medium text-foreground/80' : undefined}>
                       {isUser
                         ? msg.targetAlias === 'master'
                           ? t(
@@ -220,35 +230,53 @@ export function TaskConsoleMasterFeed({
                       </button>
                     ) : null}
                   </div>
-                  <div
-                    className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs whitespace-pre-wrap ${
-                      isUser
-                        ? 'bg-primary text-primary-foreground'
-                        : msg.senderKind === 'system'
-                          ? 'border border-border bg-muted/60 text-muted-foreground'
-                          : 'border border-border bg-card text-foreground'
-                    }`}
-                  >
-                    {msg.senderKind === 'master' || msg.senderKind === 'agent' ? (
+                  {isUser ? (
+                    <NativeChatUserBubble className="select-text">
+                      <TaskConsoleMessageAttachments
+                        attachments={msg.attachments}
+                        className={msg.content ? 'mb-2' : ''}
+                      />
+                      {msg.content ? (
+                        <div className="whitespace-pre-wrap wrap-anywhere leading-relaxed">
+                          {msg.content}
+                        </div>
+                      ) : null}
+                    </NativeChatUserBubble>
+                  ) : msg.senderKind === 'system' ? (
+                    <div className="max-w-full rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs whitespace-pre-wrap text-chat-foreground-faint">
+                      {msg.content}
+                      <TaskConsoleMessageAttachments attachments={msg.attachments} />
+                    </div>
+                  ) : (
+                    <div className="max-w-full select-text text-sm leading-relaxed text-chat-foreground">
                       <CommentMarkdown
                         content={msg.content}
                         variant="document"
                         unknownHtmlAsText
                         singleTildeStrikethrough={false}
-                        className="overflow-x-auto wrap-anywhere whitespace-normal"
+                        className="overflow-x-auto wrap-anywhere text-sm whitespace-normal"
                       />
-                    ) : (
-                      msg.content
-                    )}
-                    <TaskConsoleMessageAttachments attachments={msg.attachments} />
-                  </div>
+                      <TaskConsoleMessageAttachments attachments={msg.attachments} />
+                    </div>
+                  )}
                 </div>
               )
             })}
-            {showWorking ? (
-              <p role="status" className="text-xs text-muted-foreground">
-                {t('settings.taskConsole.masterChat.working', 'Master agent is working…')}
-              </p>
+            {visibleThinking ? (
+              <TaskConsoleThinkingProcess process={visibleThinking} />
+            ) : showWorking ? (
+              <TaskConsoleThinkingProcess
+                process={{
+                  turnId: null,
+                  working: true,
+                  steps: [],
+                  livePreview: '',
+                  hasCommand: false,
+                  hasEdit: false,
+                  hasSearch: false,
+                  hasTool: false
+                }}
+              />
             ) : null}
             {filteredEntries.length === 0 && !showWorking ? (
               <p className="mt-10 text-center text-xs text-muted-foreground">

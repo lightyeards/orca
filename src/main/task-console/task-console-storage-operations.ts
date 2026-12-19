@@ -59,6 +59,7 @@ export function openTaskConsoleStorage(baseDir: string) {
       return resolveTaskConsolePromptLayers({
         baseDir,
         worktreePath: args.worktreePath ?? group?.repoPath ?? null,
+        outerWorkspacePath: group?.outerWorkspacePath,
         groupPromptMdPath: group?.promptMdPath ?? null,
         profilePromptMdPath: profile?.promptMdPath ?? null,
         profileSystemPrompt: profile?.systemPrompt ?? null

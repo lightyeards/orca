@@ -1,8 +1,10 @@
+import { deleteArchivedTaskRecord, isDeletedTask, setArchived } from './task-console-task-deletion'
 import { randomUUID } from 'node:crypto'
 import { taskConsolePlannedTasks } from './task-console-planned-tasks'
 import type { TaskConsoleStore } from './task-console-db'
 import type {
   AppendTaskConsoleMessageInput,
+  RecoverTaskConsoleTaskInput,
   CreateTaskConsoleTaskInput,
   TaskConsoleMessage,
   TaskConsoleTask,
@@ -94,13 +96,14 @@ export function taskConsoleTasks(store: TaskConsoleStore) {
   function updateTask(
     taskId: string,
     patch: UpdateTaskConsoleTaskPatch,
-    expectedSessionId?: string
+    expectedSessionId?: string,
+    recovery?: RecoverTaskConsoleTaskInput
   ): TaskConsoleTask | null {
     const now = Date.now()
     if ('agent' in patch || 'profileId' in patch) {
       throw new Error('任务创建后不能更换 Agent 或 Bot。')
     }
-    if ('archived' in patch) {
+    if ('archived' in patch || 'taskKind' in patch) {
       throw new Error('Use the task archive operation to change archive state.')
     }
     if ('tokenHistory' in patch) {
@@ -114,6 +117,9 @@ export function taskConsoleTasks(store: TaskConsoleStore) {
     const applyPatch = (task: TaskConsoleTask): TaskConsoleTask => ({
       ...task,
       ...fields,
+      ...(recovery
+        ? { archived: false, taskKind: recovery.checkOnly ? 'reference' : task.taskKind }
+        : {}),
       ...(executionTurnMs
         ? { executionTurnMs: { ...task.executionTurnMs, ...executionTurnMs } }
         : {}),
@@ -130,6 +136,14 @@ export function taskConsoleTasks(store: TaskConsoleStore) {
         : {}),
       updatedAt: timingOnly ? task.updatedAt : now
     })
+    const eligible = (task: TaskConsoleTask) =>
+      !recovery ||
+      (task.groupId === recovery.groupId &&
+        task.status === 'error' &&
+        task.updatedAt === recovery.expectedUpdatedAt &&
+        task.taskKind !== 'integration' &&
+        (!recovery.checkOnly ||
+          (task.taskKind === 'work' && !task.worktreeId && !task.sessionId && !task.branchName)))
     if (db) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table schema defines these task columns.
       const existing = db.prepare('SELECT * FROM task_console_tasks WHERE id = ?').get(taskId) as
@@ -141,27 +155,40 @@ export function taskConsoleTasks(store: TaskConsoleStore) {
       ) {
         return null
       }
-      const next = applyPatch(mapTask(existing))
-      db.prepare(
-        `UPDATE task_console_tasks
-           SET status = ?, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, execution_turn_ms_json = ?, token_history_json = ?, updated_at = ?
-           WHERE id = ?`
-      ).run(
-        next.status,
-        next.model,
-        next.effort,
-        next.worktreeId,
-        next.worktreePath,
-        next.branchName,
-        next.sessionId,
-        next.surface,
-        next.lastSummary,
-        next.errorMessage,
-        JSON.stringify(next.executionTurnMs ?? {}),
-        JSON.stringify(next.tokenHistory ?? {}),
-        next.updatedAt,
-        taskId
-      )
+      const prior = mapTask(existing)
+      if (!eligible(prior)) {
+        return null
+      }
+      const next = applyPatch(prior)
+      const changed = db
+        .prepare(
+          `UPDATE task_console_tasks
+           SET status = ?, task_kind = ?, is_archived = CASE WHEN ? THEN 0 ELSE is_archived END, model = ?, effort = ?, worktree_id = ?, worktree_path = ?, branch_name = ?, session_id = ?, surface = ?, last_summary = ?, error_message = ?, execution_turn_ms_json = ?, token_history_json = ?, updated_at = ?
+           WHERE id = ? AND (? = 0 OR (status = 'error' AND updated_at = ?))`
+        )
+        .run(
+          next.status,
+          next.taskKind,
+          recovery ? 1 : 0,
+          next.model,
+          next.effort,
+          next.worktreeId,
+          next.worktreePath,
+          next.branchName,
+          next.sessionId,
+          next.surface,
+          next.lastSummary,
+          next.errorMessage,
+          JSON.stringify(next.executionTurnMs ?? {}),
+          JSON.stringify(next.tokenHistory ?? {}),
+          next.updatedAt,
+          taskId,
+          recovery ? 1 : 0,
+          prior.updatedAt
+        )
+      if (!changed.changes) {
+        return null
+      }
       if (!timingOnly) {
         db.prepare('UPDATE task_console_groups SET updated_at = ? WHERE id = ?').run(
           now,
@@ -174,6 +201,7 @@ export function taskConsoleTasks(store: TaskConsoleStore) {
     const idx = snapshot.tasks.findIndex((t) => t.id === taskId)
     if (
       idx === -1 ||
+      !eligible(snapshot.tasks[idx]) ||
       (expectedSessionId !== undefined && snapshot.tasks[idx].sessionId !== expectedSessionId)
     ) {
       return null
@@ -188,34 +216,11 @@ export function taskConsoleTasks(store: TaskConsoleStore) {
     return next
   }
 
-  function setTaskArchived(groupId: string, taskId: string, archived: boolean): boolean {
-    if (db) {
-      const flag = archived ? 1 : 0
-      const changed = db
-        .prepare(
-          `UPDATE task_console_tasks SET is_archived = ?
-           WHERE group_id = ? AND id = ? AND (? = 0 OR status IN ('completed', 'error'))`
-        )
-        .run(flag, groupId, taskId, flag)
-      return Number(changed.changes) > 0
-    }
-    const task = snapshot.tasks.find((item) => item.groupId === groupId && item.id === taskId)
-    if (!task || (archived && task.status !== 'completed' && task.status !== 'error')) {
-      return false
-    }
-    const previous = task.archived
-    task.archived = archived
-    try {
-      persist()
-    } catch (error) {
-      task.archived = previous
-      throw error
-    }
-    return true
-  }
-
   function appendMessage(input: AppendTaskConsoleMessageInput): TaskConsoleMessage {
     const now = Date.now()
+    if (input.taskId && isDeletedTask(store, input.groupId, input.taskId)) {
+      throw new Error('任务已删除。')
+    }
     const source = input.source
     const message: TaskConsoleMessage = {
       id: source
@@ -280,7 +285,17 @@ export function taskConsoleTasks(store: TaskConsoleStore) {
   return {
     ...taskConsolePlannedTasks(store, insertTask),
     updateTask,
-    setTaskArchived,
+    recoverTask: (input: RecoverTaskConsoleTaskInput) =>
+      updateTask(
+        input.taskId,
+        { sessionId: null, status: 'running', errorMessage: null },
+        undefined,
+        input
+      ),
+    deleteArchivedTask: (groupId: string, taskId: string) =>
+      deleteArchivedTaskRecord(store, groupId, taskId),
+    setTaskArchived: (groupId: string, taskId: string, archived: boolean) =>
+      setArchived(store, groupId, taskId, archived),
     appendMessage
   }
 }

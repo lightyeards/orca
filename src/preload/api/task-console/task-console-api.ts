@@ -17,10 +17,13 @@ import type {
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
   TaskConsoleMessage,
+  TaskConsoleProjectEnvStatus,
   TaskConsoleRoutingConfig,
+  TaskConsoleSetupGitEnvResult,
   TaskConsoleTask,
   UpdateTaskConsoleGroupPatch,
   UpdateTaskConsoleProfilePatch,
+  RecoverTaskConsoleTaskInput,
   UpdateTaskConsoleTaskPatch
 } from '../../../shared/task-console/task-console-types'
 import type {
@@ -87,6 +90,8 @@ export type TaskConsolePreloadApi = {
     expectedSessionId?: string
     patch: UpdateTaskConsoleTaskPatch
   }) => Promise<TaskConsoleTask | null>
+  recoverTask: (input: RecoverTaskConsoleTaskInput) => Promise<TaskConsoleTask | null>
+  deleteArchivedTask: (args: { groupId: string; taskId: string }) => Promise<boolean>
   setTaskArchived: (args: {
     groupId: string
     taskId: string
@@ -96,4 +101,14 @@ export type TaskConsolePreloadApi = {
   saveAttachment: (input: SaveTaskConsoleAttachmentInput) => Promise<TaskConsoleAttachment>
   prepareMerge: (input: PrepareGroupMergeInput) => Promise<PrepareGroupMergeResult>
   readReviewMaterials: (input: { groupId: string; taskIds: string[] }) => Promise<string>
+  inspectProjectEnv: (input: {
+    repoId: string
+    repoPath: string
+    groupId?: string
+  }) => Promise<TaskConsoleProjectEnvStatus>
+  setupGitEnv: (input: {
+    repoId: string
+    repoPath: string
+    groupId?: string
+  }) => Promise<TaskConsoleSetupGitEnvResult>
 }

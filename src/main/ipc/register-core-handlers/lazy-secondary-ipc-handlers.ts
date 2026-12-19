@@ -80,11 +80,15 @@ export const TASK_CONSOLE_IPC_CHANNELS = [
   'taskConsole:deleteGroup',
   'taskConsole:createTask',
   'taskConsole:updateTask',
+  'taskConsole:recoverTask',
+  'taskConsole:deleteArchivedTask',
   'taskConsole:setTaskArchived',
   'taskConsole:appendMessage',
   'taskConsole:saveAttachment',
   'taskConsole:prepareMerge',
-  'taskConsole:readReviewMaterials'
+  'taskConsole:readReviewMaterials',
+  'taskConsole:inspectProjectEnv',
+  'taskConsole:setupGitEnv'
 ] as const
 
 export const GOOGLE_SETUP_IPC_CHANNELS = [
@@ -142,7 +146,7 @@ export function registerLazySecondaryIpcHandlers(
   })
   registerLazyIpcHandleGroup(TASK_CONSOLE_IPC_CHANNELS, async (ipc) => {
     const { registerTaskConsoleHandlers } = await import('../task-console')
-    registerTaskConsoleHandlers(ipc)
+    registerTaskConsoleHandlers(ipc, store)
   })
   registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
     const { registerGoogleSetupHandlers } = await import('../google-setup')

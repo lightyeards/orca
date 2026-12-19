@@ -2,10 +2,14 @@ import { z } from 'zod'
 import type { DiscussionState } from './task-console-discussion-state'
 import { matchesDiscussionSessionOperation } from './task-console-session-operation'
 
+const accessMode = z.enum(['look-around', 'reply-only', 'ask', 'full-access'])
+
 const route = z.object({
   profileId: z.string(),
   baseAgent: z.string(),
   model: z.string().nullable(),
+  effort: z.string().nullish(),
+  accessMode: accessMode.optional(),
   revision: z.string()
 })
 
@@ -70,7 +74,14 @@ const topic = z
       })
     ),
     references: z.array(z.object({ id: z.string(), label: z.string(), text: z.string() })),
-    selection: z.object({ profileId: z.string(), model: z.string().nullish() }).nullable(),
+    selection: z
+      .object({
+        profileId: z.string(),
+        model: z.string().nullish(),
+        effort: z.string().nullish(),
+        accessMode: accessMode.optional()
+      })
+      .nullable(),
     activeEpochId: z.string().nullable(),
     epochs: z.array(epoch),
     pending: z

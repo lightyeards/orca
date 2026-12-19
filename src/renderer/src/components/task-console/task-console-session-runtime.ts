@@ -1,3 +1,4 @@
+import { agentSessionSendSubmission } from '../../../../shared/agent-session/agent-session-wire'
 import { structuredAgentSessionCreateParams } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   createStructuredAgentSessionOperationId,
@@ -21,8 +22,6 @@ import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-s
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   filterSupportedTaskConsoleEnvOverrides,
-  isTaskConsoleEnvSessionId,
-  taskConsoleDshModelId,
   TASK_CONSOLE_CC_SWITCH_SOURCE,
   TASK_CONSOLE_DSH_CC_SWITCH_SOURCE,
   validateTaskConsoleEnvOverrides
@@ -38,23 +37,19 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { useTaskConsoleStore } from './task-console-store'
 import { resolveTaskConsoleLaunchEffort } from './task-console-launch-effort'
-import { taskConsoleSessionIdForOperation } from './task-console-session-operation'
+import {
+  resolveProfileByHandle,
+  resolveTaskConsoleSessionPermission,
+  taskConsoleSessionIdForOperation,
+  wireTaskConsoleModel
+} from './task-console-session-operation'
+
+export { resolveProfileByHandle, wireTaskConsoleModel }
 
 export const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
 
-export function resolveProfileByHandle(
-  handle: string,
-  profiles: readonly TaskConsoleAgentProfile[]
-): TaskConsoleAgentProfile | null {
-  const lower = handle.trim().toLowerCase()
-  return profiles.find((profile) => profile.handle.toLowerCase() === lower) ?? null
-}
-
 function sessionOptions(model?: string | null, effort?: TaskConsoleEffortLevel) {
-  return {
-    ...(model ? { model } : {}),
-    ...(effort && effort !== 'default' ? { effort } : {})
-  }
+  return { ...(model ? { model } : {}), ...(effort && effort !== 'default' ? { effort } : {}) }
 }
 
 export async function createTaskConsoleSession(params: {
@@ -66,6 +61,8 @@ export async function createTaskConsoleSession(params: {
   ccSwitchProviderId?: string
   requestWriteApproval?: boolean
   replyOnly?: boolean
+  readOnlyMode?: 'reply-only' | 'look-around'
+  permissionOverride?: 'ask' | 'auto' | 'full-access'
   discussion?: boolean
   stableSessionKey?: string
 }): Promise<{ sessionId: string; effort: string }> {
@@ -87,21 +84,22 @@ export async function createTaskConsoleSession(params: {
   ) {
     throw new Error(`${params.agent} 的 Structured Chat 不支持人工审批，无法派发此任务。`)
   }
-  const profilePermission = profile?.permissionMode
-  const permission =
-    params.requestWriteApproval || params.replyOnly
-      ? 'ask'
-      : profilePermission === 'full'
-        ? 'full-access'
-        : profilePermission === 'auto'
-          ? 'auto'
-          : undefined
+  const effectiveReadOnly = params.readOnlyMode ?? (params.replyOnly ? 'reply-only' : undefined)
+  const permission = resolveTaskConsoleSessionPermission({
+    agent: params.agent,
+    profile,
+    requestWriteApproval: params.requestWriteApproval,
+    effectiveReadOnly,
+    permissionOverride: params.permissionOverride
+  })
   const needsBinding = Object.keys(filterSupportedTaskConsoleEnvOverrides(overrides)).length > 0
+  const accessKind = effectiveReadOnly ?? (params.discussion ? 'chat' : 'default')
   const sessionId = taskConsoleSessionIdForOperation(
     params.stableSessionKey,
     needsBinding,
-    params.replyOnly === true,
-    params.discussion === true
+    effectiveReadOnly === 'reply-only',
+    params.discussion === true,
+    accessKind
   )
   const effort = await resolveTaskConsoleLaunchEffort({ ...params, overrides })
   const options = {
@@ -216,21 +214,15 @@ export async function sendTaskConsoleFollowup(
     throw new Error(`@${task.alias} 尚未绑定可用会话。`)
   }
   assertTaskConsoleFollowupSession(task)
-  await sendTaskConsoleTurn({
+  const result = await sendTaskConsoleTurn({
     sessionId: task.sessionId,
     text,
     attachments
   })
-}
-
-export function wireTaskConsoleModel(
-  agent: string | undefined,
-  sessionId: string,
-  model?: string | null
-): string | null | undefined {
-  return agent === 'dsh' && isTaskConsoleEnvSessionId(sessionId) && model
-    ? taskConsoleDshModelId(model)
-    : model
+  const submission = agentSessionSendSubmission(result)
+  if (submission?.dispatchState === 'rejected' || submission?.dispatchState === 'unknown') {
+    throw new Error(submission.reason || '未确认任务收到补充指令，请核对原会话。')
+  }
 }
 
 export async function sendTaskConsoleTurn(params: {
