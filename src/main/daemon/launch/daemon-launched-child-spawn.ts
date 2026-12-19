@@ -35,6 +35,8 @@ import {
 import { daemonLogArgs } from './daemon-launch-paths'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
+import { forkDaemonOnWorkerThread } from '../../worker-thread-child-process/worker-thread-daemon-fork'
+import type { WorkerThreadDaemonForkSpec } from '../../worker-thread-child-process/worker-thread-child-process-protocol'
 
 // Cap young generation so idle polling does not grow into a 32-64 MB semi-space pair.
 export const DAEMON_V8_FLAGS = ['--max-semi-space-size=4'] as const
@@ -164,6 +166,60 @@ export function usesBunAotForDaemonChild(
 }
 
 /** Wrappers inherit readiness IPC; use the daemon's self-reported identity, not the wrapper PID. */
+export function forkDaemonChildOnWindowsWorker(
+  options: DaemonChildSpawnOptions,
+  useDurableScope: boolean
+): ChildProcess | null {
+  if (process.platform !== 'win32') {
+    return null
+  }
+  const spec = resolveDirectDaemonForkSpec(options, useDurableScope)
+  if (!spec) {
+    return null
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WorkerDaemonChildProcess implements the ChildProcess subset read by launchDaemonChild and terminateLaunchedDaemonChild (pid, exitCode, signalCode, connected, stderr, disconnect, unref, kill, events).
+  return forkDaemonOnWorkerThread(spec) as unknown as ChildProcess | null
+}
+
+function resolveDirectDaemonForkSpec(
+  options: DaemonChildSpawnOptions,
+  useDurableScope: boolean
+): WorkerThreadDaemonForkSpec | null {
+  const {
+    forkEntryPath,
+    relocatedExecPath,
+    appImage,
+    extractedGeneration,
+    userDataPath,
+    fdClosingExec
+  } = options
+  const unwrapped = !useDurableScope && !appImage && !extractedGeneration
+  if (!unwrapped || fdClosingExec || usesBunAotForDaemonChild(options)) {
+    return null
+  }
+  const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
+  const daemonEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ELECTRON_RUN_AS_NODE: '1',
+    ...(isBunCompiledExecutable() ? { BUN_BE_BUN: '1' } : {}),
+    ...hostMallocTunablesDaemonEnv(),
+    ORCA_USER_DATA_PATH: userDataPath
+  }
+  deleteEnvKeys(daemonEnv, [ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV])
+  if (isBunStandaloneRuntime()) {
+    deleteEnvKeys(daemonEnv, ['BUN_OPTIONS'])
+  }
+  removeChromiumDisabledSessionBus(daemonEnv)
+  return {
+    modulePath: forkEntryPath,
+    args: buildDaemonScriptArgs(options),
+    cwd: userDataPath,
+    env: daemonEnv,
+    ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
+    execArgv: [...process.execArgv, ...daemonV8Flags]
+  }
+}
+
 export function spawnDaemonChildProcess(
   options: DaemonChildSpawnOptions,
   useDurableScope: boolean

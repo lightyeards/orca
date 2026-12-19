@@ -8,11 +8,14 @@ import { spawnProcess } from '@orca/process-host'
 import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
-  WorkerThreadChildErrorPayload,
   WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
+import {
+  createWorkerThreadDaemonForkServer,
+  toWorkerThreadErrorPayload
+} from './worker-thread-daemon-fork-server'
 import { discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -21,20 +24,6 @@ const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
   postMessage(event: WorkerThreadServerEvent, transferList?: ArrayBuffer[]): void
-}
-
-function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
-  if (!(error instanceof Error)) {
-    return { message: String(error) }
-  }
-  const { code, errno, syscall, path }: NodeJS.ErrnoException = error
-  return {
-    message: error.message,
-    ...(typeof code === 'string' ? { code } : {}),
-    ...(typeof errno === 'number' ? { errno } : {}),
-    ...(typeof syscall === 'string' ? { syscall } : {}),
-    ...(typeof path === 'string' ? { path } : {})
-  }
 }
 
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
@@ -86,7 +75,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
             : undefined
       child = spawnProcess({ ...spec, env, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
-      port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
+      port.postMessage({ type: 'spawn-error', id, error: toWorkerThreadErrorPayload(error) })
       return
     }
     // A failed creation has no pid and reports through 'error'; Node's own 'spawn' event would come a turn later.
@@ -139,7 +128,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       port.postMessage({ type, id, chunk: bytes }, [bytes.buffer])
     }
     const postError = (error: Error): void =>
-      port.postMessage({ type: 'error', id, error: toErrorPayload(error) })
+      port.postMessage({ type: 'error', id, error: toWorkerThreadErrorPayload(error) })
     child.stdout?.on('data', (chunk: Buffer) => postOutput('stdout', chunk))
     child.stderr?.on('data', (chunk: Buffer) => postOutput('stderr', chunk))
     // An unhandled stream error would take the whole worker, and every other child, down.
@@ -201,9 +190,18 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   }
 
   const enqueue = discoveryQueue(port)
+  const daemonFork = createWorkerThreadDaemonForkServer(port)
   const handle = (request: WorkerThreadChildRequest): void => {
     if (request.type === 'discover' || request.type === 'cancel-discover') {
       enqueue(request)
+      return
+    }
+    if (request.type === 'fork-daemon') {
+      daemonFork.forkDaemon(request.id, request.spec)
+      return
+    }
+    if (request.type === 'detach-daemon') {
+      daemonFork.detachDaemon(request.id)
       return
     }
     if (request.type === 'spawn-provider-owner') {

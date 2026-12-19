@@ -39,11 +39,22 @@ export type WorkerThreadProviderOwnerSpec = {
   env: Record<string, string>
 }
 
+export type WorkerThreadDaemonForkSpec = {
+  modulePath: string
+  args: string[]
+  cwd: string
+  env: Record<string, string | undefined>
+  execPath?: string
+  execArgv?: string[]
+}
+
 export type WorkerThreadChildRequest =
   | { type: 'discover'; id: number; query: DiscoveryQuery; deadlineAt: number }
   | { type: 'cancel-discover'; id: number }
   | { type: 'spawn'; id: number; spec: WorkerThreadChildSpec }
   | { type: 'spawn-provider-owner'; id: number; spec: WorkerThreadProviderOwnerSpec }
+  | { type: 'fork-daemon'; id: number; spec: WorkerThreadDaemonForkSpec }
+  | { type: 'detach-daemon'; id: number }
   | { type: 'stdin-write'; id: number; data: string | Uint8Array }
   | { type: 'stdin-end'; id: number }
   | { type: 'output-consumed'; id: number; bytes: number }
@@ -85,6 +96,12 @@ export type WorkerThreadChildEvent =
   | { type: 'provider-owner-spawned'; id: number; pid: number }
   | { type: 'provider-owner-exit'; id: number }
   | { type: 'provider-owner-error'; id: number; error: WorkerThreadChildErrorPayload }
+  | { type: 'daemon-spawned'; id: number; pid: number | undefined }
+  | { type: 'daemon-stderr'; id: number; chunk: Uint8Array }
+  | { type: 'daemon-message'; id: number; message: unknown }
+  | { type: 'daemon-error'; id: number; error: WorkerThreadChildErrorPayload }
+  | { type: 'daemon-exit'; id: number; code: number | null; signal: NodeJS.Signals | null }
+  | { type: 'daemon-detached'; id: number }
   // 'retained': the worker still tracks the child (an owned POSIX group) until main sends 'release'.
   | {
       type: 'close'

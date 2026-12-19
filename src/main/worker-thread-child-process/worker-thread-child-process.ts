@@ -241,6 +241,16 @@ export class WorkerThreadChildProcessHost {
       }
       return
     }
+    if (
+      event.type === 'daemon-spawned' ||
+      event.type === 'daemon-stderr' ||
+      event.type === 'daemon-message' ||
+      event.type === 'daemon-error' ||
+      event.type === 'daemon-exit' ||
+      event.type === 'daemon-detached'
+    ) {
+      return
+    }
     const child = this.children.get(event.id)
     if (!child) {
       return
