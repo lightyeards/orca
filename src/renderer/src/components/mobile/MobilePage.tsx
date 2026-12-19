@@ -2,7 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import '@/assets/mobile-page.css'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store'
+import {
+  isRailDestinationShown,
+  setRailDestinationShown
+} from '@/components/app-rail/app-rail-destinations'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Platform, StepIndex } from './MobileHero'
 import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { translate } from '@/i18n/i18n'
@@ -41,7 +45,10 @@ export default function MobilePage(): React.JSX.Element {
   const [pairingQrError, setPairingQrError] = useState(false)
   const [relayMintFailure, setRelayMintFailure] = useState<MobileRelayMintFailure | null>(null)
   const [pairLoading, setPairLoading] = useState(false)
-  const signedIn = useAppStore((state) => state.orcaProfileAuthStatus?.state === 'connected')
+  const signedIn = useAppStoreFields(
+    ['orcaProfileAuthStatus'],
+    (state) => state.orcaProfileAuthStatus?.state === 'connected'
+  )
   const refreshAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
   const [connectionMode, setConnectionMode] = useMobilePairingConnectionMode()
   const relayLocalPath = useMobilePairingRelayLocalPath()
@@ -73,7 +80,9 @@ export default function MobilePage(): React.JSX.Element {
   const networkInterfacesRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const closeMobilePage = appStoreActions.closeMobilePage
-  const showMobileButton = useAppStore((s) => s.settings?.showMobileButton === true)
+  const showMobileButton = useAppStoreFields(['settings', 'appRailPreview'], (state) =>
+    isRailDestinationShown(state, 'mobile')
+  )
   const updateSettings = appStoreActions.updateSettings
   const {
     devices,
@@ -86,8 +95,7 @@ export default function MobilePage(): React.JSX.Element {
     stage
   } = useMobilePagePairedDevices({ stepIdx, setStepIdx })
   const installQrUrl = useMobileInstallQr(stage, platform)
-  const { copyInstallUrl, openAndroidInstallGuide, openInstallUrl } =
-    useMobileInstallActions(platform)
+  const { openAndroidInstallGuide, openInstallUrl } = useMobileInstallActions(platform)
 
   const { generatePairing } = useMobilePairingGeneration({
     connectionMode,
@@ -250,27 +258,6 @@ export default function MobilePage(): React.JSX.Element {
     [connectionMode, signedIn]
   )
 
-  const copyPairingCode = useCallback(async () => {
-    if (!pairingUrl) {
-      return
-    }
-    try {
-      await window.api.ui.writeClipboardText(pairingUrl)
-      if (mountedRef.current) {
-        toast.success(
-          translate('auto.components.mobile.MobilePage.3c1f7168bb', 'Pairing code copied')
-        )
-      }
-    } catch (err) {
-      console.error('writeClipboardText failed', err)
-      if (mountedRef.current) {
-        toast.error(
-          translate('auto.components.mobile.MobilePage.6a66e38943', 'Failed to copy pairing code')
-        )
-      }
-    }
-  }, [mountedRef, pairingUrl])
-
   // Auto-mint on Step 2 once its prerequisites settle; explicit regeneration owns subsequent mints.
   const canGenerate = canMintMobilePairingOffer({ connectionMode, signedIn })
   useEffect(() => {
@@ -323,7 +310,7 @@ export default function MobilePage(): React.JSX.Element {
 
   const toggleMobileSidebarButton = useCallback(() => {
     const nextShowMobileButton = !showMobileButton
-    void updateSettings({ showMobileButton: nextShowMobileButton })
+    setRailDestinationShown('mobile', nextShowMobileButton)
     if (!nextShowMobileButton) {
       toast.message(
         translate(
@@ -332,7 +319,7 @@ export default function MobilePage(): React.JSX.Element {
         )
       )
     }
-  }, [showMobileButton, updateSettings])
+  }, [showMobileButton])
 
   useMobilePageEscape(closeMobilePage)
 
@@ -343,8 +330,6 @@ export default function MobilePage(): React.JSX.Element {
   return (
     <MobilePageContent
       closeMobilePage={closeMobilePage}
-      copyInstallUrl={() => void copyInstallUrl()}
-      copyPairingCode={() => void copyPairingCode()}
       devices={devices}
       enterFlow={enterFlow}
       generatePairing={(rotate) => void generatePairing(rotate)}
