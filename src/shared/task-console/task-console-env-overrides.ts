@@ -27,6 +27,16 @@ export function isTaskConsoleInspectSessionId(sessionId: string): boolean {
 export function isTaskConsoleReviewSessionId(sessionId: string): boolean {
   return stripTaskConsoleEnvPrefix(sessionId).startsWith(TASK_CONSOLE_REVIEW_SESSION_PREFIX)
 }
+
+export function taskConsoleReadOnlySessionMode(
+  sessionId: string
+): 'look-around' | 'reply-only' | null {
+  return isTaskConsoleInspectSessionId(sessionId)
+    ? 'look-around'
+    : isTaskConsoleReviewSessionId(sessionId)
+      ? 'reply-only'
+      : null
+}
 // Preset reference; only the resolved settings reach the Claude launch environment.
 export const TASK_CONSOLE_CC_SWITCH_SOURCE = 'TASK_CONSOLE_CC_SWITCH_SOURCE'
 export const TASK_CONSOLE_DSH_CC_SWITCH_SOURCE = 'TASK_CONSOLE_DSH_CC_SWITCH_SOURCE'

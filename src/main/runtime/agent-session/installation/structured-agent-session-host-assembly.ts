@@ -42,10 +42,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
-import {
-  isTaskConsoleInspectSessionId,
-  isTaskConsoleReviewSessionId
-} from '../../../../shared/task-console/task-console-env-overrides'
+import { taskConsoleReadOnlySessionMode } from '../../../../shared/task-console/task-console-env-overrides'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -53,14 +50,8 @@ export async function installOnJournal(
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
   const envResolvers = catalogOwner.environment
-  const readOnlySession: NonNullable<StructuredAgentSessionRuntimeDeps['readOnlySession']> = (
-    sessionId
-  ) =>
-    isTaskConsoleInspectSessionId(sessionId)
-      ? 'look-around'
-      : isTaskConsoleReviewSessionId(sessionId)
-        ? 'reply-only'
-        : (deps.readOnlySession?.(sessionId) ?? null)
+  const readOnlySession: NonNullable<StructuredAgentSessionRuntimeDeps['readOnlySession']> = (id) =>
+    taskConsoleReadOnlySessionMode(id) ?? deps.readOnlySession?.(id) ?? null
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
