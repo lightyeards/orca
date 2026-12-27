@@ -12,14 +12,15 @@ export async function readTaskConsolePlanArtifact(
   if (task?.status !== 'completed' || !task.worktreeId || !task.worktreePath || !task.sessionId) {
     throw new Error('任务尚未正常结束，或没有可验收的 Worktree。')
   }
+  const { worktreePath } = task
   if (!group.baseBranch) {
-    if (!(await stat(task.worktreePath)).isDirectory()) {
+    if (!(await stat(worktreePath)).isDirectory()) {
       throw new Error('任务目录不可用。')
     }
-    return { worktreeId: task.worktreeId, outputRef: task.worktreePath }
+    return { worktreeId: task.worktreeId, outputRef: worktreePath }
   }
   const selectedPath = normalizeRuntimePathForComparison(
-    await realpath(task.worktreePath).catch(() => task.worktreePath)
+    await realpath(worktreePath).catch(() => worktreePath)
   )
   const registered = (await listWorktreesStrict(group.repoPath)).find(
     ({ path }) => normalizeRuntimePathForComparison(path) === selectedPath
