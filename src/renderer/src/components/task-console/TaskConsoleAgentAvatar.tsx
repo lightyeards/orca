@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bot } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { BOT_MASCOT_URLS } from '@/components/bots/bot-mascots'
+import { BOT_MASCOT_URLS } from '@/components/bots/avatars/bot-mascots'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import {
   taskConsoleAvatarAgentId,

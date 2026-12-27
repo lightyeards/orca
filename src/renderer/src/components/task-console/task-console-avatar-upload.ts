@@ -1,4 +1,4 @@
-import { avatarPngFromBlob } from '@/components/bots/bot-avatar-intake'
+import { avatarPngFromBlob } from '@/components/bots/avatars/bot-avatar-intake'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   TASK_CONSOLE_AVATAR_SIZE,

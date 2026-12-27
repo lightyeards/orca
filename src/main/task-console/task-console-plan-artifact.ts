@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import type { TaskConsoleGroupDetail } from '../../shared/task-console/task-console-types'
 import { getStatus } from '../git/source-control/status/status-read'
@@ -18,7 +18,9 @@ export async function readTaskConsolePlanArtifact(
     }
     return { worktreeId: task.worktreeId, outputRef: task.worktreePath }
   }
-  const selectedPath = normalizeRuntimePathForComparison(task.worktreePath)
+  const selectedPath = normalizeRuntimePathForComparison(
+    await realpath(task.worktreePath).catch(() => task.worktreePath)
+  )
   const registered = (await listWorktreesStrict(group.repoPath)).find(
     ({ path }) => normalizeRuntimePathForComparison(path) === selectedPath
   )

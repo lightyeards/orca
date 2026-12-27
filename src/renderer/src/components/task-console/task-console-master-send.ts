@@ -1,5 +1,5 @@
 import { taskConsoleWorkspaceHint } from '../../../../shared/task-console/task-console-workspace-hint'
-import { sayAgentSessionFailureTranslated } from '@/components/native-chat/messages/notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { translate } from '@/i18n/i18n'
 import { agentSessionSendSubmission } from '../../../../shared/agent-session/agent-session-wire'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'

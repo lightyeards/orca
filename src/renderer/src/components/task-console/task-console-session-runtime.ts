@@ -20,6 +20,7 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-l
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   filterSupportedTaskConsoleEnvOverrides,
   TASK_CONSOLE_CC_SWITCH_SOURCE,
@@ -173,9 +174,9 @@ async function readFence(sessionId: string): Promise<number> {
 
 export async function mutateTaskConsoleSession<T>(
   sessionId: string,
-  method: string,
+  method: RpcMethodName,
   fields: Record<string, unknown>,
-  fingerprintMethod = method
+  fingerprintMethod: string = method
 ): Promise<T> {
   const expectedRuntimeFence = await readFence(sessionId)
   return acceptMutation(

@@ -10,7 +10,7 @@ import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { probeLocalGitAvailability } from '../ipc/repos/repo-creation-handlers'
 import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
 import { prepareLocalWorktreeRootForRepo } from '../workspaces/creation/worktree-root-preparation'
-import { invalidateAuthorizedRootsCache } from '../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { notifyReposChanged } from '../ipc/repos/repos-changed-notification'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import { getRepoMainWorktreeId } from '../../shared/worktree/id'
@@ -46,17 +46,15 @@ export async function inspectTaskConsoleProjectEnv(params: {
   let detail: string | undefined
   if (!gitAvailable) {
     issues.push('git-missing')
+  } else if (!gitState.isGitRepo) {
+    issues.push('not-git-repo')
+  } else if (!gitState.hasInitialCommit) {
+    issues.push('no-initial-commit')
   } else {
-    if (!gitState.isGitRepo) {
-      issues.push('not-git-repo')
-    } else if (!gitState.hasInitialCommit) {
-      issues.push('no-initial-commit')
-    } else {
-      const startPoint = await verifyWorktreeStartPoint(targetPath, params.group?.baseBranch)
-      if (startPoint.issue) {
-        issues.push(startPoint.issue)
-        detail = startPoint.detail
-      }
+    const startPoint = await verifyWorktreeStartPoint(targetPath, params.group?.baseBranch)
+    if (startPoint.issue) {
+      issues.push(startPoint.issue)
+      detail = startPoint.detail
     }
   }
   if (repo && isFolderRepo(repo)) {

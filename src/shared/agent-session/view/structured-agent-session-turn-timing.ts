@@ -40,9 +40,9 @@ export type StructuredAgentTurnTiming = {
 }
 
 function readTiming(
-  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>
+  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>,
+  turn = readAgentJournalTurn(item.body)
 ): StructuredAgentTurnTiming | null {
-  const turn = readAgentJournalTurn(item.body)
   if (!turn) {
     return null
   }
@@ -95,7 +95,7 @@ function readStructuredAgentJournalTurns(
     if (anchor === undefined || !turn) {
       continue
     }
-    const timing = readTiming(item)
+    const timing = readTiming(item, turn)
     byTurnId.set(turn.turnId, timing)
     if (timing?.verdict === 'failure' && movedTurns.has(item.itemId)) {
       byAnchor.set(anchor, null)
@@ -104,21 +104,6 @@ function readStructuredAgentJournalTurns(
     }
   }
   return { byAnchor, byTurnId }
-}
-
-export function selectStructuredAgentTurnTimings(
-  items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[] = []
-): ReadonlyMap<string, StructuredAgentTurnTiming | null> {
-  return readStructuredAgentJournalTurns(items, submissions).byAnchor
-}
-
-/** Null timing on older hosts without a host start lets surfaces fall back to local observation. */
-export function selectStructuredAgentRunningTurnTiming(
-  items: readonly AgentJournalRenderItem[],
-  turnId: string
-): StructuredAgentTurnTiming | null {
-  return readStructuredAgentJournalTurns(items).byTurnId.get(turnId) ?? null
 }
 
 /** The turn's opening send still awaits the host's answer, so its clock has not started. */
@@ -137,7 +122,7 @@ export function structuredAgentTurnOpeningSendPending(
 }
 
 /** Whole seconds a settled turn ran, or null when the host never observed its end. */
-export function completedStructuredAgentTurnSeconds(
+function completedStructuredAgentTurnSeconds(
   timing: StructuredAgentTurnTiming | null | undefined
 ): number | null {
   const milliseconds = completedStructuredAgentTurnMilliseconds(timing)
@@ -193,15 +178,6 @@ export function structuredAgentTurnLocalStartedAt(
       : timing.observedAt - timing.startedAt
   // Clamp NTP-induced negative host elapsed so the counter cannot run backwards.
   return firstSeenAt - Math.max(0, hostElapsed)
-}
-
-/** Host null durations outrank local guesses, keeping live/reloaded surfaces consistent for unobserved ends.
- * Rejected sends opened no turn and therefore show no duration. */
-export function selectStructuredAgentSettledTurns(
-  items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[] = []
-): NativeChatSettledTurns {
-  return settledTurnsOf(readStructuredAgentJournalTurns(items, submissions), submissions)
 }
 
 function settledTurnsOf(
