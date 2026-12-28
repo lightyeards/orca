@@ -205,8 +205,6 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     closeTaskConsolePage: () =>
       set((state) => ({
         activeView: state.previousViewBeforeTaskConsole
-      })),
-    setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
-    clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
+      }))
   }
 }
