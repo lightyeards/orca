@@ -25,6 +25,11 @@ import {
   setupTaskConsoleGitEnv
 } from '../task-console/task-console-project-env'
 import {
+  captureAiGitInitSnapshot,
+  inspectAiGitInitRollback,
+  rollbackAiGitInit
+} from '../task-console/task-console-git-init-rollback'
+import {
   collectTaskConsoleTokenHistories,
   readTaskConsoleLiveTokens
 } from '../task-console/task-console-token-usage'
@@ -292,8 +297,37 @@ export function registerTaskConsoleHandlers(
         repoId: input.repoId,
         repoPath: input.repoPath,
         group,
+        listGroups: () => storage('listGroups'),
         updateGroup: (groupId, patch) => storage('updateGroup', groupId, patch)
       })
     }
+  )
+  ipc.handle(
+    'taskConsole:captureAiGitInitSnapshot',
+    async (_event, input: { repoId: string; repoPath: string }) =>
+      captureAiGitInitSnapshot({
+        store: appStore,
+        repoId: input.repoId,
+        repoPath: input.repoPath
+      })
+  )
+  ipc.handle(
+    'taskConsole:inspectAiGitInitRollback',
+    async (_event, input: { repoId: string; repoPath: string }) =>
+      inspectAiGitInitRollback({
+        store: appStore,
+        repoId: input.repoId,
+        repoPath: input.repoPath
+      })
+  )
+  ipc.handle(
+    'taskConsole:rollbackAiGitInit',
+    async (_event, input: { repoId: string; repoPath: string; clearOnly?: boolean }) =>
+      rollbackAiGitInit({
+        store: appStore,
+        repoId: input.repoId,
+        repoPath: input.repoPath,
+        clearOnly: input.clearOnly
+      })
   )
 }

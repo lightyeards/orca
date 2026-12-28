@@ -1,11 +1,19 @@
 import { create } from 'zustand'
 import {
+  createTaskConsoleAiGitInitActions,
+  type AiGitInitModelConfig,
+  type OpenAiGitInitInput,
+  type PendingCancelAiGitInit,
+  type TaskConsoleAiGitInitSession
+} from './task-console-ai-git-init'
+import {
   createLoadTaskConsoleGroups,
   MASTER_TAB_ID,
   OVERVIEW_TAB_ID
 } from './task-console-load-groups'
 import type {
   TaskConsoleAgentProfile,
+  TaskConsoleAiGitInitRollbackChange,
   TaskConsoleAttachment,
   TaskConsoleRoutingConfig,
   TaskConsoleRoutingMode,
@@ -34,6 +42,10 @@ export type TaskConsoleState = {
   openTabIdsByGroup: Record<string, string[]>
   activeConsoleTabId: string
   previewTaskId: string | null
+  aiGitInitSessions: Record<string, TaskConsoleAiGitInitSession>
+  activeAiGitInitKey: string | null
+  pendingCancelAiGitInit: PendingCancelAiGitInit | null
+  projectEnvRevision: number
   routingMode: TaskConsoleRoutingMode
   routingConfig: TaskConsoleRoutingConfig
   pendingPrompts: TaskConsolePendingPrompt[]
@@ -53,8 +65,21 @@ export type TaskConsoleState = {
   loadGroups: (query?: string) => Promise<void>
   showCreatedGroup: (group: TaskConsoleGroup) => Promise<void>
   upsertGroup: (group: TaskConsoleGroup) => void
-  selectGroup: (groupId: string) => Promise<void>
+  selectGroup: (groupId: string, options?: { keepAiGitInit?: boolean }) => Promise<void>
   setActiveConsoleTabId: (tabId: string) => void
+  openAiGitInit: (input: OpenAiGitInitInput) => void
+  focusAiGitInit: (key: string) => void
+  minimizeAiGitInit: () => void
+  restartAiGitInit: (key: string, config: AiGitInitModelConfig) => void
+  closeAiGitInit: (key: string) => void
+  requestCloseAiGitInit: (key: string) => Promise<void>
+  dismissCancelAiGitInit: () => void
+  confirmCloseAiGitInit: (mode: 'keep' | 'rollback') => Promise<{
+    ok: boolean
+    reverted: TaskConsoleAiGitInitRollbackChange[]
+    error?: string
+  }>
+  syncAiGitInitEnv: (key: string) => Promise<boolean>
   openTaskPreview: (taskId: string) => void
   closeTaskPreview: () => void
   openAndFocusTaskTab: (task: TaskConsoleTask) => void
@@ -76,6 +101,10 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   openTabIdsByGroup: {},
   activeConsoleTabId: MASTER_TAB_ID,
   previewTaskId: null,
+  aiGitInitSessions: {},
+  activeAiGitInitKey: null,
+  pendingCancelAiGitInit: null,
+  projectEnvRevision: 0,
   routingMode: 'master',
   routingConfig: {
     suggestAgent: 'master',
@@ -156,12 +185,19 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
 
   loadGroups: createLoadTaskConsoleGroups(set, get),
 
-  selectGroup: async (groupId) => {
+  ...createTaskConsoleAiGitInitActions(set, get),
+
+  selectGroup: async (groupId, options) => {
     const api = window.api?.taskConsole
     if (!api) {
       return
     }
-    set({ activeGroupId: groupId, activeConsoleTabId: MASTER_TAB_ID, error: null })
+    set((state) => ({
+      activeGroupId: groupId,
+      activeConsoleTabId: MASTER_TAB_ID,
+      activeAiGitInitKey: options?.keepAiGitInit ? state.activeAiGitInitKey : null,
+      error: null
+    }))
     try {
       const detail = await api.getGroupDetail({ groupId })
       if (get().activeGroupId !== groupId) {

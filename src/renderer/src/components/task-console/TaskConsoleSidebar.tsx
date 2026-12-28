@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useState } from 'react'
-import { Bot, FolderGit2, Plus, Search, Trash2 } from 'lucide-react'
+import { Bot, FolderGit2, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useTaskConsoleStore } from './task-console-store'
 import { TaskConsoleGroupForm } from './TaskConsoleGroupForm'
@@ -11,11 +11,16 @@ export function TaskConsoleSidebar(): React.JSX.Element {
   const groups = useTaskConsoleStore((s) => s.groups)
   const searchQuery = useTaskConsoleStore((s) => s.searchQuery)
   const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
+  const aiGitInitSessions = useTaskConsoleStore((s) => s.aiGitInitSessions)
+  const activeAiGitInitKey = useTaskConsoleStore((s) => s.activeAiGitInitKey)
+  const focusAiGitInit = useTaskConsoleStore((s) => s.focusAiGitInit)
+  const requestCloseAiGitInit = useTaskConsoleStore((s) => s.requestCloseAiGitInit)
   const setSearchQuery = useTaskConsoleStore((s) => s.setSearchQuery)
   const selectGroup = useTaskConsoleStore((s) => s.selectGroup)
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
   const profileSettings = openAgentSettingsAction({ kind: 'local' })
   const [creating, setCreating] = useState(false)
+  const aiGitInitList = Object.values(aiGitInitSessions)
 
   const handleDeleteGroup = async (e: React.MouseEvent, groupId: string): Promise<void> => {
     e.stopPropagation()
@@ -75,6 +80,63 @@ export function TaskConsoleSidebar(): React.JSX.Element {
 
       {creating ? <TaskConsoleGroupForm onClose={() => setCreating(false)} /> : null}
 
+      {aiGitInitList.length > 0 ? (
+        <div
+          data-testid="task-console-ai-git-sidebar-list"
+          className="space-y-1 border-b border-border bg-muted/20 p-2"
+        >
+          <div className="px-1 text-[10px] font-medium text-muted-foreground">
+            {t('settings.taskConsole.env.aiActiveSessions', 'AI Git setup ({{count}})', {
+              count: aiGitInitList.length
+            })}
+          </div>
+          {aiGitInitList.map((aiSession) => {
+            const active = aiSession.key === activeAiGitInitKey
+            const hasError = Boolean(aiSession.startError || aiSession.setupError)
+            return (
+              <div
+                key={aiSession.key}
+                className={`group flex items-center gap-1 rounded-md transition-colors ${
+                  active ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-accent/50'
+                }`}
+              >
+                <button
+                  type="button"
+                  data-testid={`task-console-ai-git-sidebar-item-${aiSession.repoName}`}
+                  title={aiSession.repoPath}
+                  onClick={() => focusAiGitInit(aiSession.key)}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-left text-xs"
+                >
+                  <Sparkles className="size-3.5 shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{aiSession.repoName}</span>
+                  <span
+                    className={`size-1.5 shrink-0 rounded-full ${
+                      hasError
+                        ? 'bg-destructive'
+                        : aiSession.worktreeReady
+                          ? 'bg-status-success'
+                          : aiSession.starting || aiSession.syncingEnv
+                            ? 'bg-callout-note animate-pulse'
+                            : 'bg-primary/70'
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  data-testid={`task-console-ai-git-sidebar-close-${aiSession.repoName}`}
+                  disabled={aiSession.syncingEnv}
+                  title={t('settings.taskConsole.env.aiCloseSession', 'End setup')}
+                  onClick={() => void requestCloseAiGitInit(aiSession.key)}
+                  className="mr-1 shrink-0 rounded p-1 text-muted-foreground opacity-70 hover:bg-accent hover:text-foreground hover:opacity-100 disabled:pointer-events-none disabled:opacity-30"
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
+
       <div className="scrollbar-sleek flex-1 overflow-y-auto p-2">
         {groups.length === 0 ? (
           <div className="px-2 py-6 text-center text-xs text-muted-foreground">
@@ -86,7 +148,7 @@ export function TaskConsoleSidebar(): React.JSX.Element {
         ) : (
           <ul className="space-y-1">
             {groups.map((group) => {
-              const active = group.id === activeGroupId
+              const active = !activeAiGitInitKey && group.id === activeGroupId
               const repoLabel = group.repoPath
                 ? group.repoPath.split(/[\\/]/).pop()
                 : t('settings.taskConsole.workspaceDefaultWorkspace', 'Default workspace')

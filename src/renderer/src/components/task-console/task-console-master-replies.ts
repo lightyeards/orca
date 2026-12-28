@@ -1,4 +1,6 @@
 import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'
+import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type {
   AgentJournalRenderItem,
@@ -11,6 +13,7 @@ import {
 import { rootAssistantProse } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { TaskConsoleMessage } from '../../../../shared/task-console/task-console-types'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { translate } from '@/i18n/i18n'
 import type { TaskConsoleThinkingProcess } from './task-console-thinking-process'
 
@@ -72,6 +75,18 @@ export function projectTaskConsoleMasterReplies(
     const { itemId, body, turnScope, observedAt } = item
     if (turns.has(itemId)) {
       precedingTurn = turns.get(itemId)
+    }
+    if (isRootAgentJournalItem(item) && body.kind === 'status') {
+      if (!body.liveRetryShown && body.tone === 'error') {
+        const failure = readAgentSessionFailureFact(body.failure)
+        const summary =
+          (failure
+            ? agentSessionFailureSentence(failure, 'row', {}, sayAgentSessionFailureTranslated)
+            : '') || body.text.trim()
+        const detail = failure?.detail?.text?.trim()
+        add(itemId, observedAt, [summary, detail].filter(Boolean).join('\n'), true, 'system')
+      }
+      continue
     }
     if (body.kind !== 'message' || body.role !== 'assistant') {
       continue

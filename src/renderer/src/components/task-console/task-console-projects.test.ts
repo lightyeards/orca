@@ -50,3 +50,27 @@ it('binds a detached Git project checkout even when it has other local or remote
     baseBranch: head
   })
 })
+
+it('binds an unborn Git repository without a branch when allowUnbornGit is set', () => {
+  const unborn = makeWorktree({
+    id: 'project::D:/Projects',
+    repoId: 'project',
+    path: 'D:/Projects',
+    branch: '',
+    head: '',
+    isMainWorktree: true
+  })
+  expect(resolveTaskConsoleProjectBinding(project, [unborn])).toBeNull()
+  expect(resolveTaskConsoleProjectBinding(project, [unborn], { allowUnbornGit: true })).toEqual({
+    repoId: 'project',
+    repoPath: 'D:/Projects',
+    workspaceId: 'project::D:/Projects',
+    baseBranch: ''
+  })
+  expect(resolveTaskConsoleProjectBinding(project, [], { allowUnbornGit: true })).toEqual({
+    repoId: 'project',
+    repoPath: 'D:\\Projects',
+    workspaceId: 'project::D:/Projects',
+    baseBranch: ''
+  })
+})

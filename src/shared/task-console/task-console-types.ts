@@ -203,9 +203,26 @@ export type {
 export type TaskConsoleSetupGitEnvResult = {
   status: TaskConsoleProjectEnvStatus
   group?: TaskConsoleGroup | null
+  updatedGroups?: TaskConsoleGroup[]
   initializedGit: boolean
   createdInitialCommit: boolean
   upgradedRepo: boolean
+  error?: string
+}
+
+export type TaskConsoleAiGitInitRollbackChange = {
+  path: '.git/' | '.gitignore'
+  kind: 'created' | 'modified'
+}
+
+export type TaskConsoleAiGitInitRollbackInspection = {
+  hasChanges: boolean
+  changes: TaskConsoleAiGitInitRollbackChange[]
+}
+
+export type TaskConsoleAiGitInitRollbackResult = {
+  rolledBack: boolean
+  reverted: TaskConsoleAiGitInitRollbackChange[]
   error?: string
 }
 
@@ -337,6 +354,10 @@ export type TaskConsoleRoutingConfig = {
   overviewProfileId?: string | null
   /** Automatically refresh the overview board summary once all running tasks settle. */
   overviewAutoRefresh?: boolean
+  /** Default profile handle or built-in agent for AI Git initialization (null follows current master). */
+  aiGitInitAgent?: string | null
+  /** Optional explicit model override for AI Git initialization (null follows preset/provider default). */
+  aiGitInitModel?: string | null
   planConcurrency?: number
   /** Agent/profile handle for @suggest (e.g. flagship profile or 'master' to follow group master) */
   suggestAgent: string

@@ -22,7 +22,7 @@ export type TaskConsoleMasterModelItem = {
 }
 
 export function useTaskConsoleMasterOptions(
-  group: TaskConsoleGroup,
+  group: Pick<TaskConsoleGroup, 'masterAgent' | 'masterModel' | 'masterEffort'>,
   profiles: readonly TaskConsoleAgentProfile[]
 ) {
   const selection = resolveMasterSelection(group, profiles)
@@ -51,7 +51,10 @@ export function useTaskConsoleMasterOptions(
 
   const [dshProviders, setDshProviders] = useState<TaskConsoleCCSwitchProvider[]>([])
   const [claudeProviders, setClaudeProviders] = useState<TaskConsoleCCSwitchProvider[]>([])
-  const [claudeCatalog, setClaudeCatalog] = useState<string[]>([])
+  const [claudeCatalogState, setClaudeCatalogState] = useState<{
+    providerId: string
+    models: string[]
+  }>({ providerId: '', models: [] })
 
   useEffect(() => {
     const api = window.api?.taskConsole
@@ -97,12 +100,12 @@ export function useTaskConsoleMasterOptions(
     void api.listCCSwitchCatalogModels(claudeProviderId).then(
       (rows) => {
         if (active) {
-          setClaudeCatalog(rows)
+          setClaudeCatalogState({ providerId: claudeProviderId, models: rows })
         }
       },
       () => {
         if (active) {
-          setClaudeCatalog([])
+          setClaudeCatalogState({ providerId: claudeProviderId, models: [] })
         }
       }
     )
@@ -123,6 +126,11 @@ export function useTaskConsoleMasterOptions(
       : useNativeCatalog && isTuiAgent(baseAgent)
         ? (getAgentSessionOptionLaunchCatalog(baseAgent)?.models ?? [])
         : []
+
+  const claudeCatalog =
+    claudeProviderId && claudeCatalogState.providerId === claudeProviderId
+      ? claudeCatalogState.models
+      : []
 
   const rawModels: TaskConsoleMasterModelItem[] = dshProviderId
     ? (dshProvider?.models ?? []).map((id) => ({ id, label: id }))
@@ -151,7 +159,10 @@ export function useTaskConsoleMasterOptions(
   }
 
   const effortChoices = effortsForModel(model)
-  const loadingModels = Boolean(useNativeCatalog && catalog?.listingInProgress && !usesSeedModels)
+  const loadingModels = Boolean(
+    (useNativeCatalog && catalog?.listingInProgress && !usesSeedModels) ||
+    (claudeProviderId && claudeCatalogState.providerId !== claudeProviderId)
+  )
   const providerDefaultModel =
     dshProvider?.defaultModel || claudeProvider?.defaultModel || profile?.defaultModel || ''
 

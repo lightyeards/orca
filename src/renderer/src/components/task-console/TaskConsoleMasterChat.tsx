@@ -63,6 +63,8 @@ export function TaskConsoleMasterChat({
   const previewTaskId = useTaskConsoleStore((s) => s.previewTaskId)
   const openTaskPreview = useTaskConsoleStore((s) => s.openTaskPreview)
   const closeTaskPreview = useTaskConsoleStore((s) => s.closeTaskPreview)
+  const openAiGitInit = useTaskConsoleStore((s) => s.openAiGitInit)
+  const projectEnvRevision = useTaskConsoleStore((s) => s.projectEnvRevision)
   const [input, setInput] = useState('')
   const [suggestionDrafts, setSuggestionDrafts] = useState<Record<string, SuggestionDraft>>({})
   const [selectedSuggestionId, setSelectedSuggestionId] = useState<string | null>(null)
@@ -146,7 +148,7 @@ export function TaskConsoleMasterChat({
     return () => {
       active = false
     }
-  }, [group.baseBranch, group.id, group.repoId, group.repoPath])
+  }, [group.baseBranch, group.id, group.repoId, group.repoPath, projectEnvRevision])
 
   const setupGroupEnv = async (): Promise<boolean> => {
     const api = window.api?.taskConsole
@@ -162,8 +164,13 @@ export function TaskConsoleMasterChat({
         groupId: group.id
       })
       setEnvStatus(result.status)
-      if (result.group) {
-        useTaskConsoleStore.getState().upsertGroup(result.group)
+      const syncedGroups = result.updatedGroups?.length
+        ? result.updatedGroups
+        : result.group
+          ? [result.group]
+          : []
+      for (const updated of syncedGroups) {
+        useTaskConsoleStore.getState().upsertGroup(updated)
       }
       if (result.error) {
         setEnvError(result.error)
@@ -402,6 +409,23 @@ export function TaskConsoleMasterChat({
             envError={envError}
             onInspectEnv={inspectGroupEnv}
             onSetupEnv={setupGroupEnv}
+            onAiSetupEnv={() => {
+              setEnvError(null)
+              openAiGitInit({
+                repoId: group.repoId,
+                repoPath: group.repoPath,
+                repoName:
+                  group.repoPath
+                    .replace(/[\\/]+$/, '')
+                    .split(/[\\/]/)
+                    .at(-1) || group.title,
+                worktreeId: group.workspaceId,
+                groupId: group.id,
+                isGitRepo: Boolean(envStatus?.isGitRepo),
+                fallbackAgent: group.masterAgent,
+                fallbackModel: group.masterModel ?? null
+              })
+            }}
             discussion={
               selectedSuggestion
                 ? {

@@ -121,7 +121,10 @@ export const TASK_CONSOLE_IPC_CHANNELS = [
   'taskConsole:prepareMerge',
   'taskConsole:readReviewMaterials',
   'taskConsole:inspectProjectEnv',
-  'taskConsole:setupGitEnv'
+  'taskConsole:setupGitEnv',
+  'taskConsole:captureAiGitInitSnapshot',
+  'taskConsole:inspectAiGitInitRollback',
+  'taskConsole:rollbackAiGitInit'
 ] as const
 
 export const GOOGLE_SETUP_IPC_CHANNELS = [

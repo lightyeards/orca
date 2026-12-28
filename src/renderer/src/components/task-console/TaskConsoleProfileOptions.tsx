@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
@@ -15,7 +17,9 @@ import type {
   TaskConsolePermissionMode
 } from '../../../../shared/task-console/task-console-types'
 import { DEFAULT_TASK_CONSOLE_AVATAR } from '../../../../shared/task-console/task-console-avatar'
+import { DEFAULT_CONSOLE_AGENTS } from './task-console-route-candidates'
 import { useTaskConsoleStore } from './task-console-store'
+import { useTaskConsoleMasterOptions } from './use-task-console-master-options'
 import {
   taskConsoleCredentialDraft,
   type TaskConsoleCredentialDraft
@@ -59,10 +63,28 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
   const [globalPromptPath, setGlobalPromptPath] = useState('')
   const [balancedProfileId, setBalancedProfileId] = useState(routingConfig.balancedProfileId ?? '')
   const [flagshipProfileId, setFlagshipProfileId] = useState(routingConfig.flagshipProfileId ?? '')
+  const [aiGitInitAgent, setAiGitInitAgent] = useState(routingConfig.aiGitInitAgent ?? '')
+  const [aiGitInitModel, setAiGitInitModel] = useState(routingConfig.aiGitInitModel ?? '')
   const [concurrency, setConcurrency] = useState(String(routingConfig.planConcurrency ?? 2))
   const [savingRouting, setSavingRouting] = useState(false)
   const [savingGlobal, setSavingGlobal] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const aiGitInitOptions = useTaskConsoleMasterOptions(
+    {
+      masterAgent: aiGitInitAgent || 'claude',
+      masterModel: aiGitInitAgent ? aiGitInitModel || null : null,
+      masterEffort: null
+    },
+    profiles
+  )
+  const aiGitInitDefaultModel =
+    aiGitInitOptions.selection.profile?.defaultModel || aiGitInitOptions.providerDefaultModel
+  const aiGitInitAgentMissing = Boolean(
+    aiGitInitAgent &&
+    !profiles.some(({ handle }) => handle.toLowerCase() === aiGitInitAgent.toLowerCase()) &&
+    !DEFAULT_CONSOLE_AGENTS.some((agent) => agent === aiGitInitAgent.toLowerCase())
+  )
 
   useEffect(() => {
     const api = window.api?.taskConsole
@@ -79,6 +101,8 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
     void api.getRoutingConfig().then((config) => {
       setBalancedProfileId(config.balancedProfileId ?? '')
       setFlagshipProfileId(config.flagshipProfileId ?? '')
+      setAiGitInitAgent(config.aiGitInitAgent ?? '')
+      setAiGitInitModel(config.aiGitInitModel ?? '')
       setConcurrency(String(config.planConcurrency ?? 2))
     }, onError)
   }, [])
@@ -143,6 +167,114 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
             </div>
           ))}
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <div className="text-xs text-muted-foreground">
+              {t('settings.taskConsole.env.aiSettingsAgent', 'AI Git setup Agent or preset')}
+            </div>
+            <Select
+              value={aiGitInitAgent || 'unset'}
+              onValueChange={(value) => {
+                setAiGitInitAgent(value === 'unset' ? '' : value)
+                setAiGitInitModel('')
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                data-testid="routing-ai-git-init-agent-select"
+                aria-label={t(
+                  'settings.taskConsole.env.aiSettingsAgent',
+                  'AI Git setup Agent or preset'
+                )}
+                className="w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value="unset">
+                  {t('settings.taskConsole.env.aiFollowMaster', 'Follow current master')}
+                </SelectItem>
+                {aiGitInitAgentMissing ? (
+                  <SelectItem value={aiGitInitAgent} disabled>
+                    {t('settings.taskConsole.workflowMissingPreset', 'Preset deleted')}
+                  </SelectItem>
+                ) : null}
+                {profiles.length > 0 ? (
+                  <SelectGroup>
+                    <SelectLabel>
+                      {t('settings.taskConsole.groupForm.masterPreset', 'Master preset')}
+                    </SelectLabel>
+                    {profiles.map(({ id, handle, baseAgent, defaultModel }) => (
+                      <SelectItem key={id} value={handle}>
+                        @{handle} · {baseAgent} ·{' '}
+                        {defaultModel ||
+                          t('settings.taskConsole.workflowProviderDefault', 'Provider default')}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ) : null}
+                <SelectGroup>
+                  <SelectLabel>
+                    {t('settings.taskConsole.groupForm.masterAgentList', 'Master Agent')}
+                  </SelectLabel>
+                  {DEFAULT_CONSOLE_AGENTS.map((agent) => (
+                    <SelectItem key={agent} value={agent}>
+                      {agent}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <div className="text-xs text-muted-foreground">
+              {t('settings.taskConsole.env.aiSettingsModel', 'AI Git setup model')}
+            </div>
+            <Select
+              disabled={!aiGitInitAgent}
+              value={aiGitInitAgent && aiGitInitModel ? `model:${aiGitInitModel}` : 'default'}
+              onValueChange={(value) =>
+                setAiGitInitModel(value === 'default' ? '' : value.slice('model:'.length))
+              }
+            >
+              <SelectTrigger
+                size="sm"
+                data-testid="routing-ai-git-init-model-select"
+                aria-label={t('settings.taskConsole.env.aiSettingsModel', 'AI Git setup model')}
+                className="w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value="default">
+                  {!aiGitInitAgent
+                    ? t('settings.taskConsole.env.aiFollowMaster', 'Follow current master')
+                    : aiGitInitDefaultModel
+                      ? t(
+                          'settings.taskConsole.env.aiDefaultModelWithHint',
+                          'Default ({{model}})',
+                          {
+                            model: aiGitInitDefaultModel
+                          }
+                        )
+                      : t('settings.taskConsole.env.aiDefaultModel', 'Default model')}
+                </SelectItem>
+                {aiGitInitAgent
+                  ? aiGitInitOptions.models.map((item) => (
+                      <SelectItem key={item.id} value={`model:${item.id}`}>
+                        {item.label}
+                      </SelectItem>
+                    ))
+                  : null}
+                {aiGitInitAgent && aiGitInitOptions.loadingModels ? (
+                  <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                    {t('settings.taskConsole.loadingModels', 'Loading models…')}
+                  </div>
+                ) : null}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <label className="space-y-1 text-xs text-muted-foreground">
             {t('settings.taskConsole.workflowConcurrency', 'Concurrent tasks per collection (1–8)')}
@@ -168,6 +300,8 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
                 await saveRoutingConfig({
                   balancedProfileId: balancedProfileId || null,
                   flagshipProfileId: flagshipProfileId || null,
+                  aiGitInitAgent: aiGitInitAgent || null,
+                  aiGitInitModel: aiGitInitAgent ? aiGitInitModel || null : null,
                   planConcurrency: Number(concurrency)
                 })
               } catch (reason) {

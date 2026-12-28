@@ -1,7 +1,19 @@
-import { AlertTriangle, CheckCircle2, FolderGit2, RefreshCw, Search, Wrench } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FolderGit2,
+  Loader2,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Wrench
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TaskConsoleProjectEnvStatus } from '../../../../shared/task-console/task-console-types'
+import { aiGitInitSessionKey } from './task-console-ai-git-init'
+import { TaskConsoleAiGitInitStatusCard } from './TaskConsoleAiGitInitPanel'
+import { useTaskConsoleStore } from './task-console-store'
 
 function canAutoSetupEnv(status: TaskConsoleProjectEnvStatus): boolean {
   return (
@@ -74,6 +86,38 @@ function showDiagnosticDetail(status: TaskConsoleProjectEnvStatus): boolean {
   )
 }
 
+function EnvIssueDetails(props: {
+  status: TaskConsoleProjectEnvStatus
+  canAutoSetup: boolean
+  showAiSetup: boolean
+  setupError?: string | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { status, canAutoSetup, showAiSetup, setupError } = props
+  return (
+    <>
+      <p className="text-muted-foreground">{issueDescription(status, t)}</p>
+      {canAutoSetup && !status.hasInitialCommit ? (
+        <p className="text-muted-foreground">
+          {showAiSetup
+            ? t(
+                'settings.taskConsole.env.initialFilesWithAi',
+                'Recommended: let AI inspect this folder and set up .gitignore first. Initializing directly commits all files Git includes.'
+              )
+            : t(
+                'settings.taskConsole.env.initialFiles',
+                'Setup commits all files Git includes in this folder. Check .gitignore first.'
+              )}
+        </p>
+      ) : null}
+      {showDiagnosticDetail(status) ? (
+        <p className="break-all font-mono text-[11px] text-muted-foreground">{status.detail}</p>
+      ) : null}
+      {setupError ? <p className="text-destructive">{setupError}</p> : null}
+    </>
+  )
+}
+
 export function TaskConsoleNestedRepos({
   status,
   disabled,
@@ -132,6 +176,7 @@ export function TaskConsoleProjectEnvBanner({
   setupError,
   compact,
   onSetup,
+  onAiSetup,
   onRefresh
 }: {
   status: TaskConsoleProjectEnvStatus
@@ -139,21 +184,38 @@ export function TaskConsoleProjectEnvBanner({
   setupError?: string | null
   compact?: boolean
   onSetup: () => void
+  onAiSetup?: () => void
   onRefresh?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const repoKey = aiGitInitSessionKey(status.repoPath)
+  const aiInitSession = useTaskConsoleStore((state) => state.aiGitInitSessions[repoKey] ?? null)
+  const aiInitFocused = useTaskConsoleStore((state) => state.activeAiGitInitKey === repoKey)
+  const requestCloseAiGitInit = useTaskConsoleStore((state) => state.requestCloseAiGitInit)
   const canAutoSetup = canAutoSetupEnv(status)
+  const showAiSetup = canAutoSetup && !status.hasInitialCommit && Boolean(onAiSetup)
 
-  if (status.worktreeReady) {
+  if (status.worktreeReady || aiInitSession?.worktreeReady) {
     return (
       <div className="flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground">
         <CheckCircle2 className="size-3.5 shrink-0 text-status-success" />
         <span className="truncate">
           {t('settings.taskConsole.env.ready', 'Git & Worktree ready ({{branch}})', {
-            branch: status.branch
+            branch: status.branch || aiInitSession?.readyBranch || ''
           })}
         </span>
       </div>
+    )
+  }
+
+  if (aiInitSession) {
+    return (
+      <TaskConsoleAiGitInitStatusCard
+        compact={compact}
+        focused={aiInitFocused}
+        onView={onAiSetup}
+        onStop={() => void requestCloseAiGitInit(repoKey)}
+      />
     )
   }
 
@@ -169,36 +231,53 @@ export function TaskConsoleProjectEnvBanner({
           <p className="font-medium text-foreground">
             {t('settings.taskConsole.env.notReadyTitle', 'Git / Worktree environment not ready')}
           </p>
-          <p className="text-muted-foreground">{issueDescription(status, t)}</p>
-          {canAutoSetup && !status.hasInitialCommit ? (
-            <p className="text-muted-foreground">
-              {t(
-                'settings.taskConsole.env.initialFiles',
-                'Setup commits all files Git includes in this folder. Check .gitignore first.'
-              )}
-            </p>
-          ) : null}
-          {showDiagnosticDetail(status) ? (
-            <p className="break-all font-mono text-[11px] text-muted-foreground">{status.detail}</p>
-          ) : null}
-          {setupError ? <p className="text-destructive">{setupError}</p> : null}
+          <EnvIssueDetails
+            status={status}
+            canAutoSetup={canAutoSetup}
+            showAiSetup={showAiSetup}
+            setupError={setupError}
+          />
         </div>
       </div>
       {canAutoSetup ? (
-        <Button
-          type="button"
-          size={compact ? 'xs' : 'sm'}
-          variant="outline"
-          data-testid="task-console-env-setup-btn"
-          disabled={settingUp}
-          onClick={onSetup}
-          className="shrink-0"
+        <div
+          className={
+            compact && showAiSetup
+              ? 'flex flex-nowrap items-center gap-1.5'
+              : 'flex flex-wrap items-center gap-1.5'
+          }
         >
-          <FolderGit2 className="size-3.5" />
-          {settingUp
-            ? t('settings.taskConsole.env.settingUp', 'Setting up Git…')
-            : t('settings.taskConsole.env.setupButton', 'Initialize Git environment')}
-        </Button>
+          {showAiSetup ? (
+            <Button
+              type="button"
+              size={compact ? 'xs-tight' : 'sm'}
+              variant="default"
+              data-testid="task-console-env-ai-setup-btn"
+              disabled={settingUp}
+              onClick={onAiSetup}
+              className={compact ? 'min-w-0 flex-1' : 'shrink-0'}
+            >
+              <Sparkles className="size-3.5" />
+              {t('settings.taskConsole.env.aiSetupButton', 'AI setup')}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size={compact ? (showAiSetup ? 'xs-tight' : 'xs') : 'sm'}
+            variant="outline"
+            data-testid="task-console-env-setup-btn"
+            disabled={settingUp}
+            onClick={onSetup}
+            className={compact && showAiSetup ? 'min-w-0 flex-1' : 'shrink-0'}
+          >
+            <FolderGit2 className="size-3.5" />
+            {settingUp
+              ? t('settings.taskConsole.env.settingUp', 'Setting up Git…')
+              : showAiSetup
+                ? t('settings.taskConsole.env.directSetupButton', 'Direct init')
+                : t('settings.taskConsole.env.setupButton', 'Initialize Git environment')}
+          </Button>
+        </div>
       ) : onRefresh ? (
         <Button
           type="button"
@@ -223,6 +302,7 @@ export function TaskConsoleEnvPreflightGate({
   settingUp,
   setupError,
   onSetupAndRun,
+  onAiSetup,
   onRefresh,
   onRunAsCheck,
   onRunShared,
@@ -233,13 +313,20 @@ export function TaskConsoleEnvPreflightGate({
   settingUp: boolean
   setupError?: string | null
   onSetupAndRun: () => void
+  onAiSetup?: () => void
   onRefresh?: () => void
   onRunAsCheck?: () => void
   onRunShared?: () => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const repoKey = aiGitInitSessionKey(status.repoPath)
+  const aiInitActive = useTaskConsoleStore((state) => {
+    const session = state.aiGitInitSessions[repoKey]
+    return Boolean(session && !session.worktreeReady)
+  })
   const canAutoSetup = canAutoSetupEnv(status)
+  const showAiSetup = canAutoSetup && !status.hasInitialCommit && Boolean(onAiSetup)
   return (
     <div
       role="alert"
@@ -260,35 +347,60 @@ export function TaskConsoleEnvPreflightGate({
                   'Set up Git & Worktree before dispatching code-edit tasks'
                 )}
           </p>
-          <p className="text-muted-foreground">{issueDescription(status, t)}</p>
-          {canAutoSetup && !status.hasInitialCommit ? (
-            <p className="text-muted-foreground">
-              {t(
-                'settings.taskConsole.env.initialFiles',
-                'Setup commits all files Git includes in this folder. Check .gitignore first.'
-              )}
-            </p>
-          ) : null}
-          {showDiagnosticDetail(status) ? (
-            <p className="break-all font-mono text-[11px] text-muted-foreground">{status.detail}</p>
-          ) : null}
-          {setupError ? <p className="text-destructive">{setupError}</p> : null}
+          <EnvIssueDetails
+            status={status}
+            canAutoSetup={canAutoSetup && !aiInitActive}
+            showAiSetup={showAiSetup}
+            setupError={setupError}
+          />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        {canAutoSetup ? (
+        {aiInitActive && onAiSetup ? (
           <Button
             type="button"
             size="sm"
-            data-testid="task-console-preflight-setup-btn"
-            disabled={settingUp}
-            onClick={onSetupAndRun}
+            variant="default"
+            data-testid="task-console-preflight-ai-view-btn"
+            onClick={onAiSetup}
           >
-            <FolderGit2 className="size-3.5" />
-            {settingUp
-              ? t('settings.taskConsole.env.settingUp', 'Setting up Git…')
-              : t('settings.taskConsole.env.setupAndContinue', 'Initialize Git & continue')}
+            <Loader2 className="size-3.5 animate-spin" />
+            {t('settings.taskConsole.env.aiViewProgress', 'View progress')}
           </Button>
+        ) : canAutoSetup ? (
+          <>
+            {showAiSetup ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                data-testid="task-console-preflight-ai-setup-btn"
+                disabled={settingUp}
+                onClick={onAiSetup}
+              >
+                <Sparkles className="size-3.5" />
+                {t('settings.taskConsole.env.aiSetupButton', 'AI setup')}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant={showAiSetup ? 'outline' : 'default'}
+              data-testid="task-console-preflight-setup-btn"
+              disabled={settingUp}
+              onClick={onSetupAndRun}
+            >
+              <FolderGit2 className="size-3.5" />
+              {settingUp
+                ? t('settings.taskConsole.env.settingUp', 'Setting up Git…')
+                : showAiSetup
+                  ? t(
+                      'settings.taskConsole.env.directSetupAndContinue',
+                      'Initialize directly & continue'
+                    )
+                  : t('settings.taskConsole.env.setupAndContinue', 'Initialize Git & continue')}
+            </Button>
+          </>
         ) : onRefresh ? (
           <Button
             type="button"
@@ -341,29 +453,20 @@ export function TaskConsoleEnvPreflightGate({
   )
 }
 
-export function TaskConsoleComposerEnvSection({
-  preflightPending,
-  envStatus,
-  settingUpEnv,
-  envError,
-  onSetupEnv,
-  onRefreshEnv,
-  onSetupAndRun,
-  onRunAsCheck,
-  onRunShared,
-  onCancelPreflight
-}: {
+export function TaskConsoleComposerEnvSection(props: {
   preflightPending: { isPlan: boolean } | null
   envStatus?: TaskConsoleProjectEnvStatus | null
   settingUpEnv: boolean
   envError?: string | null
   onSetupEnv?: () => Promise<boolean>
+  onAiSetupEnv?: () => void
   onRefreshEnv?: () => void
   onSetupAndRun: () => void
   onRunAsCheck: () => void
   onRunShared: () => void
   onCancelPreflight: () => void
 }): React.JSX.Element | null {
+  const { envStatus, preflightPending, onSetupEnv, onAiSetupEnv, onRefreshEnv } = props
   if (!envStatus || envStatus.worktreeReady) {
     return null
   }
@@ -372,26 +475,35 @@ export function TaskConsoleComposerEnvSection({
       <TaskConsoleEnvPreflightGate
         status={envStatus}
         isPlan={preflightPending.isPlan}
-        settingUp={settingUpEnv}
-        setupError={envError}
-        onSetupAndRun={onSetupAndRun}
+        settingUp={props.settingUpEnv}
+        setupError={props.envError}
+        onSetupAndRun={props.onSetupAndRun}
+        onAiSetup={
+          onAiSetupEnv
+            ? () => {
+                props.onCancelPreflight()
+                onAiSetupEnv()
+              }
+            : undefined
+        }
         onRefresh={onRefreshEnv}
-        onRunAsCheck={preflightPending.isPlan ? undefined : onRunAsCheck}
-        onRunShared={preflightPending.isPlan ? undefined : onRunShared}
-        onCancel={onCancelPreflight}
+        onRunAsCheck={preflightPending.isPlan ? undefined : props.onRunAsCheck}
+        onRunShared={preflightPending.isPlan ? undefined : props.onRunShared}
+        onCancel={props.onCancelPreflight}
       />
     )
   }
-  if (!onSetupEnv && !onRefreshEnv) {
+  if (!onSetupEnv && !onAiSetupEnv && !onRefreshEnv) {
     return null
   }
   return (
     <div className="mb-2">
       <TaskConsoleProjectEnvBanner
         status={envStatus}
-        settingUp={settingUpEnv}
-        setupError={envError}
+        settingUp={props.settingUpEnv}
+        setupError={props.envError}
         onSetup={() => void onSetupEnv?.()}
+        onAiSetup={onAiSetupEnv}
         onRefresh={onRefreshEnv}
       />
     </div>

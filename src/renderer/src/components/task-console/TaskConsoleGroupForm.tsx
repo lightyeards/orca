@@ -19,7 +19,9 @@ import {
 } from '@/components/ui/select'
 
 import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
+import { aiGitInitSessionKey } from './task-console-ai-git-init'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
 import { TaskConsoleNestedRepos, TaskConsoleProjectEnvBanner } from './TaskConsoleProjectEnvBanner'
 import { useTaskConsoleStore } from './task-console-store'
 import { resolveTaskConsoleProjectBinding } from './task-console-projects'
@@ -34,6 +36,8 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
   const [title, setTitle] = useState('')
   const [selectedProjectId, setSelectedProjectId] = useState('')
   const balancedProfileId = useTaskConsoleStore((state) => state.routingConfig.balancedProfileId)
+  const projectEnvRevision = useTaskConsoleStore((state) => state.projectEnvRevision)
+  const openAiGitInit = useTaskConsoleStore((state) => state.openAiGitInit)
   const [selectedMasterAgent, setMasterAgent] = useState<string | null>(null)
   const masterAgent =
     selectedMasterAgent ?? profiles.find(({ id }) => id === balancedProfileId)?.handle ?? 'claude'
@@ -45,10 +49,11 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
     : (localProjects.find((repo) => repo.id === activeRepoId) ?? localProjects[0])
 
   const { envStatus, setEnvStatus, envError, setEnvError, settingUpEnv, setSettingUpEnv } =
-    usePickedProjectEnv(picked, scanKey)
+    usePickedProjectEnv(picked, scanKey + projectEnvRevision)
+  const busy = submitting || settingUpEnv
 
   const switchRepo = async (path: string): Promise<void> => {
-    if (!picked || settingUpEnv || submitting) {
+    if (!picked || busy) {
       return
     }
     setSettingUpEnv(true)
@@ -82,33 +87,44 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
     setSettingUpEnv(false)
   }
 
-  const setupPickedEnv = async (): Promise<void> => {
+  const setupPickedEnv = async (): Promise<boolean> => {
     const api = window.api?.taskConsole
-    if (!picked || !api?.setupGitEnv || settingUpEnv) {
-      return
+    if (!picked || !api?.setupGitEnv || busy) {
+      return false
     }
     setSettingUpEnv(true)
     setEnvError(null)
     try {
       const result = await api.setupGitEnv({ repoId: picked.id, repoPath: picked.path })
       setEnvStatus(result.status)
+      const syncedGroups = result.updatedGroups?.length
+        ? result.updatedGroups
+        : result.group
+          ? [result.group]
+          : []
+      for (const updated of syncedGroups) {
+        useTaskConsoleStore.getState().upsertGroup(updated)
+      }
       if (result.error) {
         setEnvError(result.error)
-      } else {
-        const appState = useAppStore.getState()
-        await appState.fetchReposForAllHosts()
-        await appState.awaitLocalRepoCatalogSettlement()
-        await appState.fetchWorktrees(picked.id, { forceLocalOwner: true })
+        return false
       }
+      const appState = useAppStore.getState()
+      await appState.fetchReposForAllHosts()
+      await appState.awaitLocalRepoCatalogSettlement()
+      await appState.fetchWorktrees(picked.id, { forceLocalOwner: true })
+      return result.status.worktreeReady
     } catch (reason) {
       setEnvError(reason instanceof Error ? reason.message : String(reason))
+      return false
+    } finally {
+      setSettingUpEnv(false)
     }
-    setSettingUpEnv(false)
   }
 
   const create = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
-    if (!picked || submitting || settingUpEnv) {
+    if (!picked || busy) {
       return
     }
     const api = window.api?.taskConsole
@@ -132,13 +148,18 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
       const repo = stateAfterRefresh.repos.find(
         (candidate) => candidate.id === picked.id && isRepoOnCatalogHost(candidate)
       )
+      const aiInitReady = Boolean(
+        useTaskConsoleStore.getState().aiGitInitSessions[aiGitInitSessionKey(picked.path)]
+          ?.worktreeReady
+      )
       const binding =
         refreshed &&
         repo &&
         isFolderRepo(repo) === folder &&
         resolveTaskConsoleProjectBinding(
           repo,
-          folder ? [] : (selectWorktreesByRepo(stateAfterRefresh)[repo.id] ?? [])
+          folder ? [] : (selectWorktreesByRepo(stateAfterRefresh)[repo.id] ?? []),
+          { allowUnbornGit: Boolean(envStatus && !envStatus.hasInitialCommit && !aiInitReady) }
         )
       if (!binding) {
         setError(
@@ -185,7 +206,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
         onChange={(event) => setTitle(event.target.value)}
         aria-label={titleLabel}
         placeholder={titleLabel}
-        disabled={submitting}
+        disabled={busy}
         autoFocus
       />
       <Select
@@ -195,7 +216,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           setSelectedProjectId(value)
           setError(null)
         }}
-        disabled={projects.length === 0 || submitting || settingUpEnv}
+        disabled={projects.length === 0 || busy}
       >
         <SelectTrigger
           size="sm"
@@ -251,7 +272,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           size="xs"
           variant="ghost"
           type="button"
-          disabled={submitting || settingUpEnv}
+          disabled={busy}
           onClick={() => useAppStore.getState().openModal('add-repo')}
         >
           <Plus className="size-4" />
@@ -261,7 +282,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           size="xs"
           variant="ghost"
           type="button"
-          disabled={submitting || settingUpEnv || refreshState === 'checking'}
+          disabled={busy || refreshState === 'checking'}
           onClick={() => {
             refresh()
             setScanKey((key) => key + 1)
@@ -272,58 +293,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
             : t('settings.taskConsole.groupForm.refresh', 'Refresh projects')}
         </Button>
       </div>
-      {outerWorkspacePath ? (
-        <p className="break-all text-muted-foreground">
-          {t('settings.taskConsole.env.outerPath', 'Outer workspace for scripts · {{path}}', {
-            path: outerWorkspacePath
-          })}
-        </p>
-      ) : null}
-      {refreshState === 'failed' ? (
-        <p role="status" className="text-muted-foreground">
-          {t(
-            'settings.taskConsole.groupForm.refreshFailed',
-            'Could not refresh projects. Try again.'
-          )}
-        </p>
-      ) : !localProjects.length && refreshState !== 'checking' ? (
-        <p className="text-muted-foreground">
-          {t(
-            'settings.taskConsole.groupForm.needLocalProject',
-            'Add a local project to create a collection.'
-          )}
-        </p>
-      ) : picked && envStatus?.repoId === picked.id && envStatus.repoPath === picked.path ? (
-        <>
-          <TaskConsoleNestedRepos
-            status={envStatus}
-            disabled={settingUpEnv || submitting}
-            onSwitch={(path) => void switchRepo(path)}
-          />
-          {envStatus.nestedRepos?.length && !envStatus.hasInitialCommit ? (
-            envError ? (
-              <p className="break-all text-destructive">{envError}</p>
-            ) : null
-          ) : (
-            <TaskConsoleProjectEnvBanner
-              status={envStatus}
-              settingUp={settingUpEnv || submitting}
-              setupError={envError}
-              compact
-              onSetup={() => void setupPickedEnv()}
-              onRefresh={() => setScanKey((key) => key + 1)}
-            />
-          )}
-        </>
-      ) : picked && isFolderRepo(picked) ? (
-        <p className="text-muted-foreground">
-          {t(
-            'settings.taskConsole.groupForm.folderHint',
-            'Tasks in a folder project may share its files.'
-          )}
-        </p>
-      ) : null}
-      <Select value={masterAgent} onValueChange={setMasterAgent} disabled={submitting}>
+      <Select value={masterAgent} onValueChange={setMasterAgent} disabled={busy}>
         <SelectTrigger
           size="sm"
           density="compact"
@@ -358,14 +328,83 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           </SelectGroup>
         </SelectContent>
       </Select>
+      {outerWorkspacePath ? (
+        <p className="break-all text-muted-foreground">
+          {t('settings.taskConsole.env.outerPath', 'Outer workspace for scripts · {{path}}', {
+            path: outerWorkspacePath
+          })}
+        </p>
+      ) : null}
+      {refreshState === 'failed' ? (
+        <p role="status" className="text-muted-foreground">
+          {t(
+            'settings.taskConsole.groupForm.refreshFailed',
+            'Could not refresh projects. Try again.'
+          )}
+        </p>
+      ) : !localProjects.length && refreshState !== 'checking' ? (
+        <p className="text-muted-foreground">
+          {t(
+            'settings.taskConsole.groupForm.needLocalProject',
+            'Add a local project to create a collection.'
+          )}
+        </p>
+      ) : picked && envStatus?.repoId === picked.id && envStatus.repoPath === picked.path ? (
+        <>
+          <TaskConsoleNestedRepos
+            status={envStatus}
+            disabled={busy}
+            onSwitch={(path) => void switchRepo(path)}
+          />
+          {envStatus.nestedRepos?.length && !envStatus.hasInitialCommit ? (
+            envError ? (
+              <p className="break-all text-destructive">{envError}</p>
+            ) : null
+          ) : (
+            <TaskConsoleProjectEnvBanner
+              status={envStatus}
+              settingUp={settingUpEnv || submitting}
+              setupError={envError}
+              compact
+              onSetup={() => void setupPickedEnv()}
+              onAiSetup={() => {
+                setEnvError(null)
+                openAiGitInit({
+                  repoId: picked.id,
+                  repoPath: picked.path,
+                  repoName: picked.displayName,
+                  worktreeId: getRepoMainWorktreeId(picked),
+                  isGitRepo: Boolean(envStatus?.isGitRepo),
+                  fallbackAgent: masterAgent
+                })
+              }}
+              onRefresh={() => setScanKey((key) => key + 1)}
+            />
+          )}
+        </>
+      ) : picked && isFolderRepo(picked) ? (
+        <p className="text-muted-foreground">
+          {t(
+            'settings.taskConsole.groupForm.folderHint',
+            'Tasks in a folder project may share its files.'
+          )}
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="break-words text-destructive">
           {error}
         </p>
       ) : null}
-      <div className="flex justify-end gap-1.5">
-        <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={submitting}>
-          {t('settings.taskConsole.groupForm.cancel', 'Cancel')}
+      <div className="flex justify-end gap-1.5 border-t border-border/60 pt-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-testid="task-console-create-group-collapse-btn"
+          onClick={onClose}
+          disabled={busy}
+        >
+          {t('settings.taskConsole.groupForm.collapse', 'Collapse form')}
         </Button>
         <Button
           data-testid="task-console-create-group-submit"
@@ -373,8 +412,7 @@ export function TaskConsoleGroupForm({ onClose }: { onClose: () => void }): Reac
           size="sm"
           disabled={
             !picked ||
-            submitting ||
-            settingUpEnv ||
+            busy ||
             Boolean(envStatus?.hasNestedGit && !envStatus.hasInitialCommit && !isFolderRepo(picked))
           }
         >

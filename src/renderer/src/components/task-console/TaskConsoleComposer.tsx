@@ -58,7 +58,8 @@ export function TaskConsoleComposer({
   settingUpEnv = false,
   envError,
   onInspectEnv,
-  onSetupEnv
+  onSetupEnv,
+  onAiSetupEnv
 }: {
   group: TaskConsoleGroup
   tasks: TaskConsoleTask[]
@@ -75,6 +76,7 @@ export function TaskConsoleComposer({
   envError?: string | null
   onInspectEnv?: () => Promise<TaskConsoleProjectEnvStatus | null>
   onSetupEnv?: () => Promise<boolean>
+  onAiSetupEnv?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const profiles = useTaskConsoleStore((state) => state.profiles)
@@ -254,6 +256,7 @@ export function TaskConsoleComposer({
             settingUpEnv={settingUpEnv}
             envError={envError}
             onSetupEnv={onSetupEnv}
+            onAiSetupEnv={onAiSetupEnv}
             onRefreshEnv={
               onInspectEnv
                 ? () => {

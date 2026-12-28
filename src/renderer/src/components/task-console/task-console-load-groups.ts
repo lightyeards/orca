@@ -29,7 +29,7 @@ export function createLoadTaskConsoleGroups(
           : (groups[0]?.id ?? null)
       set({ groups, loading: false })
       if (nextActive && nextActive !== get().detail?.group.id) {
-        await get().selectGroup(nextActive)
+        await get().selectGroup(nextActive, { keepAiGitInit: true })
       } else if (!nextActive) {
         set({ activeGroupId: null, detail: null, activeConsoleTabId: MASTER_TAB_ID })
       }

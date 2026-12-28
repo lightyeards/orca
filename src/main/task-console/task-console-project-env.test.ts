@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, truncate, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { TaskConsoleGroup } from '../../shared/task-console/task-console-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { inspectTaskConsoleProjectEnv, setupTaskConsoleGitEnv } from './task-console-project-env'
 
@@ -126,5 +127,75 @@ describe('task-console-project-env', () => {
     const refusedSetup = await setupTaskConsoleGitEnv({ repoId: 'repo-2', repoPath: dir })
     expect(refusedSetup.error).toBeTruthy()
     expect(refusedSetup.status.worktreeReady).toBe(false)
+  })
+
+  it('auto-binds unbound collections for the same repo without overwriting already-bound or other-repo collections', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-tc-env-bind-'))
+    createdDirs.push(dir)
+    await writeFile(join(dir, 'README.md'), '# Mid-init collection\n', 'utf-8')
+    const resolvedDir = process.platform === 'win32' ? await realpath(dir) : dir
+
+    const makeGroup = (
+      id: string,
+      repoId: string,
+      repoPath: string,
+      baseBranch: string
+    ): TaskConsoleGroup => ({
+      id,
+      title: id,
+      repoId,
+      repoPath,
+      workspaceId: `${repoId}::${repoPath}`,
+      baseBranch,
+      masterAgent: 'claude',
+      masterModel: null,
+      masterEffort: null,
+      masterSessionId: null,
+      createdAt: 0,
+      updatedAt: 0
+    })
+
+    const groups = new Map([
+      ['tcg_unbound_id', makeGroup('tcg_unbound_id', 'repo-bind', dir, '')],
+      [
+        'tcg_unbound_path',
+        makeGroup('tcg_unbound_path', 'repo-alias', `${resolvedDir.replace(/\\/g, '/')}/`, '')
+      ],
+      ['tcg_bound', makeGroup('tcg_bound', 'repo-bind', dir, 'custom-branch')],
+      ['tcg_other', makeGroup('tcg_other', 'repo-other', join(dir, 'other'), '')]
+    ])
+
+    const result = await setupTaskConsoleGitEnv({
+      repoId: 'repo-bind',
+      repoPath: dir,
+      listGroups: async () => [...groups.values()],
+      updateGroup: async (groupId, patch) => {
+        const current = groups.get(groupId)
+        if (!current) {
+          return null
+        }
+        const next = { ...current, ...patch }
+        groups.set(groupId, next)
+        return next
+      }
+    })
+
+    expect(result.error).toBeUndefined()
+    expect(result.updatedGroups?.map((g) => g.id).sort()).toEqual([
+      'tcg_unbound_id',
+      'tcg_unbound_path'
+    ])
+    expect(groups.get('tcg_unbound_id')?.baseBranch).toBe(result.status.branch)
+    expect(groups.get('tcg_unbound_path')?.baseBranch).toBe(result.status.branch)
+    expect(groups.get('tcg_bound')?.baseBranch).toBe('custom-branch')
+    expect(groups.get('tcg_other')?.baseBranch).toBe('')
+
+    const after = await inspectTaskConsoleProjectEnv({
+      repoId: 'repo-bind',
+      repoPath: dir,
+      group: groups.get('tcg_unbound_id')
+    })
+    expect(after.worktreeReady).toBe(true)
+    expect(after.issues).toEqual([])
   })
 })

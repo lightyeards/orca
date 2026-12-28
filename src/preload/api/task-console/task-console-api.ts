@@ -11,6 +11,8 @@ import type {
   SaveTaskConsoleWorkflow,
   TaskConsoleWorkflowKey,
   TaskConsoleWorkflowRecord,
+  TaskConsoleAiGitInitRollbackInspection,
+  TaskConsoleAiGitInitRollbackResult,
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
   TaskConsoleCCSwitchProvider,
@@ -111,4 +113,17 @@ export type TaskConsolePreloadApi = {
     repoPath: string
     groupId?: string
   }) => Promise<TaskConsoleSetupGitEnvResult>
+  captureAiGitInitSnapshot: (input: {
+    repoId: string
+    repoPath: string
+  }) => Promise<{ captured: boolean }>
+  inspectAiGitInitRollback: (input: {
+    repoId: string
+    repoPath: string
+  }) => Promise<TaskConsoleAiGitInitRollbackInspection>
+  rollbackAiGitInit: (input: {
+    repoId: string
+    repoPath: string
+    clearOnly?: boolean
+  }) => Promise<TaskConsoleAiGitInitRollbackResult>
 }

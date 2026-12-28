@@ -12,6 +12,7 @@ import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discover
 import { prepareLocalWorktreeRootForRepo } from '../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { notifyReposChanged } from '../ipc/repos/repos-changed-notification'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import { getRepoMainWorktreeId } from '../../shared/worktree/id'
 import type {
@@ -88,6 +89,7 @@ export async function setupTaskConsoleGitEnv(params: {
   repoId: string
   repoPath: string
   group?: TaskConsoleGroup | null
+  listGroups?: () => Promise<TaskConsoleGroup[]>
   updateGroup?: (
     groupId: string,
     patch: UpdateTaskConsoleGroupPatch
@@ -169,7 +171,7 @@ export async function setupTaskConsoleGitEnv(params: {
   const headState = await readGitHeadState(rootPath)
   const branch = headState.branch || 'main'
 
-  let upgradedWorkspaceId = params.group?.workspaceId ?? ''
+  let upgradedWorkspaceId = ''
   if (params.store) {
     const existingRepo = params.store.getRepo(params.repoId)
     if (existingRepo) {
@@ -191,12 +193,44 @@ export async function setupTaskConsoleGitEnv(params: {
   }
 
   let updatedGroup = params.group ?? null
-  if (params.group && params.updateGroup) {
-    updatedGroup = await params.updateGroup(params.group.id, {
+  const updatedGroups: TaskConsoleGroup[] = []
+  if (params.updateGroup) {
+    const patch: UpdateTaskConsoleGroupPatch = {
       baseBranch: branch,
       repoPath: rootPath,
       ...(upgradedWorkspaceId ? { workspaceId: upgradedWorkspaceId } : {})
-    })
+    }
+    const targetGroupIds = new Set<string>()
+    if (params.group) {
+      targetGroupIds.add(params.group.id)
+    }
+    if (params.listGroups) {
+      const normalizedRoot = normalizeRuntimePathForComparison(rootPath)
+      const normalizedTarget = normalizeRuntimePathForComparison(targetPath)
+      for (const candidate of await params.listGroups()) {
+        if (candidate.baseBranch) {
+          continue
+        }
+        const normalizedCandidate = normalizeRuntimePathForComparison(candidate.repoPath)
+        if (
+          candidate.repoId === params.repoId ||
+          normalizedCandidate === normalizedRoot ||
+          normalizedCandidate === normalizedTarget
+        ) {
+          targetGroupIds.add(candidate.id)
+        }
+      }
+    }
+    for (const groupId of targetGroupIds) {
+      const updated = await params.updateGroup(groupId, patch)
+      if (!updated) {
+        continue
+      }
+      updatedGroups.push(updated)
+      if (params.group && updated.id === params.group.id) {
+        updatedGroup = updated
+      }
+    }
   }
 
   const status = await inspectTaskConsoleProjectEnv({
@@ -208,6 +242,7 @@ export async function setupTaskConsoleGitEnv(params: {
   return {
     status,
     group: updatedGroup,
+    updatedGroups,
     initializedGit,
     createdInitialCommit,
     upgradedRepo

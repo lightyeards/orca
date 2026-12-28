@@ -447,7 +447,9 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     })
     db.saveRoutingConfig({
       overviewProfileId: 'agent:dsh',
-      overviewAutoRefresh: true
+      overviewAutoRefresh: true,
+      aiGitInitAgent: 'codex',
+      aiGitInitModel: 'gpt-5.4-mini'
     })
     const saved = db.saveWorkflow({
       groupId: group.id,
@@ -474,6 +476,8 @@ describe('TaskConsoleDatabase, Bot Profiles & Attachments', () => {
     const routing = db.getRoutingConfig()
     expect(routing.overviewProfileId).toBe('agent:dsh')
     expect(routing.overviewAutoRefresh).toBe(true)
+    expect(routing.aiGitInitAgent).toBe('codex')
+    expect(routing.aiGitInitModel).toBe('gpt-5.4-mini')
     const loaded = db.getWorkflow({ groupId: group.id, kind: 'overview' })
     expect(loaded?.revision).toBe(1)
     expect(loaded?.value).toMatchObject({ headline: '整体推进顺利' })

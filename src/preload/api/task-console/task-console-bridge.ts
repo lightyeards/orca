@@ -40,5 +40,10 @@ export const taskConsoleApi: TaskConsolePreloadApi = {
   prepareMerge: (input) => ipcRenderer.invoke('taskConsole:prepareMerge', input),
   readReviewMaterials: (input) => ipcRenderer.invoke('taskConsole:readReviewMaterials', input),
   inspectProjectEnv: (input) => ipcRenderer.invoke('taskConsole:inspectProjectEnv', input),
-  setupGitEnv: (input) => ipcRenderer.invoke('taskConsole:setupGitEnv', input)
+  setupGitEnv: (input) => ipcRenderer.invoke('taskConsole:setupGitEnv', input),
+  captureAiGitInitSnapshot: (input) =>
+    ipcRenderer.invoke('taskConsole:captureAiGitInitSnapshot', input),
+  inspectAiGitInitRollback: (input) =>
+    ipcRenderer.invoke('taskConsole:inspectAiGitInitRollback', input),
+  rollbackAiGitInit: (input) => ipcRenderer.invoke('taskConsole:rollbackAiGitInit', input)
 }

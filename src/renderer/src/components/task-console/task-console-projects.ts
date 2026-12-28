@@ -15,7 +15,8 @@ type ProjectBinding = Pick<
 
 export function resolveTaskConsoleProjectBinding(
   repo: Repo,
-  worktrees: readonly Worktree[]
+  worktrees: readonly Worktree[],
+  options?: { allowUnbornGit?: boolean }
 ): ProjectBinding | null {
   if (!isRepoOnCatalogHost(repo)) {
     return null
@@ -38,7 +39,12 @@ export function resolveTaskConsoleProjectBinding(
     checkouts.find((worktree) => worktreeIdsEqual(worktree.id, rootId)) ??
     checkouts.find((worktree) => worktree.isMainWorktree)
   if (!checkout) {
-    return null
+    return options?.allowUnbornGit
+      ? { repoId: repo.id, repoPath: repo.path, workspaceId: rootId, baseBranch: '' }
+      : null
+  }
+  if (options?.allowUnbornGit) {
+    return { repoId: repo.id, repoPath: checkout.path, workspaceId: checkout.id, baseBranch: '' }
   }
   const prefix = 'refs/heads/'
   const baseBranch =
