@@ -1,4 +1,4 @@
-import type { TaskConsoleAgentProfile } from './task-console-types'
+import type { TaskConsoleAgentProfile, TaskConsolePlanAcceptanceMode } from './task-console-types'
 
 import type {
   TaskConsoleConfirmedPlanRow,
@@ -20,17 +20,34 @@ import {
   validateTaskConsolePlanRows
 } from './task-console-plan-validation'
 
-export function createTaskConsolePlan(id: string, rows: unknown): TaskConsolePlan {
-  return { id, revision: 1, rows: validateTaskConsolePlanRows(rows), confirmed: null, records: {} }
+export function createTaskConsolePlan(
+  id: string,
+  rows: unknown,
+  acceptanceMode?: TaskConsolePlanAcceptanceMode
+): TaskConsolePlan {
+  return {
+    id,
+    revision: 1,
+    rows: validateTaskConsolePlanRows(rows),
+    ...(acceptanceMode ? { acceptanceMode } : {}),
+    confirmed: null,
+    records: {}
+  }
 }
 
 export function editTaskConsolePlan(
   plan: TaskConsolePlan,
   expectedRevision: number,
-  rows: unknown
+  rows: unknown,
+  acceptanceMode?: TaskConsolePlanAcceptanceMode
 ): TaskConsolePlan {
   assertDraftRevision(plan, expectedRevision)
-  return { ...plan, revision: plan.revision + 1, rows: validateTaskConsolePlanRows(rows) }
+  return {
+    ...plan,
+    revision: plan.revision + 1,
+    rows: validateTaskConsolePlanRows(rows),
+    ...(acceptanceMode !== undefined ? { acceptanceMode } : {})
+  }
 }
 
 function assertDraftRevision(plan: TaskConsolePlan, expectedRevision: number): void {
@@ -90,11 +107,14 @@ export function confirmTaskConsolePlan(
   expectedRevision: number,
   profiles: readonly TaskConsoleAgentProfile[],
   expectedSnapshots: readonly TaskConsolePlanProfileSnapshot[],
-  visibleRows?: unknown
+  visibleRows?: unknown,
+  acceptanceMode?: TaskConsolePlanAcceptanceMode
 ): TaskConsolePlan {
   assertDraftRevision(plan, expectedRevision)
   const draft =
-    visibleRows === undefined ? plan : editTaskConsolePlan(plan, expectedRevision, visibleRows)
+    visibleRows === undefined && acceptanceMode === undefined
+      ? plan
+      : editTaskConsolePlan(plan, expectedRevision, visibleRows ?? plan.rows, acceptanceMode)
   const actual = new Map(
     taskConsolePlanProfileSnapshots(profiles).map((preset) => [preset.id, preset])
   )
@@ -228,7 +248,19 @@ export function transitionTaskConsolePlan(
         if (current.state !== 'running') {
           throw invalid()
         }
-        next = { ...current, state: 'awaiting-acceptance' }
+        next = {
+          ...current,
+          state: 'awaiting-acceptance',
+          ...(current.verifier
+            ? {
+                verifier: {
+                  ...current.verifier,
+                  fixSendKey: undefined,
+                  baselineTurnId: undefined
+                }
+              }
+            : {})
+        }
         break
       case 'failed':
         if (current.state !== 'running' && current.state !== 'starting') {
@@ -247,6 +279,47 @@ export function transitionTaskConsolePlan(
         }
         next = { state: 'retry-ready', taskId: current.taskId, attempt: current.attempt }
         break
+      case 'verify-start':
+        if (current.state !== 'awaiting-acceptance') {
+          throw invalid()
+        }
+        next = {
+          ...current,
+          verifier: {
+            status: 'verifying',
+            rounds: current.verifier?.rounds ?? 0,
+            maxRounds: Math.max(0, Math.min(10, Math.floor(event.maxRounds))),
+            verifierLabel: event.verifierLabel.slice(0, 160),
+            updatedAt: event.now ?? Date.now()
+          }
+        }
+        break
+      case 'verify-reject': {
+        if (current.state !== 'awaiting-acceptance') {
+          throw invalid()
+        }
+        const reason = readTaskConsolePlanString(event.reason, 2000) ?? '独立验证未通过，请复核。'
+        const rounds = (current.verifier?.rounds ?? 0) + 1
+        const maxRounds = current.verifier?.maxRounds ?? rounds
+        const verifier = {
+          status: event.escalate ? ('escalated' as const) : ('rejected' as const),
+          rounds,
+          maxRounds,
+          verdict: reason,
+          verifierLabel: current.verifier?.verifierLabel,
+          ...(event.escalate
+            ? {}
+            : {
+                fixSendKey: event.fixSendKey,
+                baselineTurnId: event.baselineTurnId
+              }),
+          updatedAt: event.now ?? Date.now()
+        }
+        next = event.escalate
+          ? { ...current, state: 'awaiting-acceptance', verifier }
+          : { ...current, state: 'running', verifier }
+        break
+      }
       case 'accept': {
         const evidence = readTaskConsolePlanString(event.evidence, 4000)
         const worktreeId = readTaskConsolePlanString(event.artifact.worktreeId, 512)
@@ -269,7 +342,19 @@ export function transitionTaskConsolePlan(
             ...(worktreeId ? { worktreeId } : {}),
             ...(commit ? { commit } : {}),
             ...(outputRef ? { outputRef } : {})
-          }
+          },
+          ...(event.verifierLabel || current.verifier
+            ? {
+                verifier: {
+                  status: 'passed',
+                  rounds: (current.verifier?.rounds ?? 0) + 1,
+                  maxRounds: current.verifier?.maxRounds ?? 1,
+                  verdict: evidence.slice(0, 600),
+                  verifierLabel: event.verifierLabel ?? current.verifier?.verifierLabel,
+                  updatedAt: event.now ?? Date.now()
+                }
+              }
+            : {})
         }
         break
       }

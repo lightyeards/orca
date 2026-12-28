@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
+import { TaskConsoleRichMarkdown } from './TaskConsoleRichMarkdown'
 import type { DiscussionFork } from './task-console-discussion-fork'
 
 export function DiscussionMessageForkMenu({ onFork }: { onFork: () => void }): React.JSX.Element {
@@ -79,7 +79,7 @@ export function DiscussionForkHistory({
               : t('settings.taskConsole.discussionForkPriorReply', 'Earlier model reply')}
           </p>
           {role === 'assistant' ? (
-            <NativeChatMarkdown content={text} renderImages={false} />
+            <TaskConsoleRichMarkdown content={text} />
           ) : (
             <p className="whitespace-pre-wrap wrap-anywhere text-sm">{text}</p>
           )}

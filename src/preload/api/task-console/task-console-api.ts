@@ -15,6 +15,7 @@ import type {
   TaskConsoleAiGitInitRollbackResult,
   TaskConsoleAgentProfile,
   TaskConsoleAttachment,
+  TaskConsoleCCSwitchEndpointGroup,
   TaskConsoleCCSwitchProvider,
   TaskConsoleGroup,
   TaskConsoleGroupDetail,
@@ -56,6 +57,7 @@ export type TaskConsolePreloadApi = {
   }) => Promise<ResolvedTaskConsolePromptLayers>
   readAvatar: (reference: string) => Promise<string | null>
   listCCSwitchProviders: (agent?: 'claude' | 'dsh') => Promise<TaskConsoleCCSwitchProvider[]>
+  listCCSwitchEndpointGroups: () => Promise<TaskConsoleCCSwitchEndpointGroup[]>
   listCCSwitchCatalogModels: (providerId: string) => Promise<string[]>
   listPlanProfiles: () => Promise<TaskConsoleAgentProfile[]>
   listProfiles: () => Promise<TaskConsoleAgentProfile[]>

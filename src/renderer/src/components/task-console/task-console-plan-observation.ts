@@ -1,7 +1,8 @@
 import {
   taskConsolePlanDispatchKey,
   type TaskConsolePlan,
-  type TaskConsolePlanEvent
+  type TaskConsolePlanEvent,
+  type TaskConsolePlanRecord
 } from '../../../../shared/task-console/task-console-plan'
 import type { TaskConsoleTask } from '../../../../shared/task-console/task-console-types'
 import { latestStructuredAgentSessionTurn } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
@@ -48,7 +49,8 @@ export async function observeTaskConsolePlanLaunch(
 
 export async function observeTaskConsolePlanCompletion(
   task: TaskConsoleTask,
-  attempt: number
+  attempt: number,
+  verifier?: TaskConsolePlanRecord['verifier']
 ): Promise<TaskConsolePlanEvent | null> {
   if (!task.sessionId || (task.status !== 'completed' && task.status !== 'error')) {
     return null
@@ -62,6 +64,34 @@ export async function observeTaskConsolePlanCompletion(
     return null
   }
   const outcome = readAgentJournalTurnOutcome(latest.turn)
+  if (verifier?.status === 'rejected' && verifier.fixSendKey) {
+    const fixSubmission = page.submissions.find(
+      (submission) => submission.clientMessageId === verifier.fixSendKey
+    )
+    const turnAdvanced =
+      Boolean(fixSubmission?.answeredInTurn?.turnItemId) ||
+      (verifier.baselineTurnId !== undefined && latest.itemId !== verifier.baselineTurnId)
+    if (!turnAdvanced) {
+      return null
+    }
+    if (outcome === 'success' && task.status === 'completed') {
+      return { type: 'settled', taskId: task.id }
+    }
+    if (
+      task.status === 'error' &&
+      (outcome === 'failure' ||
+        outcome === 'cancellation' ||
+        latest.turn.state === 'interrupted' ||
+        latest.turn.state === 'unverifiable')
+    ) {
+      return {
+        type: 'failed',
+        taskId: task.id,
+        error: task.errorMessage ?? '验证打回修复的会话未成功完成。'
+      }
+    }
+    return null
+  }
   let knownDelivery = false
   try {
     knownDelivery = decideTaskConsolePlannedSend(page, task, attempt).kind === 'already-sent'

@@ -1,3 +1,5 @@
+import { HelpCircle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useState } from 'react'
 import { TaskConsoleDiscussionWorkspace } from './TaskConsoleDiscussionWorkspace'
@@ -10,18 +12,30 @@ import type { AgentType } from '../../../../shared/agent-status/contracts/agent-
 import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
 import { TaskConsoleAiGitInitCancelDialog } from './TaskConsoleAiGitInitCancelDialog'
 import { TaskConsoleAiGitInitPanel } from './TaskConsoleAiGitInitPanel'
+import { TaskConsoleChatHandoffBar } from './TaskConsoleChatHandoffBar'
+import { TaskConsoleDecisionLedger } from './TaskConsoleDecisionLedger'
+import { TaskConsoleHelpCenter } from './TaskConsoleHelpCenter'
 import { TaskConsoleMasterChat } from './TaskConsoleMasterChat'
 import { TaskConsoleOverviewBoard } from './TaskConsoleOverviewBoard'
+import { TaskConsolePromptOverlay } from './TaskConsolePromptOverlay'
 import { TaskConsoleSidebar } from './TaskConsoleSidebar'
 import { TaskConsoleSessionObserver } from './TaskConsoleSessionObserver'
 import { TaskConsoleTaskModelBar } from './TaskConsoleTaskModelBar'
 import { TaskConsoleTopTabs } from './TaskConsoleTopTabs'
-import { MASTER_TAB_ID, OVERVIEW_TAB_ID, useTaskConsoleStore } from './task-console-store'
+import { readTaskConsoleDecisions } from './task-console-decision-service'
+import { useTaskConsoleStallWatchdog } from './task-console-stall-watchdog'
+import {
+  DECISIONS_TAB_ID,
+  MASTER_TAB_ID,
+  OVERVIEW_TAB_ID,
+  useTaskConsoleStore
+} from './task-console-store'
 
 export function TaskConsolePage(): React.JSX.Element {
   const t = useTranslate()
   const loadProfiles = useTaskConsoleStore((s) => s.loadProfiles)
   const loadRoutingConfig = useTaskConsoleStore((s) => s.loadRoutingConfig)
+  const loadCCSwitchEndpointGroups = useTaskConsoleStore((s) => s.loadCCSwitchEndpointGroups)
   const loadGroups = useTaskConsoleStore((s) => s.loadGroups)
   const detail = useTaskConsoleStore((s) => s.detail)
   const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
@@ -30,6 +44,9 @@ export function TaskConsolePage(): React.JSX.Element {
   const aiGitInitSessions = useTaskConsoleStore((s) => s.aiGitInitSessions)
   const activeAiGitInitKey = useTaskConsoleStore((s) => s.activeAiGitInitKey)
   const modelSwitchTaskIds = useTaskConsoleStore((s) => s.modelSwitchTaskIds)
+  const helpOpen = useTaskConsoleStore((s) => s.helpOpen)
+  const openHelp = useTaskConsoleStore((s) => s.openHelp)
+  const closeHelp = useTaskConsoleStore((s) => s.closeHelp)
   const error = useTaskConsoleStore((s) => s.error)
   const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
   const [filterHost, setFilterHost] = useState<HTMLDivElement | null>(null)
@@ -37,12 +54,21 @@ export function TaskConsolePage(): React.JSX.Element {
   const [discussionDraft, setDiscussionDraft] = useState<DiscussionTaskDraft>()
   const [discussionReference, setDiscussionReference] = useState<DiscussionTaskReference>()
   const discussionVisible = detail?.group.id === discussionGroupId
+  useTaskConsoleStallWatchdog(detail?.group.id ?? null)
 
   useEffect(() => {
     void loadProfiles()
     void loadRoutingConfig()
+    void loadCCSwitchEndpointGroups()
     void loadGroups()
-  }, [loadProfiles, loadRoutingConfig, loadGroups])
+  }, [loadCCSwitchEndpointGroups, loadGroups, loadProfiles, loadRoutingConfig])
+
+  useEffect(() => {
+    if (!detail?.group.id) {
+      return
+    }
+    void readTaskConsoleDecisions(detail.group.id).catch(() => {})
+  }, [detail?.group.id])
 
   const openTabIds = activeGroupId ? (openTabIdsByGroup[activeGroupId] ?? []) : []
   const openTasks = detail
@@ -82,12 +108,28 @@ export function TaskConsolePage(): React.JSX.Element {
 
         <div className={aiGitInitActive ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
           {!detail ? (
-            <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-              {t(
-                'settings.taskConsole.workspaceEmptyPage',
-                'Select a task collection on the left, or select + to create one.'
-              )}
-            </div>
+            helpOpen ? (
+              <TaskConsoleHelpCenter hasActiveGroup={false} onBack={closeHelp} />
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-sm text-muted-foreground">
+                <p>
+                  {t(
+                    'settings.taskConsole.workspaceEmptyPage',
+                    'Select a task collection on the left, or select + to create one.'
+                  )}
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="task-console-help-empty-trigger"
+                  onClick={() => openHelp()}
+                >
+                  <HelpCircle className="size-3.5" aria-hidden />
+                  {t('settings.taskConsole.help.open', 'User guide')}
+                </Button>
+              </div>
+            )
           ) : (
             <>
               {detail.tasks.map((task) =>
@@ -103,19 +145,24 @@ export function TaskConsolePage(): React.JSX.Element {
               )}
               <TaskConsoleTopTabs
                 tasks={openTasks}
-                discussionVisible={discussionVisible}
-                onDiscussion={() => setDiscussionGroupId(detail.group.id)}
+                discussionVisible={!helpOpen && discussionVisible}
+                onDiscussion={() => {
+                  closeHelp()
+                  setDiscussionGroupId(detail.group.id)
+                }}
                 onSelect={(id) => {
+                  closeHelp()
                   setDiscussionGroupId(null)
                   setActiveConsoleTabId(id)
                 }}
                 filterHostRef={setFilterHost}
               />
-              <div className={discussionVisible ? 'flex min-h-0 flex-1' : 'hidden'}>
+              {helpOpen ? <TaskConsoleHelpCenter hasActiveGroup onBack={closeHelp} /> : null}
+              <div className={!helpOpen && discussionVisible ? 'flex min-h-0 flex-1' : 'hidden'}>
                 <TaskConsoleDiscussionWorkspace
                   key={detail.group.id}
                   group={detail.group}
-                  visible={!aiGitInitActive && discussionVisible}
+                  visible={!aiGitInitActive && !helpOpen && discussionVisible}
                   incomingReference={discussionReference}
                   onReferenceHandled={() => setDiscussionReference(undefined)}
                   onTransfer={(draft) => {
@@ -127,7 +174,9 @@ export function TaskConsolePage(): React.JSX.Element {
               </div>
 
               <div
-                className={discussionVisible ? 'hidden' : 'relative flex min-h-0 flex-1 flex-col'}
+                className={
+                  helpOpen || discussionVisible ? 'hidden' : 'relative flex min-h-0 flex-1 flex-col'
+                }
               >
                 {/* Pinned Tab 1: Master Console */}
                 <div
@@ -142,7 +191,10 @@ export function TaskConsolePage(): React.JSX.Element {
                     key={detail.group.id}
                     detail={detail}
                     visible={
-                      !aiGitInitActive && !discussionVisible && activeConsoleTabId === MASTER_TAB_ID
+                      !aiGitInitActive &&
+                      !helpOpen &&
+                      !discussionVisible &&
+                      activeConsoleTabId === MASTER_TAB_ID
                     }
                     incomingDiscussionDraft={discussionDraft}
                     onDiscussionDraftConsumed={(id) =>
@@ -168,16 +220,31 @@ export function TaskConsolePage(): React.JSX.Element {
                     detail={detail}
                     visible={
                       !aiGitInitActive &&
+                      !helpOpen &&
                       !discussionVisible &&
                       activeConsoleTabId === OVERVIEW_TAB_ID
                     }
                   />
                 </div>
 
+                {/* Pinned Tab 3: Per-collection Confirmation Ledger */}
+                <div
+                  className={
+                    activeConsoleTabId === DECISIONS_TAB_ID
+                      ? 'flex h-full min-h-0 flex-1 flex-col'
+                      : 'hidden'
+                  }
+                >
+                  <TaskConsoleDecisionLedger key={detail.group.id} detail={detail} />
+                </div>
+
                 {/* Dispatched Agent Task Tabs (each includes model switcher bar) */}
                 {openTasks.map((task) => {
                   const isVisible =
-                    !aiGitInitActive && !discussionVisible && activeConsoleTabId === task.tabId
+                    !aiGitInitActive &&
+                    !helpOpen &&
+                    !discussionVisible &&
+                    activeConsoleTabId === task.tabId
                   return (
                     <div
                       key={task.tabId}
@@ -185,6 +252,7 @@ export function TaskConsolePage(): React.JSX.Element {
                       className={isVisible ? 'flex h-full min-h-0 flex-1 flex-col' : 'hidden'}
                     >
                       <TaskConsoleTaskModelBar task={task} visible={isVisible} />
+                      <TaskConsoleChatHandoffBar detail={detail} task={task} />
 
                       {task.sessionId && task.surface === 'native-chat' ? (
                         <div
@@ -241,6 +309,19 @@ export function TaskConsolePage(): React.JSX.Element {
                     </div>
                   )
                 })}
+
+                {activeConsoleTabId !== MASTER_TAB_ID ? (
+                  <div className="shrink-0 px-4 pt-1">
+                    <TaskConsolePromptOverlay
+                      groupId={detail.group.id}
+                      excludeSessionId={
+                        openTasks.find((task) => task.tabId === activeConsoleTabId)?.sessionId ??
+                        undefined
+                      }
+                      compactOnly
+                    />
+                  </div>
+                ) : null}
               </div>
             </>
           )}

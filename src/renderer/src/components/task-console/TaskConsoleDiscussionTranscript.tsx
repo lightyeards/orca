@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { NativeChatUserBubble } from '@/components/native-chat/messages/rows/NativeChatUserBubble'
+import { TaskConsoleRichMarkdown } from './TaskConsoleRichMarkdown'
 import { useStructuredAgentSessionReportedModel } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { useStructuredAgentSessionRead } from '@/components/native-chat/session/structured/read/use-structured-agent-session-read'
 import { latestStructuredAgentSessionTurn } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
@@ -233,8 +233,8 @@ export function TaskConsoleDiscussionTranscript({
               <span className="font-medium text-foreground/80">{modelLabel}</span>
               <span>· {agent}</span>
             </div>
-            <div className="text-sm leading-6">
-              <NativeChatMarkdown content={text} renderImages={false} streaming={!completed} />
+            <div className="w-full min-w-0 text-sm leading-6">
+              <TaskConsoleRichMarkdown content={text} streaming={!completed} />
             </div>
             {shortened ? (
               <p className="text-xs text-muted-foreground">

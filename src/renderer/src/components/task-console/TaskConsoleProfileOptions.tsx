@@ -24,6 +24,7 @@ import {
   taskConsoleCredentialDraft,
   type TaskConsoleCredentialDraft
 } from './TaskConsoleCredentialSettings'
+import { TaskConsoleCollaborationSettings } from './TaskConsoleCollaborationSettings'
 
 export type PresetDraft = TaskConsoleCredentialDraft & {
   id: string | null
@@ -316,6 +317,8 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
           </Button>
         </div>
       </div>
+
+      <TaskConsoleCollaborationSettings />
 
       {/* Tier 3: Global fallback GLOBAL_AGENTS.md editor */}
       <div className="mt-5 border-t border-border pt-4 text-xs">

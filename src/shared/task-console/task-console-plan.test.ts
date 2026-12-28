@@ -219,4 +219,78 @@ describe('task-console plan confirmation and execution invariants', () => {
       'review'
     ])
   })
+
+  it('supports independent verifier reject-to-running loops, escalation, and verifier-backed acceptance', () => {
+    const draft = createTaskConsolePlan('plan-v', rows, 'verifier')
+    const confirmed = confirmTaskConsolePlan(
+      draft,
+      1,
+      [preset],
+      taskConsolePlanProfileSnapshots([preset])
+    )
+    expect(confirmed.acceptanceMode).toBe('verifier')
+    const started = transitionTaskConsolePlan(confirmed, 'build', { type: 'start' })
+    const running = transitionTaskConsolePlan(started, 'build', {
+      type: 'running',
+      taskId: 'tct_v1'
+    })
+    const awaiting = transitionTaskConsolePlan(running, 'build', {
+      type: 'settled',
+      taskId: 'tct_v1'
+    })
+    const checking = transitionTaskConsolePlan(awaiting, 'build', {
+      type: 'verify-start',
+      taskId: 'tct_v1',
+      maxRounds: 5,
+      verifierLabel: '@dsh · deepseek-v4.1-flash',
+      now: 100
+    })
+    expect(checking.records.build?.verifier).toMatchObject({
+      status: 'verifying',
+      rounds: 0,
+      maxRounds: 5
+    })
+    const rejected = transitionTaskConsolePlan(checking, 'build', {
+      type: 'verify-reject',
+      taskId: 'tct_v1',
+      reason: 'Missing validation',
+      escalate: false,
+      fixSendKey: 'fix-1',
+      baselineTurnId: 'turn-1',
+      now: 200
+    })
+    expect(rejected.records.build?.state).toBe('running')
+    expect(rejected.records.build?.verifier).toMatchObject({
+      status: 'rejected',
+      rounds: 1,
+      fixSendKey: 'fix-1'
+    })
+    const resettled = transitionTaskConsolePlan(rejected, 'build', {
+      type: 'settled',
+      taskId: 'tct_v1'
+    })
+    expect(resettled.records.build?.verifier?.fixSendKey).toBeUndefined()
+    const escalated = transitionTaskConsolePlan(resettled, 'build', {
+      type: 'verify-reject',
+      taskId: 'tct_v1',
+      reason: 'Needs business decision',
+      escalate: true,
+      now: 300
+    })
+    expect(escalated.records.build?.state).toBe('awaiting-acceptance')
+    expect(escalated.records.build?.verifier).toMatchObject({
+      status: 'escalated',
+      rounds: 2
+    })
+    const accepted = transitionTaskConsolePlan(escalated, 'build', {
+      type: 'accept',
+      taskId: 'tct_v1',
+      evidence: 'Verified after user confirmation',
+      artifact: { worktreeId: 'wt1', commit: '4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a' },
+      verifierLabel: '@dsh · deepseek-v4.1-flash',
+      now: 400
+    })
+    expect(accepted.records.build?.state).toBe('accepted')
+    expect(accepted.records.build?.verifier?.status).toBe('passed')
+  })
 })

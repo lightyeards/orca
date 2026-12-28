@@ -11,6 +11,7 @@ import {
   listTaskConsoleCCSwitchProviders,
   resolveTaskConsoleClaudeProviderConfig
 } from './task-console-cc-switch'
+import { listTaskConsoleCCSwitchEndpointGroups } from './task-console-cc-switch-endpoints'
 import {
   readGlobalPromptConfig,
   resolveTaskConsolePromptLayers,
@@ -30,6 +31,7 @@ export function openTaskConsoleStorage(baseDir: string) {
       ),
     listCCSwitchProviders: (agent: 'claude' | 'dsh' = 'claude') =>
       agent === 'dsh' ? listTaskConsoleDshProviders() : listTaskConsoleCCSwitchProviders(),
+    listCCSwitchEndpointGroups: () => listTaskConsoleCCSwitchEndpointGroups(),
     resolveDshSessionProvider: (sessionId: string, model?: string) => {
       const source = database.getSessionEnvOverrides(sessionId)?.[TASK_CONSOLE_DSH_CC_SWITCH_SOURCE]
       if (!source) {

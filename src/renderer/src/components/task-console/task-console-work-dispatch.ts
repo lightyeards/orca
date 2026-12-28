@@ -1,5 +1,10 @@
 import { agentSessionSendSubmission } from '../../../../shared/agent-session/agent-session-wire'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { buildTaskConsoleCollaborationContext } from '../../../../shared/task-console/task-console-mailbox'
+import {
+  resolveMaxCollaborationRounds,
+  resolveProfileQuotaTier
+} from '../../../../shared/task-console/task-console-quota'
 import {
   allocateNextAgentAlias,
   buildCrossAgentReferenceContext,
@@ -14,6 +19,8 @@ import type {
   TaskConsoleTask,
   UpdateTaskConsoleTaskPatch
 } from '../../../../shared/task-console/task-console-types'
+import { readTaskConsoleDecisions } from './task-console-decision-service'
+import { readTaskConsoleMailbox } from './task-console-mailbox-service'
 import { dispatchTaskConsoleReference } from './task-console-reference-session'
 import {
   createTaskConsoleSession,
@@ -145,10 +152,33 @@ export async function sendWork(
   if (send?.kind === 'already-sent') {
     return current
   }
-  const layers = await window.api.taskConsole.resolvePromptLayers({
-    worktreePath,
-    groupId: group.id,
-    profileId: profile?.id ?? null
+  const [layers, mailboxRead, decisionsRead] = await Promise.all([
+    window.api.taskConsole.resolvePromptLayers({
+      worktreePath,
+      groupId: group.id,
+      profileId: profile?.id ?? null
+    }),
+    readTaskConsoleMailbox(group.id).catch(() => ({
+      state: { messages: [], contracts: [] },
+      revision: 0
+    })),
+    readTaskConsoleDecisions(group.id).catch(() => ({
+      ledger: { items: [] },
+      revision: 0
+    }))
+  ])
+  const storeState = useTaskConsoleStore.getState()
+  const quota = resolveProfileQuotaTier(
+    profile,
+    storeState.routingConfig,
+    storeState.ccSwitchEndpointGroups
+  )
+  const collaborationContext = buildTaskConsoleCollaborationContext({
+    currentAlias: current.alias,
+    contracts: mailboxRead.state.contracts,
+    decisions: decisionsRead.ledger.items,
+    siblingTasks: tasks.filter((item) => !item.archived),
+    maxRounds: resolveMaxCollaborationRounds(quota.tier, storeState.routingConfig)
   })
   const directoryInstructions =
     '当前任务的工作目录是 Orca 分配的工作区目录。可按任务需要读取宿主允许访问的其他目录。' +
@@ -156,6 +186,7 @@ export async function sendWork(
   const text = [
     directoryInstructions,
     layers.composedSystemBlock,
+    collaborationContext,
     input.plan?.handoff,
     buildCrossAgentReferenceContext(referenced, false),
     `[当前任务]\n${input.prompt || '请结合附带图片完成任务。'}`

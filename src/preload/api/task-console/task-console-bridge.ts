@@ -13,6 +13,7 @@ export const taskConsoleApi: TaskConsolePreloadApi = {
   resolvePromptLayers: (args) => ipcRenderer.invoke('taskConsole:resolvePromptLayers', args),
   readAvatar: (reference) => ipcRenderer.invoke('taskConsole:readAvatar', reference),
   listCCSwitchProviders: (agent) => ipcRenderer.invoke('taskConsole:listCCSwitchProviders', agent),
+  listCCSwitchEndpointGroups: () => ipcRenderer.invoke('taskConsole:listCCSwitchEndpointGroups'),
   listCCSwitchCatalogModels: (providerId) =>
     ipcRenderer.invoke('taskConsole:listCCSwitchCatalogModels', providerId),
   listPlanProfiles: () => ipcRenderer.invoke('taskConsole:listPlanProfiles'),

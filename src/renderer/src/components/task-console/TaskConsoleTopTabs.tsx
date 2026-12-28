@@ -6,13 +6,18 @@ import {
   DropdownMenuContent,
   DropdownMenuItem
 } from '@/components/ui/dropdown-menu'
-import { Bot, LayoutDashboard, MessagesSquare, ChevronDown, X } from 'lucide-react'
+import { Bot, ClipboardCheck, LayoutDashboard, MessagesSquare, ChevronDown, X } from 'lucide-react'
 import type {
   TaskConsoleTask,
   TaskConsoleTaskStatus
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
-import { MASTER_TAB_ID, OVERVIEW_TAB_ID, useTaskConsoleStore } from './task-console-store'
+import {
+  DECISIONS_TAB_ID,
+  MASTER_TAB_ID,
+  OVERVIEW_TAB_ID,
+  useTaskConsoleStore
+} from './task-console-store'
 
 function statusDotClass(status: TaskConsoleTaskStatus): string {
   switch (status) {
@@ -47,9 +52,20 @@ export function TaskConsoleTopTabs({
 }): React.JSX.Element {
   const t = useTranslate()
   const profiles = useTaskConsoleStore((s) => s.profiles)
+  const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
+  const decisionCountsByGroup = useTaskConsoleStore((s) => s.decisionCountsByGroup)
+  const pendingPrompts = useTaskConsoleStore((s) => s.pendingPrompts)
+  const escalations = useTaskConsoleStore((s) => s.escalations)
   const selected = useTaskConsoleStore((s) => s.activeConsoleTabId)
+  const helpOpen = useTaskConsoleStore((s) => s.helpOpen)
   const closeTaskTab = useTaskConsoleStore((s) => s.closeTaskTab)
-  const active = discussionVisible ? null : selected
+  const active = discussionVisible || helpOpen ? null : selected
+  const decisionCount = activeGroupId ? (decisionCountsByGroup[activeGroupId] ?? 0) : 0
+  const hasMasterAttention = Boolean(
+    activeGroupId &&
+    (pendingPrompts.some((p) => p.groupId === activeGroupId) ||
+      escalations.some((e) => e.groupId === activeGroupId))
+  )
   const tabs = useRef<HTMLDivElement>(null)
   useEffect(() => {
     tabs.current
@@ -62,6 +78,8 @@ export function TaskConsoleTopTabs({
       label: t('settings.taskConsole.discussionWorkspace', 'Chat discussion'),
       Icon: MessagesSquare,
       pressed: discussionVisible,
+      badge: 0,
+      attention: false,
       choose: onDiscussion
     },
     {
@@ -69,6 +87,8 @@ export function TaskConsoleTopTabs({
       label: t('settings.taskConsole.workspaceMasterTab', 'Master console'),
       Icon: Bot,
       pressed: active === MASTER_TAB_ID,
+      badge: 0,
+      attention: hasMasterAttention,
       choose: () => onSelect(MASTER_TAB_ID)
     },
     {
@@ -76,7 +96,18 @@ export function TaskConsoleTopTabs({
       label: t('settings.taskConsole.overview.tab', 'Overview'),
       Icon: LayoutDashboard,
       pressed: active === OVERVIEW_TAB_ID,
+      badge: 0,
+      attention: false,
       choose: () => onSelect(OVERVIEW_TAB_ID)
+    },
+    {
+      id: 'decisions',
+      label: t('settings.taskConsole.decisions.tab', 'Confirmations'),
+      Icon: ClipboardCheck,
+      pressed: active === DECISIONS_TAB_ID,
+      badge: decisionCount,
+      attention: false,
+      choose: () => onSelect(DECISIONS_TAB_ID)
     }
   ]
   return (
@@ -85,7 +116,7 @@ export function TaskConsoleTopTabs({
       className="@container/nav flex h-10 min-w-0 shrink-0 items-center overflow-x-auto border-b bg-muted/20 px-2"
       aria-label={t('settings.taskConsole.discussionWorkspaceLabel', 'Project workspaces')}
     >
-      {pinned.map(({ id, label, Icon, pressed, choose }) => (
+      {pinned.map(({ id, label, Icon, pressed, badge, attention, choose }) => (
         <button
           key={id}
           type="button"
@@ -97,6 +128,14 @@ export function TaskConsoleTopTabs({
         >
           <Icon className="size-4" />
           <span className="@max-2xl/nav:sr-only">{label}</span>
+          {badge > 0 ? (
+            <span className="rounded-full bg-muted px-1.5 py-0.25 font-mono text-[10px] text-foreground">
+              {badge}
+            </span>
+          ) : null}
+          {attention ? (
+            <span className="size-2 shrink-0 rounded-full bg-status-warning animate-pulse" />
+          ) : null}
         </button>
       ))}
       <div

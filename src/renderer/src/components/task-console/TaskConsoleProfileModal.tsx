@@ -8,7 +8,18 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  resolveProfileQuotaOverride,
+  resolveProfileQuotaTier
+} from '../../../../shared/task-console/task-console-quota'
 import type { TaskConsoleAgentProfile } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleProfileEditor } from './TaskConsoleProfileEditor'
@@ -24,7 +35,13 @@ export function TaskConsoleProfileModal({
 }): React.JSX.Element {
   const t = useTranslate()
   const profiles = useTaskConsoleStore((state) => state.profiles)
+  const routingConfig = useTaskConsoleStore((state) => state.routingConfig)
+  const endpointGroups = useTaskConsoleStore((state) => state.ccSwitchEndpointGroups)
   const loadProfiles = useTaskConsoleStore((state) => state.loadProfiles)
+  const loadCCSwitchEndpointGroups = useTaskConsoleStore(
+    (state) => state.loadCCSwitchEndpointGroups
+  )
+  const saveRoutingConfig = useTaskConsoleStore((state) => state.saveRoutingConfig)
   const [editor, setEditor] = useState<{ profile?: TaskConsoleAgentProfile } | null>(null)
   const editorTrigger = useRef<HTMLButtonElement>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -32,8 +49,9 @@ export function TaskConsoleProfileModal({
   useEffect(() => {
     if (open) {
       void loadProfiles()
+      void loadCCSwitchEndpointGroups()
     }
-  }, [loadProfiles, open])
+  }, [loadCCSwitchEndpointGroups, loadProfiles, open])
 
   const openEditor = (trigger: HTMLButtonElement, profile?: TaskConsoleAgentProfile): void => {
     editorTrigger.current = trigger
@@ -91,40 +109,80 @@ export function TaskConsoleProfileModal({
         </div>
         {profiles.length > 0 ? (
           <ul className="divide-y divide-border rounded-md border border-border">
-            {profiles.map((profile) => (
-              <li
-                key={profile.id}
-                data-testid={`profile-row-${profile.handle}`}
-                className="flex items-center gap-2 px-3 py-2 text-sm"
-              >
-                <TaskConsoleAgentAvatar avatar={profile.avatar} />
-                <span className="min-w-0 flex-1 truncate">
-                  <span className="font-medium">@{profile.handle}</span> {profile.displayName}
-                </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {profile.defaultModel || profile.baseAgent}
-                </span>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-haspopup="dialog"
-                  aria-label={t('settings.taskConsole.editPreset', 'Edit Agent preset')}
-                  onClick={(event) => openEditor(event.currentTarget, profile)}
+            {profiles.map((profile) => {
+              const resolvedQuota = resolveProfileQuotaTier(profile, routingConfig, endpointGroups)
+              const quotaOverride = resolveProfileQuotaOverride(profile.id, routingConfig)
+              return (
+                <li
+                  key={profile.id}
+                  data-testid={`profile-row-${profile.handle}`}
+                  className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"
                 >
-                  <Pencil className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t('settings.taskConsole.deletePreset', 'Delete Agent preset')}
-                  onClick={() => void remove(profile)}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </li>
-            ))}
+                  <TaskConsoleAgentAvatar avatar={profile.avatar} />
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="font-medium">@{profile.handle}</span> {profile.displayName}
+                  </span>
+                  {resolvedQuota.tier === 'high' ? (
+                    <span className="rounded-full bg-status-success-background px-1.5 py-0.5 text-[10px] font-medium text-status-success">
+                      {t('settings.taskConsole.collab.highQuotaBadge', 'High-quota')}
+                    </span>
+                  ) : null}
+                  <span className="truncate text-xs text-muted-foreground">
+                    {profile.defaultModel || profile.baseAgent}
+                  </span>
+                  <Select
+                    value={quotaOverride}
+                    onValueChange={(value) => {
+                      const nextOverrides = { ...routingConfig.profileQuotaOverrides }
+                      if (value === 'high' || value === 'standard') {
+                        nextOverrides[profile.id] = value
+                      } else {
+                        delete nextOverrides[profile.id]
+                      }
+                      void saveRoutingConfig({ profileQuotaOverrides: nextOverrides })
+                    }}
+                  >
+                    <SelectTrigger
+                      size="xs"
+                      aria-label={t('settings.taskConsole.collab.profileQuota', 'Quota policy')}
+                      className="w-28 shrink-0"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper" align="end">
+                      <SelectItem value="inherit">
+                        {t('settings.taskConsole.collab.quotaInherit', 'Inherit endpoint')}
+                      </SelectItem>
+                      <SelectItem value="high">
+                        {t('settings.taskConsole.collab.quotaForceHigh', 'High-quota')}
+                      </SelectItem>
+                      <SelectItem value="standard">
+                        {t('settings.taskConsole.collab.quotaForceStandard', 'Standard')}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-haspopup="dialog"
+                    aria-label={t('settings.taskConsole.editPreset', 'Edit Agent preset')}
+                    onClick={(event) => openEditor(event.currentTarget, profile)}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t('settings.taskConsole.deletePreset', 'Delete Agent preset')}
+                    onClick={() => void remove(profile)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </li>
+              )
+            })}
           </ul>
         ) : null}
         {deleteError ? (

@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { ArrowUpRight, Forward, GitBranch, MessageSquare, X } from 'lucide-react'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
+import { TaskConsoleRichMarkdown } from './TaskConsoleRichMarkdown'
 import type {
   TaskConsoleMessage,
   TaskConsoleTask
@@ -136,13 +136,7 @@ export function TaskConsolePreviewDrawer({
             ) : null}
             {conclusion ? (
               view === 'markdown' ? (
-                <CommentMarkdown
-                  content={conclusion}
-                  variant="document"
-                  unknownHtmlAsText
-                  singleTildeStrikethrough={false}
-                  className="overflow-x-auto wrap-anywhere"
-                />
+                <TaskConsoleRichMarkdown content={conclusion} />
               ) : (
                 <pre className="font-mono text-xs wrap-anywhere whitespace-pre-wrap">
                   {conclusion}

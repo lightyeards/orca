@@ -97,6 +97,7 @@ export const TASK_CONSOLE_IPC_CHANNELS = [
   'taskConsole:listProfiles',
   'taskConsole:listPlanProfiles',
   'taskConsole:listCCSwitchProviders',
+  'taskConsole:listCCSwitchEndpointGroups',
   'taskConsole:listCCSwitchCatalogModels',
   'taskConsole:readAvatar',
   'taskConsole:createProfile',

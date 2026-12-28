@@ -50,7 +50,7 @@ export type TaskConsoleDistillation = {
   redacted: boolean
 }
 
-const DISTILL_DEADLINE_MS = 180_000
+const DISTILL_DEADLINE_MS = 600_000
 const modelTimedOut = () => new Error('Distillation timed out. The target model was not called.')
 
 const modelExpired = () =>

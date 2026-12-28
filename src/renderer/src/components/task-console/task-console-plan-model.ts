@@ -88,7 +88,7 @@ export async function generateTaskConsolePlan(
     if (submission?.dispatchState === 'rejected') {
       throw new Error(submission.reason || '规划模型拒绝了请求。')
     }
-    const deadline = Date.now() + 180_000
+    const deadline = Date.now() + 600_000
     while (Date.now() < deadline) {
       const page = await readTaskConsoleHistory(sessionId)
       const turn = page.latestTurn ?? latestStructuredAgentSessionTurn(page.items)
@@ -99,7 +99,11 @@ export async function generateTaskConsolePlan(
         const rows = parseTaskConsolePlanOutput(
           currentStructuredAgentSessionAnswer(page.items, [], undefined, false, page.fence)
         )
-        return createTaskConsolePlan(createNonSecureContextUuid(), rows)
+        return createTaskConsolePlan(
+          createNonSecureContextUuid(),
+          rows,
+          settings.planDefaultAcceptanceMode
+        )
       }
       await new Promise((resolve) => setTimeout(resolve, 750))
     }

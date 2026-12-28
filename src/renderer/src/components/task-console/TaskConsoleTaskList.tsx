@@ -8,7 +8,8 @@ import {
   ChevronRight,
   Ellipsis,
   Eye,
-  Forward
+  Forward,
+  Square
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,6 +38,10 @@ import {
   DialogFooter
 } from '@/components/ui/dialog'
 import { deleteArchivedTask, setTaskConsoleTaskArchived } from './task-console-task-actions'
+import {
+  stopTaskConsoleSessionTurn,
+  useTaskConsoleStallWatchdogStore
+} from './task-console-stall-watchdog'
 import { useTaskConsoleStore } from './task-console-store'
 
 export function TaskConsoleTaskList({
@@ -59,9 +64,25 @@ export function TaskConsoleTaskList({
   const t = useTranslate()
   const [expanded, setExpanded] = useState(false)
   const modelSwitchTaskIds = useTaskConsoleStore((state) => state.modelSwitchTaskIds)
+  const stalledSessionIds = useTaskConsoleStallWatchdogStore((state) => state.stalledSessionIds)
   const [pendingTaskIds, setPendingTaskIds] = useState<string[]>([])
+  const [stoppingTaskIds, setStoppingTaskIds] = useState<string[]>([])
   const [deleting, setDeleting] = useState<TaskConsoleTask | null>(null)
   const [archiveError, setArchiveError] = useState<string | null>(null)
+
+  const stopTask = async (task: TaskConsoleTask): Promise<void> => {
+    if (!task.sessionId || stoppingTaskIds.includes(task.id)) {
+      return
+    }
+    setArchiveError(null)
+    setStoppingTaskIds((ids) => [...ids, task.id])
+    try {
+      await stopTaskConsoleSessionTurn(task.sessionId)
+    } catch (error) {
+      setArchiveError(error instanceof Error ? error.message : String(error))
+    }
+    setStoppingTaskIds((ids) => ids.filter((id) => id !== task.id))
+  }
 
   const changeArchive = async (task: TaskConsoleTask, archived: boolean): Promise<void> => {
     setArchiveError(null)
@@ -95,6 +116,11 @@ export function TaskConsoleTaskList({
   const renderTask = (task: TaskConsoleTask): React.JSX.Element => {
     const profile = profiles.find((p) => p.id === task.profileId)
     const running = task.status !== 'completed' && task.status !== 'error'
+    const isStalled = Boolean(
+      task.status === 'running' && task.sessionId && stalledSessionIds[task.sessionId] !== undefined
+    )
+    const canStop = task.status === 'running' && Boolean(task.sessionId)
+    const stopping = stoppingTaskIds.includes(task.id)
     const canArchive = !running && !modelSwitchTaskIds.includes(task.id)
     return (
       <div
@@ -109,8 +135,33 @@ export function TaskConsoleTaskList({
             ) : null}
             <span className="truncate font-mono font-semibold text-primary">@{task.alias}</span>
             <TaskConsoleStatusBadge status={task.status} />
+            {isStalled ? (
+              <span
+                data-testid={`task-console-stalled-badge-${task.alias}`}
+                className="rounded-md bg-status-warning-background px-1.5 py-0.5 text-[10px] font-medium text-status-warning-text"
+              >
+                {t('settings.taskConsole.dock.stalledBadge', 'Stalled')}
+              </span>
+            ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {canStop ? (
+              <button
+                data-testid={`task-console-stop-btn-${task.alias}`}
+                type="button"
+                disabled={stopping}
+                title={t('settings.taskConsole.dock.stopTask', 'Stop current turn')}
+                onClick={() => void stopTask(task)}
+                className="flex items-center gap-0.5 rounded border border-destructive/40 px-1.5 py-0.5 text-[11px] text-destructive hover:bg-destructive/10 disabled:opacity-40"
+              >
+                <Square className="size-2.5" />
+                <span>
+                  {stopping
+                    ? t('settings.taskConsole.dock.stopping', 'Stopping…')
+                    : t('settings.taskConsole.overview.stop', 'Stop')}
+                </span>
+              </button>
+            ) : null}
             <button
               data-testid={`task-console-preview-btn-${task.alias}`}
               type="button"

@@ -20,7 +20,7 @@ import {
   sendTaskConsoleTurn
 } from './task-console-session-runtime'
 
-const OVERVIEW_DEADLINE_MS = 180_000
+const OVERVIEW_DEADLINE_MS = 600_000
 const POLL_INTERVAL_MS = 750
 
 function waitPoll(signal?: AbortSignal): Promise<void> {
@@ -159,7 +159,7 @@ export async function generateTaskConsoleOverview(input: {
       }
       await waitPoll(signal)
     }
-    throw new Error('AI 归纳超时（超过 3 分钟），请改用更快的模型（如 Flash / low 推理）重试。')
+    throw new Error('AI 归纳超时（超过 10 分钟），请改用更快的模型（如 Flash / low 推理）重试。')
   } finally {
     await closeStructuredAgentSession(LOCAL_RUNTIME_TARGET, sessionId).catch(() => {})
   }

@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   AgentSessionAttachResult,
+  AgentSessionCancelResult,
   AgentSessionHistoryPage,
   AgentSessionHistoryResult,
   AgentSessionMutationResult,
@@ -204,6 +205,15 @@ export function assertTaskConsoleFollowupSession(task: TaskConsoleTask): void {
   ) {
     throw new Error(`@${task.alias} 的模型正在切换或会话已变更，请重试。`)
   }
+}
+
+export async function cancelTaskConsoleTurn(sessionId: string, turnId?: string): Promise<boolean> {
+  const result = await mutateTaskConsoleSession<AgentSessionCancelResult>(
+    sessionId,
+    'agentSession.cancel',
+    turnId ? { turnId } : {}
+  )
+  return result.cancelled
 }
 
 export async function sendTaskConsoleFollowup(

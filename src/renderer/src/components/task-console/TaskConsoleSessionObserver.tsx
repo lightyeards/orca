@@ -11,6 +11,12 @@ import {
   taskConsoleSettledTurnUpdates
 } from './task-console-execution-time'
 import { LOCAL_RUNTIME_TARGET } from './task-console-session-runtime'
+import { distillTaskConsoleDecisions } from './task-console-decision-service'
+import { processTaskMailboxTurn } from './task-console-mailbox-service'
+import {
+  clearTaskConsoleSessionActivity,
+  recordTaskConsoleSessionActivity
+} from './task-console-stall-watchdog'
 import { useTaskConsoleStore } from './task-console-store'
 import { useTaskConsoleExecutionHistory } from './use-task-console-execution-history'
 import {
@@ -41,12 +47,14 @@ export function TaskConsoleSessionObserver({
     showsReplyText: showMasterReplyText
   })
   const pendingMasterWrites = useRef(new Set<string>())
+  const distilledHandoffTurns = useRef(new Set<string>())
   useTaskConsoleExecutionHistory(taskId, sessionId, readCurrent && state.hasOlder)
 
   useEffect(() => {
     const store = useTaskConsoleStore.getState()
     return () => {
       store.replaceSessionPrompts(sessionId, [])
+      clearTaskConsoleSessionActivity(sessionId)
       if (taskId) {
         setTaskConsoleRunningStart(sessionId)
       }
@@ -55,6 +63,7 @@ export function TaskConsoleSessionObserver({
 
   useEffect(() => {
     if (!readCurrent) {
+      clearTaskConsoleSessionActivity(sessionId)
       if (taskId) {
         setTaskConsoleRunningStart(sessionId)
       }
@@ -94,6 +103,15 @@ export function TaskConsoleSessionObserver({
       state.latestTurn === undefined
         ? latestStructuredAgentSessionTurn(state.items)
         : state.latestTurn
+    const tailItem = state.items.at(-1)
+    const activityFingerprint = [
+      state.items.length,
+      tailItem?.itemId ?? '',
+      tailItem?.revision ?? 0,
+      tailItem?.observedAt ?? 0,
+      latestTurn?.itemId ?? '',
+      state.activity?.text ?? ''
+    ].join('|')
     if (!taskId) {
       const savedIds = new Set(store.detail?.messages.map((message) => message.id))
       const replies = projectTaskConsoleMasterReplies(
@@ -111,6 +129,18 @@ export function TaskConsoleSessionObserver({
         masterWorking,
         state.activity?.text
       )
+      if (masterWorking) {
+        recordTaskConsoleSessionActivity({
+          sessionId,
+          groupId,
+          taskId: null,
+          alias: 'master',
+          fingerprint: activityFingerprint,
+          lastStepSummary: state.activity?.text || thinking?.livePreview || null
+        })
+      } else {
+        clearTaskConsoleSessionActivity(sessionId)
+      }
       onMasterActivity?.({
         sessionId,
         replies: replies.map(({ message }) => message),
@@ -165,6 +195,18 @@ export function TaskConsoleSessionObserver({
       state.fence
     )
     const working = state.working ?? projection.status === 'working'
+    if (working && prompts.length === 0) {
+      recordTaskConsoleSessionActivity({
+        sessionId,
+        groupId,
+        taskId,
+        alias,
+        fingerprint: activityFingerprint,
+        lastStepSummary: state.activity?.text ?? null
+      })
+    } else {
+      clearTaskConsoleSessionActivity(sessionId)
+    }
     const outcome =
       state.latestTurn?.turn.state === 'running'
         ? null
@@ -184,6 +226,35 @@ export function TaskConsoleSessionObserver({
         ? currentStructuredAgentSessionAnswer(state.items, [], undefined, false, state.fence) ||
           task.lastSummary
         : task.lastSummary
+    if (status === 'completed' && !working && latestTurn && summary) {
+      void processTaskMailboxTurn({
+        groupId,
+        task,
+        sessionId,
+        turnId: latestTurn.itemId,
+        assistantText: summary
+      }).catch(() => {})
+    }
+    const activeHandoff = store.chatHandoff
+    if (
+      status === 'completed' &&
+      !working &&
+      latestTurn &&
+      activeHandoff &&
+      activeHandoff.groupId === groupId &&
+      activeHandoff.taskId === taskId &&
+      (latestTurn.turn.completedAt ?? latestTurn.observedAt) >= activeHandoff.startedAt
+    ) {
+      const turnKey = `${sessionId}:${latestTurn.itemId}`
+      if (!distilledHandoffTurns.current.has(turnKey) && store.detail) {
+        distilledHandoffTurns.current.add(turnKey)
+        const currentDetail = store.detail
+        void distillTaskConsoleDecisions({
+          detail: currentDetail,
+          focusTaskId: taskId
+        }).catch(() => {})
+      }
+    }
     if (
       task.taskKind === 'integration' &&
       latestTurn?.turn.state !== 'running' &&

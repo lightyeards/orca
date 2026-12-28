@@ -108,6 +108,7 @@ export function registerTaskConsoleHandlers(
   ipc.handle('taskConsole:listCCSwitchProviders', (_event, agent?: 'claude' | 'dsh') =>
     storage('listCCSwitchProviders', agent)
   )
+  ipc.handle('taskConsole:listCCSwitchEndpointGroups', () => storage('listCCSwitchEndpointGroups'))
   ipc.handle('taskConsole:listCCSwitchCatalogModels', async (_event, providerId: unknown) =>
     (await storage('isCCSwitchOpenCodeGo', providerId)) ? listTaskConsoleOpenCodeGoModels() : []
   )

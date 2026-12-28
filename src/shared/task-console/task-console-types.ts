@@ -22,6 +22,23 @@ export type TaskConsoleCCSwitchProvider = {
   modelEfforts?: Record<string, string[]>
 }
 
+export type TaskConsoleCCSwitchEndpointChannel = {
+  appType: string
+  providerId: string
+  providerName: string
+  endpoint: string
+}
+
+export type TaskConsoleCCSwitchEndpointGroup = {
+  endpointHost: string
+  providerNames: string[]
+  channels: TaskConsoleCCSwitchEndpointChannel[]
+}
+
+export type TaskConsoleQuotaTier = 'high' | 'standard'
+export type TaskConsoleQuotaOverride = 'inherit' | TaskConsoleQuotaTier
+export type TaskConsolePlanAcceptanceMode = 'verifier' | 'manual'
+
 export type TaskConsolePermissionMode = 'default' | 'auto' | 'full'
 
 /**
@@ -134,7 +151,13 @@ export type TaskConsoleTask = {
 }
 
 export type TaskConsoleMessageSenderKind = 'user' | 'master' | 'agent' | 'system'
-export type TaskConsoleActivityKind = 'dispatch' | 'followup' | 'routing'
+export type TaskConsoleActivityKind =
+  | 'dispatch'
+  | 'followup'
+  | 'routing'
+  | 'verifier'
+  | 'escalation'
+  | 'mailbox'
 
 export type TaskConsoleMessage = {
   id: string
@@ -358,6 +381,22 @@ export type TaskConsoleRoutingConfig = {
   aiGitInitAgent?: string | null
   /** Optional explicit model override for AI Git initialization (null follows preset/provider default). */
   aiGitInitModel?: string | null
+  /** Normalized endpoint hostnames (e.g. `opencode.ai`) treated as high-quota channels. */
+  highQuotaEndpoints?: string[]
+  /** Optional per-profile quota override (`high` | `standard`); omitted profiles inherit from endpoint. */
+  profileQuotaOverrides?: Record<string, TaskConsoleQuotaTier>
+  /** Profile id (or `agent:<name>`) assigned to independent @plan Verifier auto-acceptance. */
+  verifierProfileId?: string | null
+  /** Profile id (or `agent:<name>`) assigned to distilling decisions into the Confirmation Ledger. */
+  decisionSummarizerProfileId?: string | null
+  /** Default acceptance mode for new @plan workflows. */
+  planDefaultAcceptanceMode?: TaskConsolePlanAcceptanceMode
+  /** Max automated collaboration / verifier fix rounds for high-quota models (1-10, default 5). */
+  highQuotaMaxRounds?: number
+  /** Max automated collaboration / verifier fix rounds for standard-quota models (0-5, default 1). */
+  standardMaxRounds?: number
+  /** Silent-stall watchdog threshold in seconds (60-1800, default 180). */
+  stallThresholdSec?: number
   planConcurrency?: number
   /** Agent/profile handle for @suggest (e.g. flagship profile or 'master' to follow group master) */
   suggestAgent: string
@@ -371,7 +410,7 @@ export type TaskConsoleRoutingConfig = {
 
 export type TaskConsoleWorkflowKey = {
   groupId: string
-  kind: 'plan' | 'flagship' | 'discussion' | 'overview'
+  kind: 'plan' | 'flagship' | 'discussion' | 'overview' | 'decisions' | 'mailbox'
 }
 export type TaskConsoleWorkflowRecord = { revision: number; value: unknown }
 export type SaveTaskConsoleWorkflow = TaskConsoleWorkflowKey & {

@@ -4049,6 +4049,12 @@
       "discussionStarter": "Discuss freely. Switch models without carrying over the transcript, or use @distill with a question to review relevant history first.",
       "masterChat": {
         "working": "Master agent is working…"
+      },
+      "taskMode": {
+        "check": "Bug check",
+        "checkAuto": "Bug check · Auto",
+        "label": "Task mode",
+        "work": "Edit code"
       }
     },
     "uninstall": {

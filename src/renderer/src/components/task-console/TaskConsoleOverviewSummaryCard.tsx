@@ -2,6 +2,7 @@ import type React from 'react'
 import { AlertTriangle, CheckCircle2, ListChecks, Loader, Sparkles } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { TaskConsoleOverviewBranch } from './TaskConsoleOverviewBranch'
+import { TaskConsoleRichMarkdown } from './TaskConsoleRichMarkdown'
 import type { TaskConsoleOverviewSnapshot } from './task-console-overview-board'
 
 export function TaskConsoleOverviewSummaryCard({
@@ -87,9 +88,7 @@ export function TaskConsoleOverviewSummaryCard({
           <>
             <li>
               <div className="w-full rounded-xl border bg-card p-3 text-xs wrap-anywhere shadow-xs">
-                <p className="font-semibold whitespace-pre-wrap">
-                  {snapshot.rawMarkdown || snapshot.headline}
-                </p>
+                <TaskConsoleRichMarkdown content={snapshot.rawMarkdown || snapshot.headline} />
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {snapshot.modelLabel} · {formattedTime} ·{' '}
                   {t('settings.taskConsole.overview.activeTasks', 'Active tasks')}{' '}

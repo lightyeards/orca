@@ -28,6 +28,7 @@ import {
   observeTaskConsolePlanLaunch,
   observeTaskConsolePlanCompletion
 } from './task-console-plan-observation'
+import { isPlanRowVerifying, runTaskConsolePlanVerifier } from './task-console-plan-verifier'
 import { useTaskConsoleStore } from './task-console-store'
 
 const pumping = new Map<string, Promise<TaskConsolePlan[]>>()
@@ -175,7 +176,11 @@ async function planObservations(
           observations.set(key, event)
         }
       } else if (record.state === 'running' && task) {
-        const event = await observeTaskConsolePlanCompletion(task, record.attempt).catch(() => null)
+        const event = await observeTaskConsolePlanCompletion(
+          task,
+          record.attempt,
+          record.verifier
+        ).catch(() => null)
         if (event) {
           observations.set(key, event)
         }
@@ -187,12 +192,13 @@ async function planObservations(
 
 export function pumpTaskConsolePlans(
   group: TaskConsoleGroup,
-  afterCurrent = false
+  afterCurrent = false,
+  onPlansUpdated?: (plans: TaskConsolePlan[]) => void
 ): Promise<TaskConsolePlan[]> {
   const previous = pumping.get(group.id)
   if (previous) {
     return afterCurrent
-      ? previous.catch(() => []).then(() => pumpTaskConsolePlans(group))
+      ? previous.catch(() => []).then(() => pumpTaskConsolePlans(group, false, onPlansUpdated))
       : previous
   }
   const run = (async () => {
@@ -239,6 +245,39 @@ export function pumpTaskConsolePlans(
     })
     for (const { plan, row } of claims) {
       launch(group, plan, row, tasks)
+    }
+    for (const plan of plans) {
+      if (plan.acceptanceMode !== 'verifier' || !plan.confirmed) {
+        continue
+      }
+      for (const row of plan.confirmed.rows) {
+        const record = plan.records[row.id]
+        if (
+          record?.state !== 'awaiting-acceptance' ||
+          record.verifier?.status === 'verifying' ||
+          record.verifier?.status === 'escalated' ||
+          isPlanRowVerifying(group.id, plan.id, row.id)
+        ) {
+          continue
+        }
+        const task = tasks.find((candidate) => candidate.id === record.taskId)
+        if (!task) {
+          continue
+        }
+        void runTaskConsolePlanVerifier({
+          group,
+          plan,
+          row,
+          task,
+          onPlansUpdated: (nextPlans) => onPlansUpdated?.(nextPlans),
+          onPumpAfterAccept: () => {
+            void pumpTaskConsolePlans(group, true, onPlansUpdated).then(
+              (refreshed) => onPlansUpdated?.(refreshed),
+              reportTaskConsolePlanError
+            )
+          }
+        })
+      }
     }
     return plans
   })().finally(() => {

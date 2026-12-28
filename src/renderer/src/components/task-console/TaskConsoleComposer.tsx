@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -7,7 +8,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
-import { X } from 'lucide-react'
+import { HelpCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,8 +29,7 @@ import { DEFAULT_CONSOLE_AGENTS, dispatchTaskConsoleMessage } from './task-conso
 import { TaskConsoleMentionMenu } from './TaskConsoleMentionMenu'
 import {
   TaskConsoleComposerAttachments,
-  TaskConsoleComposerFooter,
-  TaskConsoleTaskModeToggle
+  TaskConsoleComposerFooter
 } from './TaskConsoleComposerControls'
 import { TaskConsoleComposerEnvSection } from './TaskConsoleProjectEnvBanner'
 import { useTaskConsoleStore } from './task-console-store'
@@ -80,12 +80,25 @@ export function TaskConsoleComposer({
 }): React.JSX.Element {
   const t = useTranslate()
   const profiles = useTaskConsoleStore((state) => state.profiles)
+  const openHelp = useTaskConsoleStore((state) => state.openHelp)
+  const helpComposerDraft = useTaskConsoleStore((state) => state.helpComposerDraft)
+  const clearHelpComposerDraft = useTaskConsoleStore((state) => state.clearHelpComposerDraft)
+  const [consumedHelpDraftId, setConsumedHelpDraftId] = useState('')
+  if (!discussion && helpComposerDraft && consumedHelpDraftId !== helpComposerDraft.id) {
+    setConsumedHelpDraftId(helpComposerDraft.id)
+    setInput(helpComposerDraft.text)
+  }
+  useEffect(() => {
+    if (helpComposerDraft && helpComposerDraft.id === consumedHelpDraftId) {
+      clearHelpComposerDraft(consumedHelpDraftId)
+      requestAnimationFrame(() => textareaRef.current?.focus())
+    }
+  }, [clearHelpComposerDraft, consumedHelpDraftId, helpComposerDraft, textareaRef])
   const [sending, setSending] = useState(false)
   const inFlight = useRef(false)
   const [sendError, setSendError] = useState('')
   const [caret, setCaret] = useState<number | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
-  const [manualTaskMode, setManualTaskMode] = useState<'work' | 'check' | null>(null)
   const [preflightPending, setPreflightPending] = useState<{
     rawInput: string
     attachments: TaskConsoleAttachment[]
@@ -109,8 +122,7 @@ export function TaskConsoleComposer({
     (parsedPreview.kind === 'spawn' || parsedPreview.kind === 'route_auto') &&
     isReadOnlyCheckIntent(parsedPreview.prompt)
   )
-  const effectiveTaskMode: 'work' | 'check' =
-    manualTaskMode ?? (autoCheckDetected ? 'check' : 'work')
+  const effectiveTaskMode: 'work' | 'check' = autoCheckDetected ? 'check' : 'work'
 
   const mentionMatch =
     discussion || caret === null
@@ -331,13 +343,16 @@ export function TaskConsoleComposer({
                 {t('settings.taskConsole.composer.exitDiscussion', 'Back to master chat')}
               </Button>
             ) : (
-              <TaskConsoleTaskModeToggle
-                effectiveMode={effectiveTaskMode}
-                isAutoCheck={manualTaskMode === null && autoCheckDetected}
-                disabled={sending}
-                onSelectWork={() => setManualTaskMode('work')}
-                onToggleCheck={() => setManualTaskMode(manualTaskMode === 'check' ? null : 'check')}
-              />
+              <button
+                type="button"
+                data-testid="task-console-help-trigger"
+                onClick={() => openHelp()}
+                title={t('settings.taskConsole.help.open', 'User guide')}
+                aria-label={t('settings.taskConsole.help.open', 'User guide')}
+                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/45 transition-colors hover:bg-accent/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <HelpCircle className="size-3.5" aria-hidden />
+              </button>
             )}
           </div>
 

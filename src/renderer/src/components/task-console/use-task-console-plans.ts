@@ -15,11 +15,19 @@ export function useTaskConsolePlans(group: TaskConsoleGroup, tasks: readonly Tas
     [tasks]
   )
   const recovering = plans.some((plan) =>
-    Object.values(plan.records).some(({ state }) => state === 'starting' || state === 'running')
+    Object.values(plan.records).some(
+      ({ state, verifier }) =>
+        state === 'starting' || state === 'running' || verifier?.status === 'verifying'
+    )
   )
   const refresh = useEffectEvent((): void => {
     const requested = ++generation.current
-    void pumpTaskConsolePlans(group).then(
+    const onUpdated = (next: TaskConsolePlan[]): void => {
+      if (requested === generation.current) {
+        setPlans(next)
+      }
+    }
+    void pumpTaskConsolePlans(group, false, onUpdated).then(
       (next) => {
         if (requested === generation.current) {
           setPlans(next)
@@ -54,7 +62,12 @@ export function useTaskConsolePlans(group: TaskConsoleGroup, tasks: readonly Tas
     updatePlans(next: TaskConsolePlan[]): void {
       const requested = ++generation.current
       setPlans(next)
-      void pumpTaskConsolePlans(group, true).then((result) => {
+      const onUpdated = (updated: TaskConsolePlan[]): void => {
+        if (requested === generation.current) {
+          setPlans(updated)
+        }
+      }
+      void pumpTaskConsolePlans(group, true, onUpdated).then((result) => {
         if (requested === generation.current) {
           setPlans(result)
         }

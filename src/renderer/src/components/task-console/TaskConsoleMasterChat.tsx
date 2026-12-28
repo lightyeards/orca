@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
-import { ClipboardList } from 'lucide-react'
+import { BookOpen, ClipboardList } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -9,7 +9,9 @@ import type {
   TaskConsoleProjectEnvStatus
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsoleComposer } from './TaskConsoleComposer'
+import { TaskConsoleContractsDrawer } from './TaskConsoleContractsDrawer'
 import { TaskConsolePlanDialog } from './TaskConsolePlanDialog'
+import { readTaskConsoleMailbox } from './task-console-mailbox-service'
 import { discussTaskConsoleSuggestion } from './task-console-suggestions'
 import { updateTaskConsolePlans } from './task-console-plan-persistence'
 import { useTaskConsolePlans } from './use-task-console-plans'
@@ -42,6 +44,26 @@ function readFileAsDataUrl(file: File): Promise<string> {
 type SuggestionDraft = { input: string; attachments: TaskConsoleAttachment[] }
 const EMPTY_SUGGESTION_DRAFT: SuggestionDraft = { input: '', attachments: [] }
 
+function buildFailedEnvStatus(
+  repoId: string,
+  repoPath: string,
+  baseBranch: string,
+  reason: unknown
+): TaskConsoleProjectEnvStatus {
+  return {
+    repoId,
+    repoPath,
+    gitAvailable: true,
+    isGitRepo: false,
+    hasInitialCommit: false,
+    branch: baseBranch || '',
+    repoKind: baseBranch ? 'git' : 'folder',
+    worktreeReady: false,
+    issues: ['check-failed'],
+    detail: reason instanceof Error ? reason.message : String(reason)
+  }
+}
+
 export function TaskConsoleMasterChat({
   filterHost,
   detail,
@@ -65,10 +87,12 @@ export function TaskConsoleMasterChat({
   const closeTaskPreview = useTaskConsoleStore((s) => s.closeTaskPreview)
   const openAiGitInit = useTaskConsoleStore((s) => s.openAiGitInit)
   const projectEnvRevision = useTaskConsoleStore((s) => s.projectEnvRevision)
+  const contractCount = useTaskConsoleStore((s) => s.contractCountsByGroup[detail.group.id] ?? 0)
   const [input, setInput] = useState('')
   const [suggestionDrafts, setSuggestionDrafts] = useState<Record<string, SuggestionDraft>>({})
   const [selectedSuggestionId, setSelectedSuggestionId] = useState<string | null>(null)
   const [planOpen, setPlanOpen] = useState(false)
+  const [contractsOpen, setContractsOpen] = useState(false)
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<TaskConsoleAttachment[]>([])
   const [masterActivity, setMasterActivity] = useState<TaskConsoleMasterActivity | null>(null)
@@ -78,19 +102,6 @@ export function TaskConsoleMasterChat({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   const { group, tasks, messages } = detail
-
-  const buildFailedEnvStatus = (reason: unknown): TaskConsoleProjectEnvStatus => ({
-    repoId: group.repoId,
-    repoPath: group.repoPath,
-    gitAvailable: true,
-    isGitRepo: false,
-    hasInitialCommit: false,
-    branch: group.baseBranch || '',
-    repoKind: group.baseBranch ? 'git' : 'folder',
-    worktreeReady: false,
-    issues: ['check-failed'],
-    detail: reason instanceof Error ? reason.message : String(reason)
-  })
 
   const inspectGroupEnv = async (): Promise<TaskConsoleProjectEnvStatus | null> => {
     const api = window.api?.taskConsole
@@ -108,7 +119,7 @@ export function TaskConsoleMasterChat({
       setEnvStatus(status)
       return status
     } catch (reason) {
-      const failed = buildFailedEnvStatus(reason)
+      const failed = buildFailedEnvStatus(group.repoId, group.repoPath, group.baseBranch, reason)
       setEnvStatus(failed)
       return failed
     }
@@ -131,24 +142,17 @@ export function TaskConsoleMasterChat({
       })
       .catch((reason) => {
         if (active) {
-          setEnvStatus({
-            repoId: group.repoId,
-            repoPath: group.repoPath,
-            gitAvailable: true,
-            isGitRepo: false,
-            hasInitialCommit: false,
-            branch: group.baseBranch || '',
-            repoKind: group.baseBranch ? 'git' : 'folder',
-            worktreeReady: false,
-            issues: ['check-failed'],
-            detail: reason instanceof Error ? reason.message : String(reason)
-          })
+          setEnvStatus(buildFailedEnvStatus(group.repoId, group.repoPath, group.baseBranch, reason))
         }
       })
     return () => {
       active = false
     }
   }, [group.baseBranch, group.id, group.repoId, group.repoPath, projectEnvRevision])
+
+  useEffect(() => {
+    void readTaskConsoleMailbox(group.id).catch(() => {})
+  }, [group.id])
 
   const setupGroupEnv = async (): Promise<boolean> => {
     const api = window.api?.taskConsole
@@ -343,6 +347,27 @@ export function TaskConsoleMasterChat({
                     : t('settings.taskConsole.workflowPlanList', 'Plans')}
                 </span>
               </Button>
+              <Button
+                variant={contractsOpen ? 'secondary' : 'outline'}
+                size="sm"
+                data-testid="task-console-contracts-btn"
+                title={t('settings.taskConsole.contracts.button', 'Shared contracts')}
+                onClick={() => {
+                  if (!contractsOpen) {
+                    closeTaskPreview()
+                  }
+                  setContractsOpen((prev) => !prev)
+                }}
+              >
+                <BookOpen className="size-4" />
+                <span className="@max-[8rem]/actions:sr-only">
+                  {contractCount > 0
+                    ? t('settings.taskConsole.contracts.buttonWithCount', 'Contracts ({{total}})', {
+                        total: contractCount
+                      })
+                    : t('settings.taskConsole.contracts.button', 'Shared contracts')}
+                </span>
+              </Button>
               {group.baseBranch ? (
                 <TaskConsoleMergeDialog
                   groupId={group.id}
@@ -411,14 +436,15 @@ export function TaskConsoleMasterChat({
             onSetupEnv={setupGroupEnv}
             onAiSetupEnv={() => {
               setEnvError(null)
+              const repoName =
+                group.repoPath
+                  .replace(/[\\/]+$/, '')
+                  .split(/[\\/]/)
+                  .at(-1) || group.title
               openAiGitInit({
                 repoId: group.repoId,
                 repoPath: group.repoPath,
-                repoName:
-                  group.repoPath
-                    .replace(/[\\/]+$/, '')
-                    .split(/[\\/]/)
-                    .at(-1) || group.title,
+                repoName,
                 worktreeId: group.workspaceId,
                 groupId: group.id,
                 isGitRepo: Boolean(envStatus?.isGitRepo),
@@ -454,6 +480,13 @@ export function TaskConsoleMasterChat({
           onReferenceInComposer={insertReferenceInComposer}
           onReferenceToDiscussion={onReferenceToDiscussion}
         />
+        {!previewTask ? (
+          <TaskConsoleContractsDrawer
+            groupId={group.id}
+            open={contractsOpen}
+            onClose={() => setContractsOpen(false)}
+          />
+        ) : null}
       </div>
       <TaskConsolePlanDialog
         group={group}

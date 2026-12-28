@@ -1,6 +1,7 @@
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { TaskConsolePendingPrompt } from '../../../../shared/task-console/task-console-types'
 import { dispatchTaskConsoleMessage } from './task-console-dispatcher'
+import { recordConfirmedPromptDecision } from './task-console-decision-service'
 import { mutateTaskConsoleSession } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
 
@@ -52,5 +53,8 @@ export async function submitMirroredPromptAnswer(
     fields,
     `agentSession.respondTo:${prompt.kind}`
   )
+  if (prompt.kind === 'question') {
+    void recordConfirmedPromptDecision(prompt, response)
+  }
   store.removePendingPrompt(prompt.id)
 }

@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ChevronRight,
-  FilePenLine,
-  Search,
-  Sparkles,
-  Terminal,
-  Wrench
-} from 'lucide-react'
+import { ChevronRight, FilePenLine, Search, Sparkles, Square, Terminal, Wrench } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,7 +18,10 @@ function StepIcon({
   kind: TaskConsoleThinkingStepKind
   running: boolean
 }): React.JSX.Element {
-  const baseClass = cn('mt-0.5 size-3.5 shrink-0', running ? 'text-primary' : 'text-chat-foreground-faint')
+  const baseClass = cn(
+    'mt-0.5 size-3.5 shrink-0',
+    running ? 'text-primary' : 'text-chat-foreground-faint'
+  )
   switch (kind) {
     case 'reasoning':
       return <Sparkles aria-hidden className={cn(baseClass, running && 'animate-pulse')} />
@@ -79,9 +76,13 @@ function buildHeaderSummary(
     const activeLabel = t('settings.taskConsole.thinking.thinkingNext', 'Thinking…')
     return actions.length > 0 ? `${actions.join(sep)}${sep}${activeLabel}` : activeLabel
   }
-  const doneLabel = t('settings.taskConsole.thinking.thoughtComplete', 'Thought process ({{count}})', {
-    count: process.steps.length
-  })
+  const doneLabel = t(
+    'settings.taskConsole.thinking.thoughtComplete',
+    'Thought process ({{count}})',
+    {
+      count: process.steps.length
+    }
+  )
   return actions.length > 0 ? `${actions.join(sep)} · ${doneLabel}` : doneLabel
 }
 
@@ -96,7 +97,9 @@ function ThinkingStepRow({
     <div className="flex items-start gap-2 text-xs leading-5 text-chat-foreground-faint">
       <StepIcon kind={step.kind} running={step.running} />
       <div className="min-w-0 flex-1">
-        <span className={cn('font-medium', step.running ? 'text-foreground' : 'text-foreground/75')}>
+        <span
+          className={cn('font-medium', step.running ? 'text-foreground' : 'text-foreground/75')}
+        >
           {stepKindLabel(step.kind, t)}
         </span>
         <span className="mx-1.5 opacity-60">·</span>
@@ -115,9 +118,13 @@ function ThinkingStepRow({
 
 export function TaskConsoleThinkingProcess({
   process,
+  onStop,
+  stopping = false,
   className
 }: {
   process: ThinkingProcessData | null
+  onStop?: () => void
+  stopping?: boolean
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -152,45 +159,62 @@ export function TaskConsoleThinkingProcess({
         data-testid="task-console-thinking-process"
         className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2"
       >
-        <CollapsibleTrigger asChild>
-          <button
-            type="button"
-            disabled={!hasSteps}
-            aria-expanded={hasSteps ? open : undefined}
-            className={cn(
-              'group flex w-full min-w-0 items-center gap-2 text-left text-xs leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md',
-              hasSteps ? 'cursor-pointer' : 'cursor-default'
-            )}
-          >
-            {hasSteps ? (
-              <ChevronRight
-                aria-hidden
-                className={cn(
-                  'size-3.5 shrink-0 text-chat-foreground-faint transition-transform duration-150',
-                  open && 'rotate-90'
-                )}
-              />
-            ) : null}
-            {process.working ? (
-              <LoadingSpinner className="size-3.5 shrink-0" />
-            ) : (
-              <Sparkles aria-hidden className="size-3.5 shrink-0 text-chat-foreground-faint" />
-            )}
-            <span
+        <div className="flex items-center gap-2">
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              disabled={!hasSteps}
+              aria-expanded={hasSteps ? open : undefined}
               className={cn(
-                'min-w-0 flex-1 truncate',
-                process.working
-                  ? 'shimmer font-medium text-foreground motion-reduce:animate-none'
-                  : 'text-chat-foreground-faint group-hover:text-foreground'
+                'group flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-xs leading-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                hasSteps ? 'cursor-pointer' : 'cursor-default'
               )}
             >
-              <span>{summary}</span>
-              {process.livePreview ? (
-                <span className="ml-1.5 font-normal opacity-75">· {process.livePreview}</span>
+              {hasSteps ? (
+                <ChevronRight
+                  aria-hidden
+                  className={cn(
+                    'size-3.5 shrink-0 text-chat-foreground-faint transition-transform duration-150',
+                    open && 'rotate-90'
+                  )}
+                />
               ) : null}
-            </span>
-          </button>
-        </CollapsibleTrigger>
+              {process.working ? (
+                <LoadingSpinner className="size-3.5 shrink-0" />
+              ) : (
+                <Sparkles aria-hidden className="size-3.5 shrink-0 text-chat-foreground-faint" />
+              )}
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate',
+                  process.working
+                    ? 'shimmer font-medium text-foreground motion-reduce:animate-none'
+                    : 'text-chat-foreground-faint group-hover:text-foreground'
+                )}
+              >
+                <span>{summary}</span>
+                {process.livePreview ? (
+                  <span className="ml-1.5 font-normal opacity-75">· {process.livePreview}</span>
+                ) : null}
+              </span>
+            </button>
+          </CollapsibleTrigger>
+          {process.working && onStop ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              data-testid="task-console-stop-master-btn"
+              disabled={stopping}
+              onClick={onStop}
+            >
+              <Square className="size-2.5" aria-hidden="true" />
+              {stopping
+                ? t('settings.taskConsole.dock.stopping', 'Stopping…')
+                : t('settings.taskConsole.overview.stop', 'Stop')}
+            </Button>
+          ) : null}
+        </div>
 
         {hasSteps ? (
           <CollapsibleContent>

@@ -1,5 +1,13 @@
 import { TaskConsoleRecoveryActions } from './TaskConsoleRecoveryActions'
-import { ArrowUpRight, ChevronRight, Eye, ListTodo } from 'lucide-react'
+import {
+  ArrowUpRight,
+  ChevronRight,
+  Eye,
+  ListTodo,
+  Mail,
+  MessageSquareWarning,
+  ShieldCheck
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
@@ -92,6 +100,57 @@ export function TaskConsoleTimelineActivity({
             </div>
           ) : null}
         </div>
+      </article>
+    )
+  }
+
+  if (kind === 'verifier' || kind === 'escalation' || kind === 'mailbox') {
+    const isEscalation = kind === 'escalation'
+    const isVerifier = kind === 'verifier'
+    const Icon = isEscalation ? MessageSquareWarning : isVerifier ? ShieldCheck : Mail
+    const heading = isEscalation
+      ? t('settings.taskConsole.timeline.escalation', 'Confirmation escalation')
+      : isVerifier
+        ? t('settings.taskConsole.timeline.verifier', 'Independent Verifier')
+        : t('settings.taskConsole.timeline.mailbox', 'Async mailbox')
+    return (
+      <article
+        className={
+          isEscalation
+            ? 'space-y-1.5 rounded-lg border border-status-warning-border bg-status-warning-background/60 px-3 py-2.5 text-xs'
+            : isVerifier
+              ? 'space-y-1.5 rounded-lg border border-status-success-border bg-status-success-background/50 px-3 py-2.5 text-xs'
+              : 'space-y-1.5 rounded-lg border border-border bg-muted/25 px-3 py-2.5 text-xs'
+        }
+      >
+        <header className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <Icon
+              aria-hidden="true"
+              className={
+                isEscalation
+                  ? 'size-3.5 text-status-warning-text'
+                  : isVerifier
+                    ? 'size-3.5 text-status-success'
+                    : 'size-3.5 text-primary'
+              }
+            />
+            <span className="font-medium text-foreground">{heading}</span>
+            {alias ? <span className="font-mono text-primary">@{alias}</span> : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <TaskConsoleMessageTime timestamp={message.createdAt} />
+            {task ? (
+              <Button type="button" size="xs" variant="ghost" onClick={() => onJump(task)}>
+                {t('settings.taskConsole.timeline.jump', 'Open task')}
+                <ArrowUpRight aria-hidden="true" />
+              </Button>
+            ) : null}
+          </div>
+        </header>
+        <p className="whitespace-pre-wrap wrap-anywhere leading-relaxed text-foreground">
+          {message.content}
+        </p>
       </article>
     )
   }

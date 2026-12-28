@@ -8,13 +8,19 @@ import {
 } from './task-console-ai-git-init'
 import {
   createLoadTaskConsoleGroups,
+  DECISIONS_TAB_ID,
   MASTER_TAB_ID,
   OVERVIEW_TAB_ID
 } from './task-console-load-groups'
 import type {
+  TaskConsoleChatHandoff,
+  TaskConsoleEscalationItem
+} from './task-console-escalation-types'
+import type {
   TaskConsoleAgentProfile,
   TaskConsoleAiGitInitRollbackChange,
   TaskConsoleAttachment,
+  TaskConsoleCCSwitchEndpointGroup,
   TaskConsoleRoutingConfig,
   TaskConsoleRoutingMode,
   TaskConsoleGroup,
@@ -24,7 +30,7 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 
-export { MASTER_TAB_ID, OVERVIEW_TAB_ID }
+export { DECISIONS_TAB_ID, MASTER_TAB_ID, OVERVIEW_TAB_ID }
 
 export type PendingRouteContext = {
   groupId: string
@@ -48,7 +54,19 @@ export type TaskConsoleState = {
   projectEnvRevision: number
   routingMode: TaskConsoleRoutingMode
   routingConfig: TaskConsoleRoutingConfig
+  ccSwitchEndpointGroups: TaskConsoleCCSwitchEndpointGroup[]
   pendingPrompts: TaskConsolePendingPrompt[]
+  escalations: TaskConsoleEscalationItem[]
+  dismissedErrorVersions: Record<string, number>
+  promptDockCollapsed: boolean
+  chatHandoff: TaskConsoleChatHandoff | null
+  decisionCountsByGroup: Record<string, number>
+  contractCountsByGroup: Record<string, number>
+  decisionsRevision: number
+  mailboxRevision: number
+  helpOpen: boolean
+  helpChapterId: string
+  helpComposerDraft: { id: string; text: string } | null
   pendingRouteContexts: Record<string, PendingRouteContext>
   modelSwitchTaskIds: string[]
   setTaskModelSwitching: (taskId: string, switching: boolean) => void
@@ -61,7 +79,22 @@ export type TaskConsoleState = {
   consumePendingRouteContext: (promptId: string) => PendingRouteContext | null
   loadProfiles: () => Promise<void>
   loadRoutingConfig: () => Promise<void>
+  loadCCSwitchEndpointGroups: () => Promise<void>
   saveRoutingConfig: (patch: Partial<TaskConsoleRoutingConfig>) => Promise<void>
+  pushEscalation: (item: TaskConsoleEscalationItem) => void
+  resolveEscalation: (id: string) => void
+  dismissTaskErrorPrompt: (taskId: string, updatedAt: number) => void
+  setPromptDockCollapsed: (collapsed: boolean) => void
+  setChatHandoff: (handoff: TaskConsoleChatHandoff | null) => void
+  setGroupDecisionCount: (groupId: string, count: number) => void
+  setGroupContractCount: (groupId: string, count: number) => void
+  bumpDecisionsRevision: () => void
+  bumpMailboxRevision: () => void
+  openHelp: (chapterId?: string) => void
+  closeHelp: () => void
+  setHelpChapterId: (chapterId: string) => void
+  applyHelpPrompt: (text: string) => void
+  clearHelpComposerDraft: (id: string) => void
   loadGroups: (query?: string) => Promise<void>
   showCreatedGroup: (group: TaskConsoleGroup) => Promise<void>
   upsertGroup: (group: TaskConsoleGroup) => void
@@ -112,7 +145,19 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
     autoAgent: 'local-rules',
     autoModel: ''
   },
+  ccSwitchEndpointGroups: [],
   pendingPrompts: [],
+  escalations: [],
+  dismissedErrorVersions: {},
+  promptDockCollapsed: false,
+  chatHandoff: null,
+  decisionCountsByGroup: {},
+  contractCountsByGroup: {},
+  decisionsRevision: 0,
+  mailboxRevision: 0,
+  helpOpen: false,
+  helpChapterId: 'getting-started',
+  helpComposerDraft: null,
   pendingRouteContexts: {},
   modelSwitchTaskIds: [],
   setTaskModelSwitching: (taskId, switching) =>
@@ -161,6 +206,19 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
     }
   },
 
+  loadCCSwitchEndpointGroups: async () => {
+    const api = window.api?.taskConsole
+    if (!api?.listCCSwitchEndpointGroups) {
+      return
+    }
+    try {
+      const groups = await api.listCCSwitchEndpointGroups()
+      set({ ccSwitchEndpointGroups: groups })
+    } catch {
+      set({ ccSwitchEndpointGroups: [] })
+    }
+  },
+
   saveRoutingConfig: async (patch) => {
     const api = window.api?.taskConsole
     if (!api) {
@@ -169,6 +227,67 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
     const saved = await api.saveRoutingConfig(patch)
     set({ routingConfig: saved })
   },
+
+  pushEscalation: (item) =>
+    set((state) => ({
+      escalations: [...state.escalations.filter((existing) => existing.id !== item.id), item],
+      promptDockCollapsed: false
+    })),
+
+  resolveEscalation: (id) =>
+    set((state) => ({
+      escalations: state.escalations.filter((item) => item.id !== id)
+    })),
+
+  dismissTaskErrorPrompt: (taskId, updatedAt) =>
+    set((state) => ({
+      dismissedErrorVersions: {
+        ...state.dismissedErrorVersions,
+        [taskId]: updatedAt
+      }
+    })),
+
+  setPromptDockCollapsed: (collapsed) => set({ promptDockCollapsed: collapsed }),
+
+  setChatHandoff: (handoff) => set({ chatHandoff: handoff }),
+
+  setGroupDecisionCount: (groupId, count) =>
+    set((state) =>
+      state.decisionCountsByGroup[groupId] === count
+        ? state
+        : { decisionCountsByGroup: { ...state.decisionCountsByGroup, [groupId]: count } }
+    ),
+
+  setGroupContractCount: (groupId, count) =>
+    set((state) =>
+      state.contractCountsByGroup[groupId] === count
+        ? state
+        : { contractCountsByGroup: { ...state.contractCountsByGroup, [groupId]: count } }
+    ),
+
+  bumpDecisionsRevision: () => set((state) => ({ decisionsRevision: state.decisionsRevision + 1 })),
+
+  bumpMailboxRevision: () => set((state) => ({ mailboxRevision: state.mailboxRevision + 1 })),
+
+  openHelp: (chapterId) =>
+    set((state) => ({
+      helpOpen: true,
+      helpChapterId: chapterId ?? state.helpChapterId
+    })),
+
+  closeHelp: () => set({ helpOpen: false }),
+
+  setHelpChapterId: (chapterId) => set({ helpChapterId: chapterId }),
+
+  applyHelpPrompt: (text) =>
+    set({
+      helpOpen: false,
+      activeConsoleTabId: MASTER_TAB_ID,
+      helpComposerDraft: { id: `help_${Date.now()}`, text }
+    }),
+
+  clearHelpComposerDraft: (id) =>
+    set((state) => (state.helpComposerDraft?.id === id ? { helpComposerDraft: null } : state)),
 
   loadProfiles: async () => {
     const api = window.api?.taskConsole
@@ -195,6 +314,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
     set((state) => ({
       activeGroupId: groupId,
       activeConsoleTabId: MASTER_TAB_ID,
+      helpOpen: false,
       activeAiGitInitKey: options?.keepAiGitInit ? state.activeAiGitInitKey : null,
       error: null
     }))
@@ -239,7 +359,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
       detail: state.detail?.group.id === group.id ? { ...state.detail, group } : state.detail
     })),
 
-  setActiveConsoleTabId: (tabId) => set({ activeConsoleTabId: tabId }),
+  setActiveConsoleTabId: (tabId) => set({ activeConsoleTabId: tabId, helpOpen: false }),
   openTaskPreview: (taskId) => set({ previewTaskId: taskId }),
   closeTaskPreview: () => set({ previewTaskId: null }),
 
@@ -252,14 +372,20 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
           ...state.openTabIdsByGroup,
           [task.groupId]: nextOpen
         },
-        activeConsoleTabId: task.tabId
+        activeConsoleTabId: task.tabId,
+        helpOpen: false
       }
     }),
 
   closeTaskTab: (tabId, targetGroupId) =>
     set((state) => {
       const groupId = targetGroupId ?? state.activeGroupId
-      if (!groupId || tabId === MASTER_TAB_ID || tabId === OVERVIEW_TAB_ID) {
+      if (
+        !groupId ||
+        tabId === MASTER_TAB_ID ||
+        tabId === OVERVIEW_TAB_ID ||
+        tabId === DECISIONS_TAB_ID
+      ) {
         return state
       }
       const currentOpen = state.openTabIdsByGroup[groupId]

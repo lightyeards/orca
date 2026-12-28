@@ -30,6 +30,7 @@ import {
 import type {
   TaskConsoleAgentProfile,
   TaskConsoleGroup,
+  TaskConsolePlanAcceptanceMode,
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import {
@@ -54,6 +55,9 @@ function DraftPlan({
 }): React.JSX.Element {
   const t = useTranslate()
   const [rows, setRows] = useState(plan.rows)
+  const [acceptanceMode, setAcceptanceMode] = useState<TaskConsolePlanAcceptanceMode>(
+    plan.acceptanceMode ?? 'manual'
+  )
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; rowId?: string } | null>(null)
@@ -92,13 +96,13 @@ function DraftPlan({
         const expected = taskConsolePlanProfileSnapshots(profiles)
         onChange(
           await updateTaskConsolePlan(groupId, plan.id, (current) =>
-            confirmTaskConsolePlan(current, plan.revision, fresh, expected, rows)
+            confirmTaskConsolePlan(current, plan.revision, fresh, expected, rows, acceptanceMode)
           )
         )
       } else if (mode === 'save') {
         onChange(
           await updateTaskConsolePlan(groupId, plan.id, (current) =>
-            editTaskConsolePlan(current, plan.revision, rows)
+            editTaskConsolePlan(current, plan.revision, rows, acceptanceMode)
           )
         )
       }
@@ -113,13 +117,45 @@ function DraftPlan({
   }
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        {t(
-          'settings.taskConsole.planDraftRevision',
-          'Draft version {{revision}}. Confirm to dispatch the edits shown here. Saving a draft does not create tasks.',
-          { revision: plan.revision }
-        )}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'settings.taskConsole.planDraftRevision',
+            'Draft version {{revision}}. Confirm to dispatch the edits shown here. Saving a draft does not create tasks.',
+            { revision: plan.revision }
+          )}
+        </p>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-muted-foreground">
+            {t('settings.taskConsole.planAcceptanceModeLabel', 'Acceptance mode')}
+          </span>
+          <Select
+            value={acceptanceMode}
+            disabled={busy}
+            onValueChange={(value) => {
+              if (value === 'verifier' || value === 'manual') {
+                setAcceptanceMode(value)
+                setDirty(true)
+              }
+            }}
+          >
+            <SelectTrigger size="xs" data-testid="plan-acceptance-mode-select" className="w-52">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="verifier">
+                {t(
+                  'settings.taskConsole.collab.modeVerifier',
+                  'Independent Verifier auto-acceptance'
+                )}
+              </SelectItem>
+              <SelectItem value="manual">
+                {t('settings.taskConsole.collab.modeManual', 'Manual acceptance per task')}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
       {rows.map((row, index) => (
         <section key={row.id} className="space-y-2 rounded-md border border-border p-3">
           <div className="flex items-center justify-between gap-2">

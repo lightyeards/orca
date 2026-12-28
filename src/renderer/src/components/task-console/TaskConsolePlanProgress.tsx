@@ -1,5 +1,6 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useRef, useState } from 'react'
+import { ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -18,8 +19,13 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 import { TaskConsolePlanProfileSelect } from './TaskConsolePlanProfileSelect'
-import { reconcileTaskConsolePlanLaunch, updateTaskConsolePlan } from './task-console-plan-board'
+import {
+  pumpTaskConsolePlans,
+  reconcileTaskConsolePlanLaunch,
+  updateTaskConsolePlan
+} from './task-console-plan-board'
 import { findTaskConsolePlanTask } from './task-console-plan-observation'
+import { runTaskConsolePlanVerifier } from './task-console-plan-verifier'
 
 function planRecordLabel(
   t: ReturnType<typeof useTranslate>,
@@ -141,6 +147,37 @@ function ProgressRow({
         </p>
       ) : null}
       {record?.error ? <p className="text-xs text-destructive">{record.error}</p> : null}
+      {record?.verifier ? (
+        <div className="rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 font-medium text-foreground">
+              <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" />
+              {record.verifier.status === 'verifying'
+                ? t('settings.taskConsole.verifier.verifying', 'Independent Verifier checking…')
+                : record.verifier.status === 'passed'
+                  ? t('settings.taskConsole.verifier.passed', 'Independent Verifier passed')
+                  : record.verifier.status === 'rejected'
+                    ? t('settings.taskConsole.verifier.rejected', 'Returned to worker for fixes')
+                    : t(
+                        'settings.taskConsole.verifier.escalated',
+                        'Escalated to bottom confirmation card'
+                      )}
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              {t('settings.taskConsole.verifier.rounds', 'Round {{round}}/{{max}}', {
+                round: record.verifier.rounds,
+                max: record.verifier.maxRounds
+              })}
+              {record.verifier.verifierLabel ? ` · ${record.verifier.verifierLabel}` : ''}
+            </span>
+          </div>
+          {record.verifier.verdict ? (
+            <p className="mt-1 whitespace-pre-wrap text-muted-foreground">
+              {record.verifier.verdict}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {task ? (
         <Button size="sm" variant="ghost" onClick={() => onOpenTask(task)}>
           {t('settings.taskConsole.planOpenTask', 'Open @{{alias}}', { alias: task.alias })}
@@ -233,14 +270,38 @@ function ProgressRow({
       ) : null}
       {record?.state === 'awaiting-acceptance' && task ? (
         <div className="space-y-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void act(async () => setArtifact(await readArtifact()))}
-          >
-            {t('settings.taskConsole.planCheckArtifact', 'Verify current artifact')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || record.verifier?.status === 'verifying'}
+              onClick={() =>
+                void act(() =>
+                  runTaskConsolePlanVerifier({
+                    group,
+                    plan,
+                    row,
+                    task,
+                    onPlansUpdated: onChange,
+                    onPumpAfterAccept: () => {
+                      void pumpTaskConsolePlans(group, true, onChange)
+                    }
+                  })
+                )
+              }
+            >
+              <ShieldCheck className="size-3.5" aria-hidden="true" />
+              {t('settings.taskConsole.verifier.runNow', 'Run Verifier check')}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void act(async () => setArtifact(await readArtifact()))}
+            >
+              {t('settings.taskConsole.planCheckArtifact', 'Verify current artifact')}
+            </Button>
+          </div>
           {artifact ? (
             <Textarea
               value={evidence}
@@ -332,11 +393,17 @@ export function TaskConsolePlanProgress(
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        {t(
-          'settings.taskConsole.planConfirmedRevision',
-          'Confirmed plan version {{revision}}. Review and merge are not automatic.',
-          { revision: plan.confirmed?.revision ?? 0 }
-        )}
+        {plan.acceptanceMode === 'verifier'
+          ? t(
+              'settings.taskConsole.planConfirmedRevisionVerifier',
+              'Confirmed plan version {{revision}} · Independent Verifier auto-acceptance enabled (merge stays manual).',
+              { revision: plan.confirmed?.revision ?? 0 }
+            )
+          : t(
+              'settings.taskConsole.planConfirmedRevision',
+              'Confirmed plan version {{revision}}. Review and merge are not automatic.',
+              { revision: plan.confirmed?.revision ?? 0 }
+            )}
       </p>
       {plan.confirmed?.rows.map((row) => (
         <ProgressRow

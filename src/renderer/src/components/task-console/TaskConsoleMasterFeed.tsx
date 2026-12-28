@@ -1,7 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { NativeChatUserBubble } from '@/components/native-chat/messages/rows/NativeChatUserBubble'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
@@ -14,10 +13,13 @@ import type {
 import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
 import { TaskConsoleMessageAttachments } from './TaskConsoleMessageAttachments'
 import { TaskConsoleMessageTime } from './TaskConsoleMessageTime'
+import { TaskConsoleRichMarkdown } from './TaskConsoleRichMarkdown'
 import { TaskConsoleTimelineActivity } from './TaskConsoleTimelineActivity'
 import { taskConsoleTimelineEntries } from './task-console-timeline'
 import { TaskConsoleSuggestionCard } from './TaskConsoleSuggestionCard'
 import { TaskConsoleThinkingProcess } from './TaskConsoleThinkingProcess'
+import { stopTaskConsoleSessionTurn } from './task-console-stall-watchdog'
+import { useTaskConsoleStore } from './task-console-store'
 import type { TaskConsoleThinkingProcess as ThinkingProcessData } from './task-console-thinking-process'
 import {
   isTaskConsoleSuggestionRecord,
@@ -52,6 +54,22 @@ export function TaskConsoleMasterFeed({
 }): React.JSX.Element {
   const t = useTranslate()
   const [filter, setFilter] = useState<'all' | 'chat' | 'tasks'>('all')
+  const [stoppingMaster, setStoppingMaster] = useState(false)
+  const stopMaster = group.masterSessionId
+    ? () => {
+        if (!group.masterSessionId || stoppingMaster) {
+          return
+        }
+        setStoppingMaster(true)
+        void stopTaskConsoleSessionTurn(group.masterSessionId)
+          .catch((reason) =>
+            useTaskConsoleStore
+              .getState()
+              .setError(reason instanceof Error ? reason.message : String(reason))
+          )
+          .finally(() => setStoppingMaster(false))
+      }
+    : undefined
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const followLatest = useRef(true)
   const suggestions = useMemo(() => taskConsoleSuggestionCards(messages), [messages])
@@ -173,7 +191,14 @@ export function TaskConsoleMasterFeed({
                   />
                 )
               }
-              if (kind === 'dispatch' || kind === 'followup' || kind === 'routing') {
+              if (
+                kind === 'dispatch' ||
+                kind === 'followup' ||
+                kind === 'routing' ||
+                kind === 'verifier' ||
+                kind === 'escalation' ||
+                kind === 'mailbox'
+              ) {
                 return (
                   <TaskConsoleTimelineActivity
                     key={msg.id}
@@ -248,14 +273,8 @@ export function TaskConsoleMasterFeed({
                       <TaskConsoleMessageAttachments attachments={msg.attachments} />
                     </div>
                   ) : (
-                    <div className="max-w-full select-text text-sm leading-relaxed text-chat-foreground">
-                      <CommentMarkdown
-                        content={msg.content}
-                        variant="document"
-                        unknownHtmlAsText
-                        singleTildeStrikethrough={false}
-                        className="overflow-x-auto wrap-anywhere text-sm whitespace-normal"
-                      />
+                    <div className="w-full min-w-0 max-w-full select-text text-sm leading-relaxed text-chat-foreground">
+                      <TaskConsoleRichMarkdown content={msg.content} className="text-sm" />
                       <TaskConsoleMessageAttachments attachments={msg.attachments} />
                     </div>
                   )}
@@ -263,9 +282,15 @@ export function TaskConsoleMasterFeed({
               )
             })}
             {visibleThinking ? (
-              <TaskConsoleThinkingProcess process={visibleThinking} />
+              <TaskConsoleThinkingProcess
+                process={visibleThinking}
+                onStop={stopMaster}
+                stopping={stoppingMaster}
+              />
             ) : showWorking ? (
               <TaskConsoleThinkingProcess
+                onStop={stopMaster}
+                stopping={stoppingMaster}
                 process={{
                   turnId: null,
                   working: true,
