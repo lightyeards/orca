@@ -21,7 +21,11 @@ import {
   claudeProviderHandleLeafUuid
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
-import { resolveClaudeChildEnvSources, type ClaudeEnvDeps } from './claude-structured-child-env'
+import {
+  claudeChildHomePath,
+  resolveClaudeChildEnvSources,
+  type ClaudeEnvDeps
+} from './claude-structured-child-env'
 import { withClaudeArtifactChoice } from './claude-artifact-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
@@ -159,6 +163,7 @@ export function claudeStructuredLaunchPart(
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
+      homePath: claudeChildHomePath(sources),
       visuals: visuals && {
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
