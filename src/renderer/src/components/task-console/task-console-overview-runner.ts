@@ -82,14 +82,15 @@ async function readOptionalReviewSnippet(detail: TaskConsoleGroupDetail): Promis
 export async function generateTaskConsoleOverview(input: {
   detail: TaskConsoleGroupDetail
   option: TaskConsoleOverviewOption
+  customPrompt?: string | null
   signal?: AbortSignal
 }): Promise<TaskConsoleOverviewSnapshot> {
-  const { detail, option, signal } = input
+  const { detail, option, customPrompt, signal } = input
   signal?.throwIfAborted()
   const sourceDigest = computeOverviewDigest(detail)
   const reviewSnippet = await readOptionalReviewSnippet(detail)
   signal?.throwIfAborted()
-  const prompt = buildOverviewSummaryPrompt(detail, reviewSnippet)
+  const prompt = buildOverviewSummaryPrompt(detail, reviewSnippet, customPrompt)
   const deadline = Date.now() + OVERVIEW_DEADLINE_MS
 
   const { sessionId } = await createTaskConsoleSession({

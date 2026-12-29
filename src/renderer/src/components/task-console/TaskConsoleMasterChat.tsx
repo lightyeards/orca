@@ -1,7 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
-import { BookOpen, ClipboardList } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type {
   TaskConsoleAttachment,
@@ -18,7 +15,7 @@ import { useTaskConsolePlans } from './use-task-console-plans'
 import { taskConsoleSuggestionCards } from './task-console-suggestion-records'
 import { generateTaskConsolePlan } from './task-console-plan-model'
 import { TaskConsoleMasterFeed } from './TaskConsoleMasterFeed'
-import { TaskConsoleMergeDialog } from './TaskConsoleMergeDialog'
+import { TaskConsoleMasterToolbar } from './TaskConsoleMasterToolbar'
 import { TaskConsolePreviewDrawer } from './TaskConsolePreviewDrawer'
 import { TaskConsolePromptOverlay } from './TaskConsolePromptOverlay'
 import { TaskConsoleSessionObserver } from './TaskConsoleSessionObserver'
@@ -79,8 +76,9 @@ export function TaskConsoleMasterChat({
   onDiscussionDraftConsumed?: (id: string) => void
   onReferenceToDiscussion?: (reference: DiscussionTaskReference) => void
 }): React.JSX.Element {
-  const t = useTranslate()
   const openAndFocusTaskTab = useTaskConsoleStore((s) => s.openAndFocusTaskTab)
+  const sidebarCollapsed = useTaskConsoleStore((s) => s.sidebarCollapsed)
+  const taskListCollapsed = useTaskConsoleStore((s) => s.taskListCollapsed)
   const profiles = useTaskConsoleStore((s) => s.profiles)
   const previewTaskId = useTaskConsoleStore((s) => s.previewTaskId)
   const openTaskPreview = useTaskConsoleStore((s) => s.openTaskPreview)
@@ -320,6 +318,8 @@ export function TaskConsoleMasterChat({
     textareaRef.current?.focus()
   }
 
+  const wideMode = sidebarCollapsed && taskListCollapsed
+
   return (
     <div
       data-testid="task-console-master-panel"
@@ -327,55 +327,24 @@ export function TaskConsoleMasterChat({
       onDrop={handleDrop}
       className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background"
     >
-      {/* Left dispatched task cards + right master conversation + optional preview drawer */}
+      <TaskConsoleMasterToolbar
+        group={group}
+        tasks={tasks}
+        planCount={plans.length}
+        contractCount={contractCount}
+        contractsOpen={contractsOpen}
+        onOpenPlans={() => setPlanOpen(true)}
+        onToggleContracts={() => {
+          if (!contractsOpen) {
+            closeTaskPreview()
+          }
+          setContractsOpen((prev) => !prev)
+        }}
+      />
+
+      {/* Left collapsible subtask cards + spacious master conversation + optional overlay drawers */}
       <div className="@container/master relative flex min-h-0 flex-1 flex-row overflow-hidden">
         <TaskConsoleTaskList
-          actions={
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                title={t('settings.taskConsole.workflowPlanList', 'Plans')}
-                onClick={() => setPlanOpen(true)}
-              >
-                <ClipboardList className="size-4" />
-                <span className="@max-[8rem]/actions:sr-only">
-                  {plans.length
-                    ? t('settings.taskConsole.workflowPlanListWithCount', 'Plans ({{total}})', {
-                        total: plans.length
-                      })
-                    : t('settings.taskConsole.workflowPlanList', 'Plans')}
-                </span>
-              </Button>
-              <Button
-                variant={contractsOpen ? 'secondary' : 'outline'}
-                size="sm"
-                data-testid="task-console-contracts-btn"
-                title={t('settings.taskConsole.contracts.button', 'Shared contracts')}
-                onClick={() => {
-                  if (!contractsOpen) {
-                    closeTaskPreview()
-                  }
-                  setContractsOpen((prev) => !prev)
-                }}
-              >
-                <BookOpen className="size-4" />
-                <span className="@max-[8rem]/actions:sr-only">
-                  {contractCount > 0
-                    ? t('settings.taskConsole.contracts.buttonWithCount', 'Contracts ({{total}})', {
-                        total: contractCount
-                      })
-                    : t('settings.taskConsole.contracts.button', 'Shared contracts')}
-                </span>
-              </Button>
-              {group.baseBranch ? (
-                <TaskConsoleMergeDialog
-                  groupId={group.id}
-                  disabled={!tasks.some((task) => task.taskKind === 'work')}
-                />
-              ) : null}
-            </>
-          }
           key={group.id}
           tasks={tasks}
           visible={visible}
@@ -406,6 +375,7 @@ export function TaskConsoleMasterChat({
             visible={visible}
             working={working}
             thinking={activity?.thinking ?? null}
+            wideMode={wideMode}
             onPreview={openTaskPreview}
             onJump={openAndFocusTaskTab}
             onDiscussSuggestion={(card) => {
@@ -428,6 +398,7 @@ export function TaskConsoleMasterChat({
             setAttachments={setComposerAttachments}
             persistImageFiles={persistImageFiles}
             textareaRef={textareaRef}
+            wideMode={wideMode}
             onPlan={onPlan}
             envStatus={envStatus}
             settingUpEnv={settingUpEnv}

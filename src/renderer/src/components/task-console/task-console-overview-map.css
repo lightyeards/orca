@@ -8,12 +8,13 @@
 }
 
 [data-overview-map] {
-  --arm: clamp(16px, 3cqw, 48px);
+  --arm: clamp(18px, 3cqw, 44px);
   --link: 1.5px solid color-mix(in srgb, var(--muted-foreground) 44%, transparent);
   display: flex;
   align-items: center;
   width: min(100%, 72rem);
-  padding: 24px;
+  min-width: 48rem;
+  padding: 32px;
   margin: auto;
 }
 [data-overview-root] {

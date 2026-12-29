@@ -1,11 +1,8 @@
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import {
   parseTaskConsoleMailboxDirectives,
-  parseTaskConsoleMailboxState,
   upsertTaskConsoleContract,
-  type TaskConsoleContractCategory,
   type TaskConsoleMailboxMessage,
-  type TaskConsoleMailboxState,
   type TaskConsoleSharedContract
 } from '../../../../shared/task-console/task-console-mailbox'
 import {
@@ -13,74 +10,23 @@ import {
   resolveProfileQuotaTier
 } from '../../../../shared/task-console/task-console-quota'
 import type { TaskConsoleTask } from '../../../../shared/task-console/task-console-types'
+import {
+  readTaskConsoleMailbox,
+  resolveMailboxTarget,
+  updateTaskConsoleMailbox
+} from './task-console-mailbox-storage'
 import { sendTaskConsoleFollowup } from './task-console-session-runtime'
 import { useTaskConsoleStore } from './task-console-store'
 
-const waitingWrites = new Map<string, Promise<TaskConsoleMailboxState>>()
+export {
+  deleteSharedContract,
+  markTaskConsoleMailboxDelivered,
+  readTaskConsoleMailbox,
+  saveManualSharedContract,
+  updateTaskConsoleMailbox
+} from './task-console-mailbox-storage'
+
 const processedTurns = new Set<string>()
-
-export async function readTaskConsoleMailbox(
-  groupId: string
-): Promise<{ state: TaskConsoleMailboxState; revision: number }> {
-  const api = window.api?.taskConsole
-  if (!api) {
-    return { state: { messages: [], contracts: [] }, revision: 0 }
-  }
-  const saved = await api.getWorkflow({ groupId, kind: 'mailbox' })
-  if (!saved) {
-    return { state: { messages: [], contracts: [] }, revision: 0 }
-  }
-  const state = parseTaskConsoleMailboxState(saved.value)
-  useTaskConsoleStore.getState().setGroupContractCount(groupId, state.contracts.length)
-  return { state, revision: saved.revision }
-}
-
-export function updateTaskConsoleMailbox(
-  groupId: string,
-  updater: (state: TaskConsoleMailboxState) => TaskConsoleMailboxState
-): Promise<TaskConsoleMailboxState> {
-  const run = (waitingWrites.get(groupId) ?? Promise.resolve(undefined))
-    .catch(() => undefined)
-    .then(async () => {
-      const api = window.api?.taskConsole
-      if (!api) {
-        return { messages: [], contracts: [] }
-      }
-      const { state, revision } = await readTaskConsoleMailbox(groupId)
-      const next = updater(state)
-      if (next === state) {
-        return state
-      }
-      let finalState = next
-      try {
-        await api.saveWorkflow({
-          groupId,
-          kind: 'mailbox',
-          expectedRevision: revision,
-          value: next
-        })
-      } catch {
-        const latest = await readTaskConsoleMailbox(groupId)
-        finalState = updater(latest.state)
-        await api.saveWorkflow({
-          groupId,
-          kind: 'mailbox',
-          expectedRevision: latest.revision,
-          value: finalState
-        })
-      }
-      const store = useTaskConsoleStore.getState()
-      store.setGroupContractCount(groupId, finalState.contracts.length)
-      store.bumpMailboxRevision()
-      return finalState
-    })
-  waitingWrites.set(groupId, run)
-  return run.finally(() => {
-    if (waitingWrites.get(groupId) === run) {
-      waitingWrites.delete(groupId)
-    }
-  })
-}
 
 async function appendMailboxTimeline(
   groupId: string,
@@ -158,18 +104,20 @@ export async function processTaskMailboxTurn(input: {
     const msgId = `tcm_${createNonSecureContextUuid().slice(0, 10)}`
 
     if (directive.action === 'ask') {
-      const target = detail.tasks.find(
-        (candidate) =>
-          !candidate.archived && candidate.alias.toLowerCase() === directive.to.toLowerCase()
-      )
+      const resolved = await resolveMailboxTarget(input.groupId, detail.tasks, directive.to)
+      const target = resolved.task
       const maxRounds = resolvePairMaxRounds(input.task, target)
       const priorRounds = currentState.messages.filter(
         (m) =>
           m.kind === 'ask' &&
           m.fromAlias.toLowerCase() === input.task.alias.toLowerCase() &&
-          m.toAlias.toLowerCase() === directive.to.toLowerCase()
+          (m.toAlias.toLowerCase() === directive.to.toLowerCase() ||
+            (target !== undefined && m.toAlias.toLowerCase() === target.alias.toLowerCase()))
       ).length
       const round = priorRounds + 1
+      const canDefer = Boolean(
+        (resolved.pendingPlanRowId || (target && !target.sessionId)) && round <= maxRounds
+      )
 
       if (target?.sessionId && round <= maxRounds) {
         const entry: TaskConsoleMailboxMessage = {
@@ -207,6 +155,34 @@ export async function processTaskMailboxTurn(input: {
           target.alias,
           'mailbox',
           `异步信箱（第 ${round}/${maxRounds} 轮）@${input.task.alias} → @${target.alias}：${directive.topic}\n${directive.body}`
+        )
+      } else if (canDefer) {
+        const deferredTo = target?.alias ?? resolved.pendingPlanRowId ?? directive.to
+        const entry: TaskConsoleMailboxMessage = {
+          id: msgId,
+          kind: 'ask',
+          fromAlias: input.task.alias,
+          toAlias: deferredTo,
+          topic: directive.topic,
+          body: directive.body,
+          round,
+          maxRounds,
+          status: 'pending',
+          sourceTurnKey: turnKey,
+          createdAt: now,
+          updatedAt: now
+        }
+        await updateTaskConsoleMailbox(input.groupId, (prev) => ({
+          ...prev,
+          messages: [...prev.messages, entry].slice(-120)
+        }))
+        await appendMailboxTimeline(
+          input.groupId,
+          target ?? input.task,
+          input.task.alias,
+          deferredTo,
+          'mailbox',
+          `异步信箱待投递（第 ${round}/${maxRounds} 轮）@${input.task.alias} → ${deferredTo}（目标启动后自动注入）：${directive.topic}`
         )
       } else {
         const entry: TaskConsoleMailboxMessage = {
@@ -262,10 +238,8 @@ export async function processTaskMailboxTurn(input: {
     }
 
     if (directive.action === 'reply') {
-      const target = detail.tasks.find(
-        (candidate) =>
-          !candidate.archived && candidate.alias.toLowerCase() === directive.to.toLowerCase()
-      )
+      const resolved = await resolveMailboxTarget(input.groupId, detail.tasks, directive.to)
+      const target = resolved.task
       const contract: TaskConsoleSharedContract | null = directive.contract
         ? {
             id: `tcc_${createNonSecureContextUuid().slice(0, 10)}`,
@@ -441,40 +415,4 @@ export async function processTaskMailboxTurn(input: {
       )
     }
   }
-}
-
-export async function saveManualSharedContract(input: {
-  groupId: string
-  id?: string | null
-  key: string
-  category: TaskConsoleContractCategory
-  title: string
-  value: string
-  sourceAlias?: string
-}): Promise<TaskConsoleMailboxState> {
-  const now = Date.now()
-  const contract: TaskConsoleSharedContract = {
-    id: input.id || `tcc_${createNonSecureContextUuid().slice(0, 10)}`,
-    key: input.key.trim() || input.title.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 64),
-    category: input.category,
-    title: input.title.trim().slice(0, 120),
-    value: input.value.trim().slice(0, 2000),
-    sourceAlias: input.sourceAlias || 'master',
-    status: 'active',
-    updatedAt: now
-  }
-  return updateTaskConsoleMailbox(input.groupId, (prev) => ({
-    ...prev,
-    contracts: upsertTaskConsoleContract(prev.contracts, contract)
-  }))
-}
-
-export async function deleteSharedContract(
-  groupId: string,
-  contractId: string
-): Promise<TaskConsoleMailboxState> {
-  return updateTaskConsoleMailbox(groupId, (prev) => ({
-    ...prev,
-    contracts: prev.contracts.filter((item) => item.id !== contractId)
-  }))
 }

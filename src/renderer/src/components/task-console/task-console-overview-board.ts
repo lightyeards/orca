@@ -10,6 +10,15 @@ import { resolveProfileByHandle } from './task-console-session-runtime'
 
 export const OVERVIEW_AGENT_PREFIX = 'agent:'
 
+export const DEFAULT_OVERVIEW_SUMMARY_INSTRUCTIONS = [
+  '你是研发任务总控的全局看板归纳助手。请基于以下真实任务状态与结果，输出简洁、客观的中文全局归纳。',
+  '严格要求：',
+  '1. 只能依据下面提供的事实归纳，绝不编造未出现的进展、测试结果或合并状态；状态以给定字段为准。',
+  '2. 仅输出一个合法 JSON 对象（不要额外解释文字），格式如下：',
+  '{"headline":"一句话概括整体进展","highlights":["已完成或推进中的关键产出（带上 @alias）"],"risks":["阻塞、失败、待输入或疑似改动重叠风险（无则空数组）"],"nextSteps":["最优先的下一步建议（1-4条）"]}',
+  '3. 每个数组最多 6 条，每条不超过 90 字，语言干练直接。'
+].join('\n')
+
 export type TaskConsoleOverviewSnapshot = {
   headline: string
   highlights: string[]
@@ -147,7 +156,8 @@ function clip(value: string | null | undefined, max: number): string {
 
 export function buildOverviewSummaryPrompt(
   detail: TaskConsoleGroupDetail,
-  reviewSnippet?: string | null
+  reviewSnippet?: string | null,
+  customInstructions?: string | null
 ): string {
   const activeTasks = detail.tasks.filter((task) => !task.archived)
   const stats = summarizeOverviewStats(detail.tasks)
@@ -170,13 +180,10 @@ export function buildOverviewSummaryPrompt(
     .slice(-8)
     .map((msg) => `- [${msg.senderAlias}] ${clip(msg.content, 240)}`)
 
+  const instructions = customInstructions?.trim() || DEFAULT_OVERVIEW_SUMMARY_INSTRUCTIONS
+
   return [
-    '你是研发任务总控的全局看板归纳助手。请基于以下真实任务状态与结果，输出简洁、客观的中文全局归纳。',
-    '严格要求：',
-    '1. 只能依据下面提供的事实归纳，绝不编造未出现的进展、测试结果或合并状态；状态以给定字段为准。',
-    '2. 仅输出一个合法 JSON 对象（不要额外解释文字），格式如下：',
-    '{"headline":"一句话概括整体进展","highlights":["已完成或推进中的关键产出（带上 @alias）"],"risks":["阻塞、失败、待输入或疑似改动重叠风险（无则空数组）"],"nextSteps":["最优先的下一步建议（1-4条）"]}',
-    '3. 每个数组最多 6 条，每条不超过 90 字，语言干练直接。',
+    instructions,
     '',
     `## 任务集：${detail.group.title}`,
     `基准分支：${detail.group.baseBranch || '无'} | 活跃任务：${stats.active}（运行中 ${stats.counts.running} / 待输入 ${stats.counts.waiting_input} / 排队 ${stats.counts.pending} / 已完成 ${stats.counts.completed} / 失败 ${stats.counts.error}，已归档 ${stats.archived}）`,

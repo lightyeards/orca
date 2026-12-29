@@ -1,12 +1,18 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useState } from 'react'
-import { Bot, FolderGit2, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
+import { Bot, FolderGit2, PanelLeftClose, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
+import { TASK_CONSOLE_SIDEBAR_BOUNDS, TaskConsoleResizeHandle } from './TaskConsoleResizeHandle'
 import { useTaskConsoleStore } from './task-console-store'
 import { TaskConsoleGroupForm } from './TaskConsoleGroupForm'
 
-export function TaskConsoleSidebar(): React.JSX.Element {
+export function TaskConsoleSidebar(): React.JSX.Element | null {
   const t = useTranslate()
+  const sidebarCollapsed = useTaskConsoleStore((s) => s.sidebarCollapsed)
+  const toggleSidebarCollapsed = useTaskConsoleStore((s) => s.toggleSidebarCollapsed)
+  const sidebarWidth = useTaskConsoleStore((s) => s.sidebarWidth)
+  const setSidebarWidth = useTaskConsoleStore((s) => s.setSidebarWidth)
+  const resetSidebarWidth = useTaskConsoleStore((s) => s.resetSidebarWidth)
   const profiles = useTaskConsoleStore((s) => s.profiles)
   const groups = useTaskConsoleStore((s) => s.groups)
   const searchQuery = useTaskConsoleStore((s) => s.searchQuery)
@@ -22,6 +28,10 @@ export function TaskConsoleSidebar(): React.JSX.Element {
   const [creating, setCreating] = useState(false)
   const aiGitInitList = Object.values(aiGitInitSessions)
 
+  if (sidebarCollapsed) {
+    return null
+  }
+
   const handleDeleteGroup = async (e: React.MouseEvent, groupId: string): Promise<void> => {
     e.stopPropagation()
     const api = window.api?.taskConsole
@@ -35,10 +45,11 @@ export function TaskConsoleSidebar(): React.JSX.Element {
   return (
     <aside
       data-testid="task-console-sidebar"
-      className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-sidebar"
+      style={{ width: sidebarWidth }}
+      className="relative flex h-full shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
-        <div className="relative flex-1">
+      <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-2">
+        <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             data-testid="task-console-search-input"
@@ -46,7 +57,7 @@ export function TaskConsoleSidebar(): React.JSX.Element {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('settings.taskConsole.workspaceSearch', 'Search collections or IDs…')}
-            className="w-full rounded-md border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground outline-none focus:border-primary"
+            className="w-full rounded-md border border-border bg-background py-1.5 pr-2 pl-8 text-xs text-foreground outline-none focus:border-primary"
           />
         </div>
         <button
@@ -54,9 +65,19 @@ export function TaskConsoleSidebar(): React.JSX.Element {
           type="button"
           title={t('settings.taskConsole.workspaceNewCollection', 'Create a task collection')}
           onClick={() => setCreating((v) => !v)}
-          className="flex size-7 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent"
+          className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent"
         >
           <Plus className="size-4" />
+        </button>
+        <button
+          data-testid="task-console-sidebar-collapse-btn"
+          type="button"
+          aria-label={t('settings.taskConsole.layout.collapseCollections', 'Collapse collections')}
+          title={t('settings.taskConsole.layout.collapseCollections', 'Collapse collections')}
+          onClick={toggleSidebarCollapsed}
+          className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <PanelLeftClose className="size-3.5" />
         </button>
       </div>
 
@@ -215,6 +236,20 @@ export function TaskConsoleSidebar(): React.JSX.Element {
           </ul>
         )}
       </div>
+      <TaskConsoleResizeHandle
+        width={sidebarWidth}
+        minWidth={TASK_CONSOLE_SIDEBAR_BOUNDS.minWidth}
+        maxWidth={TASK_CONSOLE_SIDEBAR_BOUNDS.maxWidth}
+        minSiblingWidth={540}
+        ariaLabel={t('settings.taskConsole.layout.resizeCollections', 'Resize collections sidebar')}
+        title={t(
+          'settings.taskConsole.layout.resizeHint',
+          'Drag to resize (double-click to reset)'
+        )}
+        dataTestId="task-console-sidebar-resize-handle"
+        onChange={setSidebarWidth}
+        onReset={resetSidebarWidth}
+      />
     </aside>
   )
 }

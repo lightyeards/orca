@@ -1,4 +1,4 @@
-import { HelpCircle } from 'lucide-react'
+import { HelpCircle, PanelLeftOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useState } from 'react'
@@ -47,6 +47,8 @@ export function TaskConsolePage(): React.JSX.Element {
   const helpOpen = useTaskConsoleStore((s) => s.helpOpen)
   const openHelp = useTaskConsoleStore((s) => s.openHelp)
   const closeHelp = useTaskConsoleStore((s) => s.closeHelp)
+  const sidebarCollapsed = useTaskConsoleStore((s) => s.sidebarCollapsed)
+  const toggleSidebarCollapsed = useTaskConsoleStore((s) => s.toggleSidebarCollapsed)
   const error = useTaskConsoleStore((s) => s.error)
   const setActiveConsoleTabId = useTaskConsoleStore((s) => s.setActiveConsoleTabId)
   const [filterHost, setFilterHost] = useState<HTMLDivElement | null>(null)
@@ -118,16 +120,33 @@ export function TaskConsolePage(): React.JSX.Element {
                     'Select a task collection on the left, or select + to create one.'
                   )}
                 </p>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-testid="task-console-help-empty-trigger"
-                  onClick={() => openHelp()}
-                >
-                  <HelpCircle className="size-3.5" aria-hidden />
-                  {t('settings.taskConsole.help.open', 'User guide')}
-                </Button>
+                <div className="flex items-center gap-2">
+                  {sidebarCollapsed ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="task-console-sidebar-empty-expand-btn"
+                      onClick={toggleSidebarCollapsed}
+                    >
+                      <PanelLeftOpen className="size-3.5" aria-hidden />
+                      {t(
+                        'settings.taskConsole.layout.expandCollections',
+                        'Show collections sidebar'
+                      )}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-testid="task-console-help-empty-trigger"
+                    onClick={() => openHelp()}
+                  >
+                    <HelpCircle className="size-3.5" aria-hidden />
+                    {t('settings.taskConsole.help.open', 'User guide')}
+                  </Button>
+                </div>
               </div>
             )
           ) : (
@@ -318,7 +337,8 @@ export function TaskConsolePage(): React.JSX.Element {
                         openTasks.find((task) => task.tabId === activeConsoleTabId)?.sessionId ??
                         undefined
                       }
-                      compactOnly
+                      compactOnly={activeConsoleTabId !== OVERVIEW_TAB_ID}
+                      inlineExpandable={activeConsoleTabId === OVERVIEW_TAB_ID}
                     />
                   </div>
                 ) : null}

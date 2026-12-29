@@ -30,7 +30,11 @@ describe('task-console-thinking-process', () => {
       item(
         'old-reasoning',
         1,
-        { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text: 'Old turn thought' }] },
+        {
+          kind: 'message',
+          role: 'reasoning',
+          blocks: [{ type: 'text', text: 'Old turn thought' }]
+        },
         'turn-1'
       ),
       item(
@@ -92,17 +96,18 @@ describe('task-console-thinking-process', () => {
     const result = extractTaskConsoleThinkingProcess(items, latestTurn, true, 'Working')
     expect(result).not.toBeNull()
     expect(result?.working).toBe(true)
+    expect(result?.startedAt).toBe(2000)
     expect(result?.hasCommand).toBe(true)
     expect(result?.hasSearch).toBe(true)
     expect(result?.hasEdit).toBe(true)
     expect(result?.hasTool).toBe(true)
     expect(result?.livePreview).toBe('Inspecting token manager')
-    expect(result?.steps.map((step) => [step.kind, step.running])).toEqual([
-      ['reasoning', false],
-      ['command', false],
-      ['search', false],
-      ['edit', false],
-      ['tool', true]
+    expect(result?.steps.map((step) => [step.kind, step.running, step.status])).toEqual([
+      ['reasoning', false, 'success'],
+      ['command', false, 'success'],
+      ['search', false, 'success'],
+      ['edit', false, 'success'],
+      ['tool', true, 'running']
     ])
   })
 

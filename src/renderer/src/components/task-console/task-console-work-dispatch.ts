@@ -1,6 +1,10 @@
 import { agentSessionSendSubmission } from '../../../../shared/agent-session/agent-session-wire'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { buildTaskConsoleCollaborationContext } from '../../../../shared/task-console/task-console-mailbox'
+import {
+  buildTaskConsoleCollaborationContext,
+  matchPendingMailboxMessages,
+  type TaskConsolePlannedSibling
+} from '../../../../shared/task-console/task-console-mailbox'
 import {
   resolveMaxCollaborationRounds,
   resolveProfileQuotaTier
@@ -20,7 +24,10 @@ import type {
   UpdateTaskConsoleTaskPatch
 } from '../../../../shared/task-console/task-console-types'
 import { readTaskConsoleDecisions } from './task-console-decision-service'
-import { readTaskConsoleMailbox } from './task-console-mailbox-service'
+import {
+  markTaskConsoleMailboxDelivered,
+  readTaskConsoleMailbox
+} from './task-console-mailbox-service'
 import { dispatchTaskConsoleReference } from './task-console-reference-session'
 import {
   createTaskConsoleSession,
@@ -49,9 +56,11 @@ type WorkDispatchInput = {
   confirmedRoute?: { revision?: string }
   suggestion?: { dispatchKey: string; retryAttempt: number; expectedTaskId?: string }
   plan?: {
+    rowId?: string
     dispatchKey: string
     profileId: string
     handoff: string
+    plannedSiblings?: readonly TaskConsolePlannedSibling[]
     retryAttempt?: number
     routeRevision?: string
   }
@@ -173,11 +182,18 @@ export async function sendWork(
     storeState.routingConfig,
     storeState.ccSwitchEndpointGroups
   )
+  const pendingMessages = matchPendingMailboxMessages(mailboxRead.state.messages, [
+    current.alias,
+    input.plan?.rowId
+  ])
   const collaborationContext = buildTaskConsoleCollaborationContext({
     currentAlias: current.alias,
+    currentPlanRowId: input.plan?.rowId ?? null,
     contracts: mailboxRead.state.contracts,
     decisions: decisionsRead.ledger.items,
     siblingTasks: tasks.filter((item) => !item.archived),
+    plannedSiblings: input.plan?.plannedSiblings,
+    pendingMessages,
     maxRounds: resolveMaxCollaborationRounds(quota.tier, storeState.routingConfig)
   })
   const directoryInstructions =
@@ -212,6 +228,13 @@ export async function sendWork(
   }
   if (submission?.dispatchState === 'rejected' || submission?.dispatchState === 'unknown') {
     throw new Error(submission.reason || '无法确认任务已被 Agent 接收。')
+  }
+  if (pendingMessages.length > 0) {
+    await markTaskConsoleMailboxDelivered(
+      group.id,
+      pendingMessages.map((msg) => msg.id),
+      current.alias
+    ).catch(() => {})
   }
   return current
 }

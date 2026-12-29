@@ -194,7 +194,9 @@ export function TaskConsoleDiscussionStatusBanner({
     waitingPrompt,
     activityText: activeRun?.activityText
   })
-  if (!phase) {
+  // Routine responding/activity progress now renders inline inside TaskConsoleThinkingProcess
+  // and stops via the composer button; keep the bottom pill only for distill or human-input waits.
+  if (!phase || phase.kind === 'responding' || phase.kind === 'activity') {
     return null
   }
   const waiting = phase.kind === 'waiting-approval' || phase.kind === 'waiting-answer'
@@ -208,17 +210,11 @@ export function TaskConsoleDiscussionStatusBanner({
             'Waiting for your approval: {{value0}}',
             { value0: phase.title }
           )}`
-        : phase.kind === 'waiting-answer'
-          ? `${modelPrefix}${t(
-              'auto.components.NativeChatResumeOnRestartModal.activityQuestion',
-              'Waiting for your answer: {{value0}}',
-              { value0: phase.title }
-            )}`
-          : phase.kind === 'activity'
-            ? `${modelPrefix}${phase.text}`
-            : t('settings.taskConsole.discussionRespondingModel', '{{model}} is responding…', {
-                model: activeRun?.modelLabel ?? ''
-              })
+        : `${modelPrefix}${t(
+            'auto.components.NativeChatResumeOnRestartModal.activityQuestion',
+            'Waiting for your answer: {{value0}}',
+            { value0: phase.title }
+          )}`
   const elapsed = formatTaskConsoleDiscussionElapsed(now, activeRun?.startedAt)
   return (
     <div
@@ -226,14 +222,14 @@ export function TaskConsoleDiscussionStatusBanner({
       className="mx-auto flex w-full max-w-2xl items-center gap-3 rounded-full border border-border/80 bg-card px-3.5 py-1.5 text-xs shadow-xs"
     >
       {waiting ? (
-        <Shield className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+        <Shield className="size-3.5 shrink-0 text-status-warning-text" />
       ) : (
         <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-success" />
       )}
       <span
         className={
           waiting
-            ? 'min-w-0 flex-1 truncate font-medium text-amber-600 dark:text-amber-400'
+            ? 'min-w-0 flex-1 truncate font-medium text-status-warning-text'
             : 'min-w-0 flex-1 truncate font-medium text-foreground'
         }
       >

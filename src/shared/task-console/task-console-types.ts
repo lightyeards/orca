@@ -377,6 +377,8 @@ export type TaskConsoleRoutingConfig = {
   overviewProfileId?: string | null
   /** Automatically refresh the overview board summary once all running tasks settle. */
   overviewAutoRefresh?: boolean
+  /** Custom instructions prepended to the overview board AI summary prompt (null uses built-in default). */
+  overviewSummaryPrompt?: string | null
   /** Default profile handle or built-in agent for AI Git initialization (null follows current master). */
   aiGitInitAgent?: string | null
   /** Optional explicit model override for AI Git initialization (null follows preset/provider default). */

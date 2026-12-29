@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   TaskConsoleAgentProfile,
@@ -24,7 +25,6 @@ import {
   taskConsoleCredentialDraft,
   type TaskConsoleCredentialDraft
 } from './TaskConsoleCredentialSettings'
-import { TaskConsoleCollaborationSettings } from './TaskConsoleCollaborationSettings'
 
 export type PresetDraft = TaskConsoleCredentialDraft & {
   id: string | null
@@ -55,7 +55,11 @@ export function presetDraft(profile?: TaskConsoleAgentProfile): PresetDraft {
   }
 }
 
-export function TaskConsoleProfileOptions(): React.JSX.Element {
+export function TaskConsoleProfileOptions({
+  section = 'defaults'
+}: {
+  section?: 'defaults' | 'prompt'
+}): React.JSX.Element {
   const t = useTranslate()
   const profiles = useTaskConsoleStore((state) => state.profiles)
   const routingConfig = useTaskConsoleStore((state) => state.routingConfig)
@@ -95,10 +99,13 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
     const onError = (reason: unknown): void => {
       setError(reason instanceof Error ? reason.message : String(reason))
     }
-    void api.getGlobalPrompt().then((config) => {
-      setGlobalPromptPath(config.globalPromptMdPath)
-      setGlobalPromptContent(config.globalPromptContent)
-    }, onError)
+    if (section === 'prompt') {
+      void api.getGlobalPrompt().then((config) => {
+        setGlobalPromptPath(config.globalPromptMdPath)
+        setGlobalPromptContent(config.globalPromptContent)
+      }, onError)
+      return
+    }
     void api.getRoutingConfig().then((config) => {
       setBalancedProfileId(config.balancedProfileId ?? '')
       setFlagshipProfileId(config.flagshipProfileId ?? '')
@@ -106,253 +113,73 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
       setAiGitInitModel(config.aiGitInitModel ?? '')
       setConcurrency(String(config.planConcurrency ?? 2))
     }, onError)
-  }, [])
+  }, [section])
 
-  return (
-    <>
-      <div
-        data-testid="routing-model-config-section"
-        className="space-y-3 border-t border-border pt-4"
-      >
-        <h3 className="text-sm font-medium">
-          {t('settings.taskConsole.workflowPresets', 'Master presets')}
-        </h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(
-            [
-              [
-                t(
-                  'settings.taskConsole.workflowBalanced',
-                  'Balanced preset (master for new collections)'
-                ),
-                balancedProfileId,
-                setBalancedProfileId
-              ],
-              [
-                t(
-                  'settings.taskConsole.workflowFlagship',
-                  'Flagship preset (planning and discussion)'
-                ),
-                flagshipProfileId,
-                setFlagshipProfileId
-              ]
-            ] as const
-          ).map(([label, value, setValue]) => (
-            <div key={label} className="space-y-1">
-              <div className="text-xs text-muted-foreground">{label}</div>
-              <Select
-                value={value || 'unset'}
-                onValueChange={(id) => setValue(id === 'unset' ? '' : id)}
-              >
-                <SelectTrigger size="sm" aria-label={label} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  <SelectItem value="unset">
-                    {t('settings.taskConsole.workflowUnset', 'Not selected')}
-                  </SelectItem>
-                  {value && !profiles.some(({ id }) => id === value) ? (
-                    <SelectItem value={value} disabled>
-                      {t('settings.taskConsole.workflowMissingPreset', 'Preset deleted')}
-                    </SelectItem>
-                  ) : null}
-                  {profiles.map(({ id, handle, baseAgent, defaultModel }) => (
-                    <SelectItem key={id} value={id}>
-                      @{handle} · {baseAgent} ·{' '}
-                      {defaultModel ||
-                        t('settings.taskConsole.workflowProviderDefault', 'Provider default')}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ))}
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <div className="text-xs text-muted-foreground">
-              {t('settings.taskConsole.env.aiSettingsAgent', 'AI Git setup Agent or preset')}
-            </div>
-            <Select
-              value={aiGitInitAgent || 'unset'}
-              onValueChange={(value) => {
-                setAiGitInitAgent(value === 'unset' ? '' : value)
-                setAiGitInitModel('')
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                data-testid="routing-ai-git-init-agent-select"
-                aria-label={t(
-                  'settings.taskConsole.env.aiSettingsAgent',
-                  'AI Git setup Agent or preset'
+  if (section === 'prompt') {
+    return (
+      <div data-testid="global-prompt-config-section" className="flex min-h-0 flex-1 flex-col">
+        <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">
+                {t(
+                  'settings.taskConsole.globalPrompt',
+                  'Global fallback instructions (GLOBAL_AGENTS.md)'
                 )}
-                className="w-full"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                <SelectItem value="unset">
-                  {t('settings.taskConsole.env.aiFollowMaster', 'Follow current master')}
-                </SelectItem>
-                {aiGitInitAgentMissing ? (
-                  <SelectItem value={aiGitInitAgent} disabled>
-                    {t('settings.taskConsole.workflowMissingPreset', 'Preset deleted')}
-                  </SelectItem>
-                ) : null}
-                {profiles.length > 0 ? (
-                  <SelectGroup>
-                    <SelectLabel>
-                      {t('settings.taskConsole.groupForm.masterPreset', 'Master preset')}
-                    </SelectLabel>
-                    {profiles.map(({ id, handle, baseAgent, defaultModel }) => (
-                      <SelectItem key={id} value={handle}>
-                        @{handle} · {baseAgent} ·{' '}
-                        {defaultModel ||
-                          t('settings.taskConsole.workflowProviderDefault', 'Provider default')}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                ) : null}
-                <SelectGroup>
-                  <SelectLabel>
-                    {t('settings.taskConsole.groupForm.masterAgentList', 'Master Agent')}
-                  </SelectLabel>
-                  {DEFAULT_CONSOLE_AGENTS.map((agent) => (
-                    <SelectItem key={agent} value={agent}>
-                      {agent}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <div className="text-xs text-muted-foreground">
-              {t('settings.taskConsole.env.aiSettingsModel', 'AI Git setup model')}
+              </h3>
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                Markdown
+              </span>
             </div>
-            <Select
-              disabled={!aiGitInitAgent}
-              value={aiGitInitAgent && aiGitInitModel ? `model:${aiGitInitModel}` : 'default'}
-              onValueChange={(value) =>
-                setAiGitInitModel(value === 'default' ? '' : value.slice('model:'.length))
-              }
-            >
-              <SelectTrigger
-                size="sm"
-                data-testid="routing-ai-git-init-model-select"
-                aria-label={t('settings.taskConsole.env.aiSettingsModel', 'AI Git setup model')}
-                className="w-full"
+            {globalPromptPath ? (
+              <div
+                data-testid="global-prompt-path"
+                className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 font-mono text-[11px] break-all text-muted-foreground"
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                <SelectItem value="default">
-                  {!aiGitInitAgent
-                    ? t('settings.taskConsole.env.aiFollowMaster', 'Follow current master')
-                    : aiGitInitDefaultModel
-                      ? t(
-                          'settings.taskConsole.env.aiDefaultModelWithHint',
-                          'Default ({{model}})',
-                          {
-                            model: aiGitInitDefaultModel
-                          }
-                        )
-                      : t('settings.taskConsole.env.aiDefaultModel', 'Default model')}
-                </SelectItem>
-                {aiGitInitAgent
-                  ? aiGitInitOptions.models.map((item) => (
-                      <SelectItem key={item.id} value={`model:${item.id}`}>
-                        {item.label}
-                      </SelectItem>
-                    ))
-                  : null}
-                {aiGitInitAgent && aiGitInitOptions.loadingModels ? (
-                  <div className="px-2 py-1 text-[11px] text-muted-foreground">
-                    {t('settings.taskConsole.loadingModels', 'Loading models…')}
-                  </div>
-                ) : null}
-              </SelectContent>
-            </Select>
+                {globalPromptPath}
+              </div>
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'settings.taskConsole.settingsNav.promptOrderHint',
+                'Precedence: Global fallback instructions → Agent preset role instructions → Per-task prompt.'
+              )}
+            </p>
           </div>
+          <Textarea
+            data-testid="global-prompt-md-textarea"
+            variant="code"
+            value={globalPromptContent}
+            onChange={(e) => setGlobalPromptContent(e.target.value)}
+            placeholder={t(
+              'settings.taskConsole.globalPromptPlaceholder',
+              'Example: Run tests before completing a task.'
+            )}
+            className="min-h-[280px] flex-1"
+          />
+          {error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          ) : null}
         </div>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <label className="space-y-1 text-xs text-muted-foreground">
-            {t('settings.taskConsole.workflowConcurrency', 'Concurrent tasks per collection (1–8)')}
-            <Input
-              type="number"
-              min={1}
-              max={8}
-              value={concurrency}
-              className="w-24"
-              onChange={(event) => setConcurrency(event.target.value)}
-            />
-          </label>
-          <Button
-            data-testid="routing-config-save-btn"
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={savingRouting || !/^[1-8]$/.test(concurrency)}
-            onClick={async () => {
-              setError(null)
-              setSavingRouting(true)
-              try {
-                await saveRoutingConfig({
-                  balancedProfileId: balancedProfileId || null,
-                  flagshipProfileId: flagshipProfileId || null,
-                  aiGitInitAgent: aiGitInitAgent || null,
-                  aiGitInitModel: aiGitInitAgent ? aiGitInitModel || null : null,
-                  planConcurrency: Number(concurrency)
-                })
-              } catch (reason) {
-                setError(reason instanceof Error ? reason.message : String(reason))
-              }
-              setSavingRouting(false)
-            }}
-          >
-            {savingRouting
-              ? t('settings.taskConsole.workflowSaving', 'Saving…')
-              : t('settings.taskConsole.workflowSavePresets', 'Save master presets')}
-          </Button>
-        </div>
-      </div>
-
-      <TaskConsoleCollaborationSettings />
-
-      {/* Tier 3: Global fallback GLOBAL_AGENTS.md editor */}
-      <div className="mt-5 border-t border-border pt-4 text-xs">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="font-medium text-foreground">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-muted/20 px-5 py-3">
+          <span className="text-[11px] text-muted-foreground">
             {t(
-              'settings.taskConsole.globalPrompt',
-              'Global fallback instructions (GLOBAL_AGENTS.md)'
+              'settings.taskConsole.settingsNav.promptSyncHint',
+              'Synced automatically to the local Markdown file.'
             )}
           </span>
-          <span className="truncate font-mono text-[10px] text-muted-foreground">
-            {globalPromptPath}
-          </span>
-        </div>
-        <textarea
-          data-testid="global-prompt-md-textarea"
-          rows={3}
-          value={globalPromptContent}
-          onChange={(e) => setGlobalPromptContent(e.target.value)}
-          placeholder={t(
-            'settings.taskConsole.globalPromptPlaceholder',
-            'Example: Run tests before completing a task.'
-          )}
-          className="w-full rounded-lg border border-border bg-background p-2.5 text-xs outline-none focus:border-primary"
-        />
-        <div className="mt-1.5 flex justify-end">
-          <button
+          <Button
             data-testid="global-prompt-save-btn"
             type="button"
+            size="sm"
             disabled={savingGlobal}
             onClick={async () => {
               if (!window.api?.taskConsole) {
                 return
               }
+              setError(null)
               setSavingGlobal(true)
               try {
                 await window.api.taskConsole.saveGlobalPrompt({ content: globalPromptContent })
@@ -361,20 +188,260 @@ export function TaskConsoleProfileOptions(): React.JSX.Element {
               }
               setSavingGlobal(false)
             }}
-            className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-40"
           >
             {savingGlobal
               ? t('settings.taskConsole.saving', 'Saving…')
               : t('settings.taskConsole.saveGlobal', 'Save global instructions')}
-          </button>
+          </Button>
         </div>
       </div>
+    )
+  }
 
-      {error ? (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </>
+  return (
+    <div data-testid="routing-model-config-section" className="flex min-h-0 flex-1 flex-col">
+      <div className="scrollbar-sleek min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+          <h3 className="text-sm font-semibold text-foreground">
+            {t('settings.taskConsole.workflowPresets', 'Master presets')}
+          </h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(
+              [
+                [
+                  t(
+                    'settings.taskConsole.workflowBalanced',
+                    'Balanced preset (master for new collections)'
+                  ),
+                  balancedProfileId,
+                  setBalancedProfileId
+                ],
+                [
+                  t(
+                    'settings.taskConsole.workflowFlagship',
+                    'Flagship preset (planning and discussion)'
+                  ),
+                  flagshipProfileId,
+                  setFlagshipProfileId
+                ]
+              ] as const
+            ).map(([label, value, setValue]) => (
+              <div key={label} className="space-y-1.5">
+                <div className="text-xs text-muted-foreground">{label}</div>
+                <Select
+                  value={value || 'unset'}
+                  onValueChange={(id) => setValue(id === 'unset' ? '' : id)}
+                >
+                  <SelectTrigger size="sm" aria-label={label} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    <SelectItem value="unset">
+                      {t('settings.taskConsole.workflowUnset', 'Not selected')}
+                    </SelectItem>
+                    {value && !profiles.some(({ id }) => id === value) ? (
+                      <SelectItem value={value} disabled>
+                        {t('settings.taskConsole.workflowMissingPreset', 'Preset deleted')}
+                      </SelectItem>
+                    ) : null}
+                    {profiles.map(({ id, handle, baseAgent, defaultModel }) => (
+                      <SelectItem key={id} value={id}>
+                        @{handle} · {baseAgent} ·{' '}
+                        {defaultModel ||
+                          t('settings.taskConsole.workflowProviderDefault', 'Provider default')}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+          <h3 className="text-sm font-semibold text-foreground">
+            {t('settings.taskConsole.settingsNav.aiGitSetupCard', 'AI Git setup environment')}
+          </h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <div className="text-xs text-muted-foreground">
+                {t('settings.taskConsole.env.aiSettingsAgent', 'AI Git setup Agent or preset')}
+              </div>
+              <Select
+                value={aiGitInitAgent || 'unset'}
+                onValueChange={(value) => {
+                  setAiGitInitAgent(value === 'unset' ? '' : value)
+                  setAiGitInitModel('')
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  data-testid="routing-ai-git-init-agent-select"
+                  aria-label={t(
+                    'settings.taskConsole.env.aiSettingsAgent',
+                    'AI Git setup Agent or preset'
+                  )}
+                  className="w-full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="unset">
+                    {t('settings.taskConsole.env.aiFollowMaster', 'Follow current master')}
+                  </SelectItem>
+                  {aiGitInitAgentMissing ? (
+                    <SelectItem value={aiGitInitAgent} disabled>
+                      {t('settings.taskConsole.workflowMissingPreset', 'Preset deleted')}
+                    </SelectItem>
+                  ) : null}
+                  {profiles.length > 0 ? (
+                    <SelectGroup>
+                      <SelectLabel>
+                        {t('settings.taskConsole.groupForm.masterPreset', 'Master preset')}
+                      </SelectLabel>
+                      {profiles.map(({ id, handle, baseAgent, defaultModel }) => (
+                        <SelectItem key={id} value={handle}>
+                          @{handle} · {baseAgent} ·{' '}
+                          {defaultModel ||
+                            t('settings.taskConsole.workflowProviderDefault', 'Provider default')}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ) : null}
+                  <SelectGroup>
+                    <SelectLabel>
+                      {t('settings.taskConsole.groupForm.masterAgentList', 'Master Agent')}
+                    </SelectLabel>
+                    {DEFAULT_CONSOLE_AGENTS.map((agent) => (
+                      <SelectItem key={agent} value={agent}>
+                        {agent}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs text-muted-foreground">
+                {t('settings.taskConsole.env.aiSettingsModel', 'AI Git setup model')}
+              </div>
+              <Select
+                disabled={!aiGitInitAgent}
+                value={aiGitInitAgent && aiGitInitModel ? `model:${aiGitInitModel}` : 'default'}
+                onValueChange={(value) =>
+                  setAiGitInitModel(value === 'default' ? '' : value.slice('model:'.length))
+                }
+              >
+                <SelectTrigger
+                  size="sm"
+                  data-testid="routing-ai-git-init-model-select"
+                  aria-label={t('settings.taskConsole.env.aiSettingsModel', 'AI Git setup model')}
+                  className="w-full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="default">
+                    {!aiGitInitAgent
+                      ? t('settings.taskConsole.env.aiFollowMaster', 'Follow current master')
+                      : aiGitInitDefaultModel
+                        ? t(
+                            'settings.taskConsole.env.aiDefaultModelWithHint',
+                            'Default ({{model}})',
+                            {
+                              model: aiGitInitDefaultModel
+                            }
+                          )
+                        : t('settings.taskConsole.env.aiDefaultModel', 'Default model')}
+                  </SelectItem>
+                  {aiGitInitAgent
+                    ? aiGitInitOptions.models.map((item) => (
+                        <SelectItem key={item.id} value={`model:${item.id}`}>
+                          {item.label}
+                        </SelectItem>
+                      ))
+                    : null}
+                  {aiGitInitAgent && aiGitInitOptions.loadingModels ? (
+                    <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                      {t('settings.taskConsole.loadingModels', 'Loading models…')}
+                    </div>
+                  ) : null}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+          <div className="space-y-0.5">
+            <div className="text-sm font-semibold text-foreground">
+              {t(
+                'settings.taskConsole.workflowConcurrency',
+                'Concurrent tasks per collection (1–8)'
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'settings.taskConsole.settingsNav.concurrencyHint',
+                'Limits how many @plan subtasks run simultaneously inside one collection.'
+              )}
+            </p>
+          </div>
+          <Input
+            type="number"
+            min={1}
+            max={8}
+            aria-label={t(
+              'settings.taskConsole.workflowConcurrency',
+              'Concurrent tasks per collection (1–8)'
+            )}
+            value={concurrency}
+            className="w-24"
+            onChange={(event) => setConcurrency(event.target.value)}
+          />
+        </div>
+
+        {error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-muted/20 px-5 py-3">
+        <span className="text-[11px] text-muted-foreground">
+          {t(
+            'settings.taskConsole.settingsNav.defaultsFooterHint',
+            'Changes apply to newly created collections and future AI Git setups.'
+          )}
+        </span>
+        <Button
+          data-testid="routing-config-save-btn"
+          type="button"
+          size="sm"
+          disabled={savingRouting || !/^[1-8]$/.test(concurrency)}
+          onClick={async () => {
+            setError(null)
+            setSavingRouting(true)
+            try {
+              await saveRoutingConfig({
+                balancedProfileId: balancedProfileId || null,
+                flagshipProfileId: flagshipProfileId || null,
+                aiGitInitAgent: aiGitInitAgent || null,
+                aiGitInitModel: aiGitInitAgent ? aiGitInitModel || null : null,
+                planConcurrency: Number(concurrency)
+              })
+            } catch (reason) {
+              setError(reason instanceof Error ? reason.message : String(reason))
+            }
+            setSavingRouting(false)
+          }}
+        >
+          {savingRouting
+            ? t('settings.taskConsole.workflowSaving', 'Saving…')
+            : t('settings.taskConsole.workflowSavePresets', 'Save default settings')}
+        </Button>
+      </div>
+    </div>
   )
 }

@@ -98,6 +98,21 @@ function launch(
   const reservation = `${group.id}:${dispatchKey}`
   const { attempt } = plan.records[row.id]
   launching.add(reservation)
+  const plannedSiblings = (plan.confirmed?.rows ?? [])
+    .filter((candidate) => candidate.id !== row.id)
+    .map((candidate) => {
+      const siblingTaskId = plan.records[candidate.id]?.taskId
+      const siblingTask = siblingTaskId
+        ? tasks.find((candidateTask) => candidateTask.id === siblingTaskId)
+        : undefined
+      return {
+        rowId: candidate.id,
+        handle: candidate.preset.handle,
+        description: candidate.description,
+        alias: siblingTask?.alias ?? null,
+        dependsOn: candidate.dependsOn
+      }
+    })
   const execute = async (): Promise<void> => {
     let task: TaskConsoleTask | null = null
     let failure: unknown
@@ -109,9 +124,11 @@ function launch(
         attachments: [],
         expectedProfileUpdatedAt: row.preset.updatedAt,
         plan: {
+          rowId: row.id,
           dispatchKey,
           profileId: row.preset.id,
           handoff: handoff(plan, row, tasks),
+          plannedSiblings,
           retryAttempt: attempt,
           routeRevision: row.preset.planRouteRevision
         }

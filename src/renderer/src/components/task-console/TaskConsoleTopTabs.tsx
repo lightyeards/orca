@@ -6,7 +6,15 @@ import {
   DropdownMenuContent,
   DropdownMenuItem
 } from '@/components/ui/dropdown-menu'
-import { Bot, ClipboardCheck, LayoutDashboard, MessagesSquare, ChevronDown, X } from 'lucide-react'
+import {
+  Bot,
+  ChevronDown,
+  ClipboardCheck,
+  LayoutDashboard,
+  MessagesSquare,
+  PanelLeftOpen,
+  X
+} from 'lucide-react'
 import type {
   TaskConsoleTask,
   TaskConsoleTaskStatus
@@ -34,8 +42,10 @@ function statusDotClass(status: TaskConsoleTaskStatus): string {
   }
 }
 
-const tabClass =
-  'flex h-full items-center gap-1.5 border-b-2 border-transparent px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground'
+const tabBaseClass =
+  'flex h-full items-center gap-1.5 border-b-2 px-2.5 text-xs font-medium hover:bg-accent/60 hover:text-foreground'
+const tabActiveClass = 'border-primary text-foreground'
+const tabInactiveClass = 'border-transparent text-muted-foreground'
 
 export function TaskConsoleTopTabs({
   tasks,
@@ -53,6 +63,9 @@ export function TaskConsoleTopTabs({
   const t = useTranslate()
   const profiles = useTaskConsoleStore((s) => s.profiles)
   const activeGroupId = useTaskConsoleStore((s) => s.activeGroupId)
+  const activeGroupTitle = useTaskConsoleStore((s) => s.detail?.group.title ?? '')
+  const sidebarCollapsed = useTaskConsoleStore((s) => s.sidebarCollapsed)
+  const toggleSidebarCollapsed = useTaskConsoleStore((s) => s.toggleSidebarCollapsed)
   const decisionCountsByGroup = useTaskConsoleStore((s) => s.decisionCountsByGroup)
   const pendingPrompts = useTaskConsoleStore((s) => s.pendingPrompts)
   const escalations = useTaskConsoleStore((s) => s.escalations)
@@ -116,12 +129,28 @@ export function TaskConsoleTopTabs({
       className="@container/nav flex h-10 min-w-0 shrink-0 items-center overflow-x-auto border-b bg-muted/20 px-2"
       aria-label={t('settings.taskConsole.discussionWorkspaceLabel', 'Project workspaces')}
     >
+      {sidebarCollapsed ? (
+        <button
+          type="button"
+          data-testid="task-console-sidebar-expand-btn"
+          onClick={toggleSidebarCollapsed}
+          title={t('settings.taskConsole.layout.expandCollections', 'Show collections sidebar')}
+          aria-label={t(
+            'settings.taskConsole.layout.expandCollections',
+            'Show collections sidebar'
+          )}
+          className="mr-1.5 flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-accent"
+        >
+          <PanelLeftOpen className="size-3.5 shrink-0 text-muted-foreground" />
+          {activeGroupTitle ? <span className="truncate">{activeGroupTitle}</span> : null}
+        </button>
+      ) : null}
       {pinned.map(({ id, label, Icon, pressed, badge, attention, choose }) => (
         <button
           key={id}
           type="button"
           data-testid={`task-console-tab-${id}`}
-          className={`${tabClass} shrink-0`}
+          className={`${tabBaseClass} ${pressed ? tabActiveClass : tabInactiveClass} shrink-0`}
           aria-pressed={pressed}
           title={label}
           onClick={choose}
@@ -160,7 +189,7 @@ export function TaskConsoleTopTabs({
                 title={task.title}
                 aria-pressed={active === task.tabId}
                 onClick={() => onSelect(task.tabId)}
-                className={`${tabClass} min-w-0`}
+                className={`${tabBaseClass} ${active === task.tabId ? tabActiveClass : tabInactiveClass} min-w-0`}
               >
                 <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
                 <TaskConsoleAgentAvatar avatar={profile?.avatar} className="size-4 shrink-0" />

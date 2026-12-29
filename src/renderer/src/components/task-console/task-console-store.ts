@@ -30,6 +30,11 @@ import type {
   TaskConsoleTask
 } from '../../../../shared/task-console/task-console-types'
 
+import {
+  createTaskConsoleLayoutSlice,
+  type TaskConsoleLayoutSlice
+} from './task-console-layout-slice'
+
 export { DECISIONS_TAB_ID, MASTER_TAB_ID, OVERVIEW_TAB_ID }
 
 export type PendingRouteContext = {
@@ -38,7 +43,7 @@ export type PendingRouteContext = {
   attachments: TaskConsoleAttachment[]
 }
 
-export type TaskConsoleState = {
+export type TaskConsoleState = TaskConsoleLayoutSlice & {
   profiles: TaskConsoleAgentProfile[]
   groups: TaskConsoleGroup[]
   searchQuery: string
@@ -158,6 +163,7 @@ export const useTaskConsoleStore = create<TaskConsoleState>((set, get) => ({
   helpOpen: false,
   helpChapterId: 'getting-started',
   helpComposerDraft: null,
+  ...createTaskConsoleLayoutSlice(set, get),
   pendingRouteContexts: {},
   modelSwitchTaskIds: [],
   setTaskModelSwitching: (taskId, switching) =>

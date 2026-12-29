@@ -5,17 +5,22 @@ import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle
 
 export type TaskConsoleThinkingStepKind = 'reasoning' | 'command' | 'edit' | 'search' | 'tool'
 
+export type TaskConsoleThinkingStepStatus = 'running' | 'success' | 'error'
+
 export type TaskConsoleThinkingStep = {
   id: string
   kind: TaskConsoleThinkingStepKind
   toolName?: string
   detail: string
   running: boolean
+  status?: TaskConsoleThinkingStepStatus
 }
 
 export type TaskConsoleThinkingProcess = {
   turnId: string | null
   working: boolean
+  startedAt?: number
+  completedAt?: number
   steps: TaskConsoleThinkingStep[]
   livePreview: string
   hasCommand: boolean
@@ -81,15 +86,32 @@ function summarizeToolInput(input: unknown): string {
 }
 
 function compactSingleLine(text: string, maxLen = 140): string {
-  const line = text
-    .split(/\r?\n/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .pop()
+  const parts = text.split(/\r?\n/)
+  let line = ''
+  for (let index = parts.length - 1; index >= 0; index -= 1) {
+    const trimmed = parts[index].trim()
+    if (trimmed) {
+      line = trimmed
+      break
+    }
+  }
   if (!line) {
     return ''
   }
   return line.length > maxLen ? `${line.slice(0, maxLen - 1)}…` : line
+}
+
+function resolveStepStatus(
+  state: string | undefined,
+  working: boolean
+): TaskConsoleThinkingStepStatus {
+  if (working && state === 'running') {
+    return 'running'
+  }
+  if (state === 'error' || state === 'failed') {
+    return 'error'
+  }
+  return 'success'
 }
 
 function collectTurnSteps(
@@ -105,11 +127,13 @@ function collectTurnSteps(
         .join('\n')
         .trim()
       if (text) {
+        const status = resolveStepStatus(body.state, working)
         steps.push({
           id: itemId,
           kind: 'reasoning',
           detail: text,
-          running: working && body.state === 'running'
+          running: status === 'running',
+          status
         })
       }
       continue
@@ -117,12 +141,14 @@ function collectTurnSteps(
     if (body.kind === 'tool-call') {
       const kind = classifyToolKind(body.name)
       const summary = summarizeToolInput(body.input)
+      const status = resolveStepStatus(body.state, working)
       steps.push({
         id: itemId,
         kind,
         toolName: body.name,
         detail: summary ? (kind === 'tool' ? `${body.name} · ${summary}` : summary) : body.name,
-        running: working && body.state === 'running'
+        running: status === 'running',
+        status
       })
       continue
     }
@@ -134,7 +160,8 @@ function collectTurnSteps(
           id: itemId,
           kind: 'edit',
           detail: label,
-          running: false
+          running: false,
+          status: 'success'
         })
       }
       continue
@@ -146,12 +173,14 @@ function collectTurnSteps(
         }
         const kind = classifyToolKind(block.name)
         const summary = summarizeToolInput(block.input)
+        const status = resolveStepStatus(block.state, working)
         steps.push({
           id: `${itemId}:tc:${block.callId ?? index}`,
           kind,
           toolName: block.name,
           detail: summary ? (kind === 'tool' ? `${block.name} · ${summary}` : summary) : block.name,
-          running: working && block.state === 'running'
+          running: status === 'running',
+          status
         })
       })
     }
@@ -159,23 +188,32 @@ function collectTurnSteps(
   return steps
 }
 
+function validTimestamp(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
 function buildProcess(
   turnId: string | null,
   steps: TaskConsoleThinkingStep[],
   working: boolean,
-  activityText?: string | null
+  activityText?: string | null,
+  latestTurn?: AgentSessionLatestTurn | null
 ): TaskConsoleThinkingProcess | null {
   if (!working && steps.length === 0) {
     return null
   }
-  const latestReasoning = [...steps].reverse().find((step) => step.kind === 'reasoning')
+  const latestReasoning = steps.toReversed().find((step) => step.kind === 'reasoning')
   const latestStep = steps.at(-1)
   const livePreview = compactSingleLine(
     latestReasoning?.detail || activityText?.trim() || latestStep?.detail || ''
   )
+  const startedAt = validTimestamp(latestTurn?.turn.startedAt)
+  const completedAt = validTimestamp(latestTurn?.turn.completedAt)
   return {
     turnId,
     working,
+    ...(startedAt !== undefined ? { startedAt } : {}),
+    ...(completedAt !== undefined ? { completedAt } : {}),
     steps,
     livePreview,
     hasCommand: steps.some((step) => step.kind === 'command'),
@@ -192,7 +230,7 @@ function sliceLatestTurnItems(
   const rootItems = items.filter(isRootAgentJournalItem)
   const targetTurnId =
     latestTurn?.itemId ??
-    [...rootItems].reverse().find((item) => readAgentJournalTurn(item.body) !== null)?.itemId ??
+    rootItems.toReversed().find((item) => readAgentJournalTurn(item.body) !== null)?.itemId ??
     null
   if (targetTurnId) {
     const scoped = rootItems.filter(
@@ -202,7 +240,7 @@ function sliceLatestTurnItems(
       return { turnId: targetTurnId, turnItems: scoped }
     }
     const startIdx = rootItems.findIndex((item) => item.itemId === targetTurnId)
-    if (startIdx >= 0) {
+    if (startIdx !== -1) {
       return { turnId: targetTurnId, turnItems: rootItems.slice(startIdx + 1) }
     }
   }
@@ -229,5 +267,5 @@ export function extractTaskConsoleThinkingProcess(
 ): TaskConsoleThinkingProcess | null {
   const { turnId, turnItems } = sliceLatestTurnItems(items, latestTurn)
   const steps = collectTurnSteps(turnItems, working)
-  return buildProcess(turnId, steps, working, activityText)
+  return buildProcess(turnId, steps, working, activityText, latestTurn)
 }

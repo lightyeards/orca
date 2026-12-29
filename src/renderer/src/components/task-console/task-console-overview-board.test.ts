@@ -9,6 +9,7 @@ import {
   buildOverviewOptions,
   buildOverviewSummaryPrompt,
   computeOverviewDigest,
+  DEFAULT_OVERVIEW_SUMMARY_INSTRUCTIONS,
   parseOverviewModelOutput,
   parsePersistedOverviewSnapshot,
   resolveDefaultOverviewSelection,
@@ -147,7 +148,18 @@ describe('task-console-overview-board', () => {
       tasks: [makeTask({ id: 't1', status: 'completed', updatedAt: 300 }), ...tasks.slice(1)]
     })
     expect(before).not.toBe(after)
-    expect(buildOverviewSummaryPrompt(detail)).toContain('@dsh0003')
+    const defaultPrompt = buildOverviewSummaryPrompt(detail)
+    expect(defaultPrompt).toContain('@dsh0003')
+    expect(defaultPrompt).toContain(DEFAULT_OVERVIEW_SUMMARY_INSTRUCTIONS)
+
+    const customPrompt = buildOverviewSummaryPrompt(
+      detail,
+      null,
+      '请按风险优先级输出 Markdown 清单。'
+    )
+    expect(customPrompt).toContain('请按风险优先级输出 Markdown 清单。')
+    expect(customPrompt).toContain('@dsh0003')
+    expect(customPrompt).not.toContain(DEFAULT_OVERVIEW_SUMMARY_INSTRUCTIONS)
   })
 
   it('parses fenced JSON responses and degrades gracefully on plain markdown', () => {

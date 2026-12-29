@@ -167,6 +167,10 @@ export function TaskConsoleDiscussionTranscript({
     [activityText, last, state.items, working]
   )
 
+  const lastMessage = messages.at(-1)
+  const attachThinkingToLastAssistant = Boolean(
+    !legacy && thinking && lastMessage?.role === 'assistant'
+  )
   const copyMessage = (id: string, text: string): void => {
     void navigator.clipboard?.writeText(text).then(() => {
       setCopiedId(id)
@@ -207,8 +211,9 @@ export function TaskConsoleDiscussionTranscript({
         </div>
       ) : null}
 
-      {messages.map(({ id, role, text, completed, shortened }) =>
-        role === 'user' ? (
+      {messages.map(({ id, role, text, completed, shortened }, index) => {
+        const isLastAssistant = attachThinkingToLastAssistant && index === messages.length - 1
+        return role === 'user' ? (
           <div key={id} className="group flex flex-col items-end gap-1">
             <NativeChatUserBubble className="select-text">
               <p className="whitespace-pre-wrap wrap-anywhere leading-6">{text}</p>
@@ -229,10 +234,19 @@ export function TaskConsoleDiscussionTranscript({
           </div>
         ) : (
           <article key={id} className="group space-y-2">
-            <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span className="font-medium text-foreground/80">{modelLabel}</span>
-              <span>· {agent}</span>
-            </div>
+            {!(isLastAssistant && thinking?.working) ? (
+              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground/80">{modelLabel}</span>
+                <span>· {agent}</span>
+              </div>
+            ) : null}
+            {isLastAssistant && thinking ? (
+              <TaskConsoleThinkingProcess
+                process={thinking}
+                modelLabel={modelLabel}
+                agentLabel={agent}
+              />
+            ) : null}
             <div className="w-full min-w-0 text-sm leading-6">
               <TaskConsoleRichMarkdown content={text} streaming={!completed} />
             </div>
@@ -273,9 +287,11 @@ export function TaskConsoleDiscussionTranscript({
             ) : null}
           </article>
         )
-      )}
+      })}
 
-      {!legacy && thinking ? <TaskConsoleThinkingProcess process={thinking} /> : null}
+      {!legacy && thinking && !attachThinkingToLastAssistant ? (
+        <TaskConsoleThinkingProcess process={thinking} modelLabel={modelLabel} agentLabel={agent} />
+      ) : null}
 
       {!working && last && readAgentJournalTurnOutcome(last.turn) !== 'success' ? (
         <p role="status" className="text-xs text-destructive">

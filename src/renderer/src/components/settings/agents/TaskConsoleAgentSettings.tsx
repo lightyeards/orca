@@ -12,14 +12,14 @@ export function TaskConsoleAgentSettings(): React.JSX.Element {
     <SettingsGroup>
       <SettingsRow
         id="task-console-agent-presets"
-        label={t('settings.taskConsole.presets', 'Task Console Agent presets')}
+        label={t('settings.taskConsole.settingsTitle', 'Task Console settings')}
         description={t(
-          'settings.taskConsole.presetsDescription',
-          'Set the defaults for new Task Console conversations. Model changes in a task apply to that conversation.'
+          'settings.taskConsole.settingsDescription',
+          'Configure Agent presets, default master models, collaboration verification, and global instructions for Task Console.'
         )}
         control={
           <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-            {t('settings.taskConsole.manage', 'Manage presets')}
+            {t('settings.taskConsole.openSettingsButton', 'Open settings')}
           </Button>
         }
       />

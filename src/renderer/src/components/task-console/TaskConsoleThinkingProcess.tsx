@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, FilePenLine, Search, Sparkles, Square, Terminal, Wrench } from 'lucide-react'
+import { CheckCircle2, ChevronRight, Sparkles, Square, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -10,31 +10,6 @@ import type {
   TaskConsoleThinkingStep,
   TaskConsoleThinkingStepKind
 } from './task-console-thinking-process'
-
-function StepIcon({
-  kind,
-  running
-}: {
-  kind: TaskConsoleThinkingStepKind
-  running: boolean
-}): React.JSX.Element {
-  const baseClass = cn(
-    'mt-0.5 size-3.5 shrink-0',
-    running ? 'text-primary' : 'text-chat-foreground-faint'
-  )
-  switch (kind) {
-    case 'reasoning':
-      return <Sparkles aria-hidden className={cn(baseClass, running && 'animate-pulse')} />
-    case 'command':
-      return <Terminal aria-hidden className={baseClass} />
-    case 'edit':
-      return <FilePenLine aria-hidden className={baseClass} />
-    case 'search':
-      return <Search aria-hidden className={baseClass} />
-    case 'tool':
-      return <Wrench aria-hidden className={baseClass} />
-  }
-}
 
 function stepKindLabel(
   kind: TaskConsoleThinkingStepKind,
@@ -54,152 +29,161 @@ function stepKindLabel(
   }
 }
 
-function buildHeaderSummary(
-  process: ThinkingProcessData,
-  t: ReturnType<typeof useTranslate>
-): string {
-  const actions: string[] = []
-  if (process.hasCommand) {
-    actions.push(t('settings.taskConsole.thinking.summaryCommand', 'ran commands'))
+function formatDurationSeconds(seconds: number): string {
+  if (seconds < 60) {
+    return `${seconds}s`
   }
-  if (process.hasEdit) {
-    actions.push(t('settings.taskConsole.thinking.summaryEdit', 'edited files'))
-  }
-  if (process.hasSearch) {
-    actions.push(t('settings.taskConsole.thinking.summarySearch', 'searched code'))
-  }
-  if (process.hasTool && actions.length < 3) {
-    actions.push(t('settings.taskConsole.thinking.summaryTool', 'called tools'))
-  }
-  const sep = t('settings.taskConsole.thinking.summarySeparator', ', ')
-  if (process.working) {
-    const activeLabel = t('settings.taskConsole.thinking.thinkingNext', 'Thinking…')
-    return actions.length > 0 ? `${actions.join(sep)}${sep}${activeLabel}` : activeLabel
-  }
-  const doneLabel = t(
-    'settings.taskConsole.thinking.thoughtComplete',
-    'Thought process ({{count}})',
-    {
-      count: process.steps.length
-    }
-  )
-  return actions.length > 0 ? `${actions.join(sep)} · ${doneLabel}` : doneLabel
+  const mins = Math.floor(seconds / 60)
+  const rem = seconds % 60
+  return `${mins}m ${String(rem).padStart(2, '0')}s`
 }
 
-function ThinkingStepRow({
+function ThoughtChainStepNode({
   step,
   t
 }: {
   step: TaskConsoleThinkingStep
   t: ReturnType<typeof useTranslate>
 }): React.JSX.Element {
+  const status = step.status ?? (step.running ? 'running' : 'success')
   return (
-    <div className="flex items-start gap-2 text-xs leading-5 text-chat-foreground-faint">
-      <StepIcon kind={step.kind} running={step.running} />
+    <li className="relative flex items-start gap-2.5 pb-2.5 last:pb-0 before:absolute before:top-5 before:bottom-0 before:left-[7px] before:w-px before:bg-border last:before:hidden">
+      <span className="relative z-10 mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-background">
+        {status === 'running' ? (
+          <LoadingSpinner className="size-3.5" />
+        ) : status === 'error' ? (
+          <XCircle aria-hidden className="size-3.5 text-destructive" />
+        ) : (
+          <CheckCircle2 aria-hidden className="size-3.5 text-status-success" />
+        )}
+      </span>
       <div className="min-w-0 flex-1">
-        <span
-          className={cn('font-medium', step.running ? 'text-foreground' : 'text-foreground/75')}
-        >
-          {stepKindLabel(step.kind, t)}
-        </span>
-        <span className="mx-1.5 opacity-60">·</span>
-        <span
+        <div
           className={cn(
-            step.kind === 'reasoning' ? 'whitespace-pre-wrap wrap-anywhere' : 'break-all',
-            step.running && 'text-foreground/90'
+            'text-xs leading-5 font-medium',
+            status === 'running'
+              ? 'shimmer text-primary motion-reduce:animate-none'
+              : status === 'error'
+                ? 'text-destructive'
+                : 'text-foreground/85'
           )}
         >
-          {step.detail}
-        </span>
+          {stepKindLabel(step.kind, t)}
+        </div>
+        {step.detail ? (
+          <div className="truncate font-mono text-[11px] leading-4 text-muted-foreground">
+            {step.detail}
+          </div>
+        ) : null}
       </div>
-    </div>
+    </li>
   )
 }
 
 export function TaskConsoleThinkingProcess({
   process,
+  modelLabel,
+  agentLabel,
   onStop,
   stopping = false,
   className
 }: {
   process: ThinkingProcessData | null
+  modelLabel?: string
+  agentLabel?: string
   onStop?: () => void
   stopping?: boolean
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
-  const listRef = useRef<HTMLDivElement | null>(null)
-  const hasSteps = Boolean(process && process.steps.length > 0)
+  const [clock, setClock] = useState(() => ({ now: Date.now(), mountedAt: Date.now() }))
+  const [toggleOverride, setToggleOverride] = useState<{ key: string; open: boolean } | null>(null)
+  const reasoningRef = useRef<HTMLDivElement | null>(null)
+
+  const working = Boolean(process?.working)
+  useEffect(() => {
+    if (!working) {
+      return
+    }
+    const timer = window.setInterval(() => {
+      setClock((prev) => ({ ...prev, now: Date.now() }))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [working])
+
+  const reasoningSteps = process ? process.steps.filter((step) => step.kind === 'reasoning') : []
+  const toolSteps = process ? process.steps.filter((step) => step.kind !== 'reasoning') : []
+  const turnKey = `${process?.turnId ?? 'live'}:${working ? '1' : '0'}`
+  const defaultOpen = working && reasoningSteps.length > 0
+  const open = toggleOverride?.key === turnKey ? toggleOverride.open : defaultOpen
 
   useEffect(() => {
-    const el = listRef.current
-    if (open && process?.working && el) {
+    const el = reasoningRef.current
+    if (open && working && el) {
       el.scrollTop = el.scrollHeight
     }
-  }, [open, process?.steps.length, process?.livePreview, process?.working])
+  }, [open, working, reasoningSteps.length, process?.livePreview])
 
   if (!process) {
     return null
   }
 
-  const summary = buildHeaderSummary(process, t)
+  const startMs = process.startedAt ?? clock.mountedAt
+  const liveElapsedSec = working ? Math.max(0, Math.floor((clock.now - startMs) / 1000)) : null
+  const completedDurationSec =
+    !working &&
+    process.startedAt !== undefined &&
+    process.completedAt !== undefined &&
+    process.completedAt >= process.startedAt
+      ? Math.max(1, Math.floor((process.completedAt - process.startedAt) / 1000))
+      : null
+
+  const canExpand = reasoningSteps.length > 0 || (!working && toolSteps.length > 0)
+  const thinkHeading = working
+    ? reasoningSteps.length > 0
+      ? t('settings.taskConsole.thinking.deepThinking', 'Thinking in depth')
+      : t('settings.taskConsole.thinking.analyzingRequest', 'Analyzing request')
+    : toolSteps.length > 0
+      ? t(
+          'settings.taskConsole.thinking.completedWithSteps',
+          'Finished thinking · {{count}} steps',
+          {
+            count: toolSteps.length
+          }
+        )
+      : t('settings.taskConsole.thinking.completedSimple', 'Finished thinking')
+
+  const showLiveSnippet = working && Boolean(process.livePreview) && !open
+  const completedDurationSuffix =
+    completedDurationSec !== null
+      ? ` · ${t('settings.taskConsole.thinking.elapsedShort', 'Elapsed {{duration}}', {
+          duration: formatDurationSeconds(completedDurationSec)
+        })}`
+      : ''
 
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={(next) => {
-        if (hasSteps) {
-          setOpen(next)
-        }
-      }}
-      className={cn('w-full max-w-3xl', className)}
-    >
-      <div
-        data-testid="task-console-thinking-process"
-        className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2"
-      >
-        <div className="flex items-center gap-2">
-          <CollapsibleTrigger asChild>
-            <button
-              type="button"
-              disabled={!hasSteps}
-              aria-expanded={hasSteps ? open : undefined}
-              className={cn(
-                'group flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-xs leading-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                hasSteps ? 'cursor-pointer' : 'cursor-default'
-              )}
-            >
-              {hasSteps ? (
-                <ChevronRight
-                  aria-hidden
-                  className={cn(
-                    'size-3.5 shrink-0 text-chat-foreground-faint transition-transform duration-150',
-                    open && 'rotate-90'
-                  )}
-                />
-              ) : null}
-              {process.working ? (
-                <LoadingSpinner className="size-3.5 shrink-0" />
-              ) : (
-                <Sparkles aria-hidden className="size-3.5 shrink-0 text-chat-foreground-faint" />
-              )}
-              <span
-                className={cn(
-                  'min-w-0 flex-1 truncate',
-                  process.working
-                    ? 'shimmer font-medium text-foreground motion-reduce:animate-none'
-                    : 'text-chat-foreground-faint group-hover:text-foreground'
-                )}
-              >
-                <span>{summary}</span>
-                {process.livePreview ? (
-                  <span className="ml-1.5 font-normal opacity-75">· {process.livePreview}</span>
-                ) : null}
-              </span>
-            </button>
-          </CollapsibleTrigger>
-          {process.working && onStop ? (
+    <div data-testid="task-console-thinking-process" className={cn('w-full space-y-2', className)}>
+      {working ? (
+        <div
+          data-testid="task-console-thinking-header"
+          className="flex flex-wrap items-center gap-2 text-xs"
+        >
+          <LoadingSpinner className="size-3.5 shrink-0" />
+          <span className="font-semibold text-primary">
+            {modelLabel || t('settings.taskConsole.masterChat.sender', 'Master')}
+          </span>
+          {agentLabel && agentLabel !== modelLabel ? (
+            <span className="text-muted-foreground">· {agentLabel}</span>
+          ) : null}
+          {liveElapsedSec !== null ? (
+            <span className="tabular-nums text-muted-foreground">
+              ·{' '}
+              {t('settings.taskConsole.thinking.elapsedShort', 'Elapsed {{duration}}', {
+                duration: formatDurationSeconds(liveElapsedSec)
+              })}
+            </span>
+          ) : null}
+          {onStop ? (
             <Button
               type="button"
               size="xs"
@@ -207,6 +191,7 @@ export function TaskConsoleThinkingProcess({
               data-testid="task-console-stop-master-btn"
               disabled={stopping}
               onClick={onStop}
+              className="ml-auto"
             >
               <Square className="size-2.5" aria-hidden="true" />
               {stopping
@@ -215,20 +200,96 @@ export function TaskConsoleThinkingProcess({
             </Button>
           ) : null}
         </div>
+      ) : null}
 
-        {hasSteps ? (
-          <CollapsibleContent>
-            <div
-              ref={listRef}
-              className="scrollbar-sleek mt-2 max-h-60 space-y-2 overflow-y-auto border-t border-border/50 pt-2 pl-1"
+      <Collapsible
+        open={open}
+        onOpenChange={(next) => {
+          if (canExpand) {
+            setToggleOverride({ key: turnKey, open: next })
+          }
+        }}
+      >
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            disabled={!canExpand}
+            aria-expanded={canExpand ? open : undefined}
+            className={cn(
+              'group flex max-w-full items-center gap-1.5 rounded-md text-left text-xs leading-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              canExpand ? 'cursor-pointer' : 'cursor-default'
+            )}
+          >
+            <Sparkles
+              aria-hidden
+              className={cn(
+                'size-3.5 shrink-0',
+                working ? 'animate-pulse text-primary' : 'text-muted-foreground'
+              )}
+            />
+            <span
+              className={cn(
+                'min-w-0 truncate',
+                working
+                  ? 'shimmer font-medium text-foreground motion-reduce:animate-none'
+                  : 'text-muted-foreground group-hover:text-foreground'
+              )}
             >
-              {process.steps.map((step) => (
-                <ThinkingStepRow key={step.id} step={step} t={t} />
-              ))}
+              <span>{thinkHeading}</span>
+              {completedDurationSuffix ? <span>{completedDurationSuffix}</span> : null}
+              {showLiveSnippet ? (
+                <span className="ml-1.5 font-normal text-muted-foreground">
+                  · {process.livePreview}
+                </span>
+              ) : null}
+            </span>
+            {canExpand ? (
+              <ChevronRight
+                aria-hidden
+                className={cn(
+                  'size-3.5 shrink-0 text-muted-foreground transition-transform duration-150',
+                  open && 'rotate-90'
+                )}
+              />
+            ) : null}
+          </button>
+        </CollapsibleTrigger>
+
+        {canExpand ? (
+          <CollapsibleContent>
+            <div className="space-y-2.5 pt-1.5">
+              {reasoningSteps.length > 0 ? (
+                <div
+                  ref={reasoningRef}
+                  data-testid="task-console-thinking-reasoning"
+                  className="scrollbar-sleek ml-1.5 max-h-56 space-y-2 overflow-y-auto border-l-2 border-border pl-3.5 text-xs leading-relaxed text-muted-foreground"
+                >
+                  {reasoningSteps.map((step) => (
+                    <p key={step.id} className="whitespace-pre-wrap wrap-anywhere">
+                      {step.detail}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              {!working && toolSteps.length > 0 ? (
+                <ol data-testid="task-console-thought-chain" className="ml-0.5 space-y-0 pt-0.5">
+                  {toolSteps.map((step) => (
+                    <ThoughtChainStepNode key={step.id} step={step} t={t} />
+                  ))}
+                </ol>
+              ) : null}
             </div>
           </CollapsibleContent>
         ) : null}
-      </div>
-    </Collapsible>
+      </Collapsible>
+
+      {working && toolSteps.length > 0 ? (
+        <ol data-testid="task-console-thought-chain" className="ml-0.5 space-y-0 pt-0.5">
+          {toolSteps.map((step) => (
+            <ThoughtChainStepNode key={step.id} step={step} t={t} />
+          ))}
+        </ol>
+      ) : null}
+    </div>
   )
 }

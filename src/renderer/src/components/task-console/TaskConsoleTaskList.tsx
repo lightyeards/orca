@@ -1,15 +1,15 @@
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import {
-  PanelLeft,
   Archive,
   ArchiveRestore,
-  Trash2,
   ArrowUpRight,
   ChevronRight,
   Ellipsis,
   Eye,
   Forward,
-  Square
+  PanelLeftClose,
+  Square,
+  Trash2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -42,10 +42,10 @@ import {
   stopTaskConsoleSessionTurn,
   useTaskConsoleStallWatchdogStore
 } from './task-console-stall-watchdog'
+import { TASK_CONSOLE_TASK_LIST_BOUNDS, TaskConsoleResizeHandle } from './TaskConsoleResizeHandle'
 import { useTaskConsoleStore } from './task-console-store'
 
 export function TaskConsoleTaskList({
-  actions,
   tasks,
   visible,
   profiles,
@@ -53,16 +53,19 @@ export function TaskConsoleTaskList({
   onReference,
   onJump
 }: {
-  actions: ReactNode
   tasks: readonly TaskConsoleTask[]
   visible: boolean
   profiles: readonly TaskConsoleAgentProfile[]
   onPreview: (taskId: string) => void
   onReference: (alias: string) => void
   onJump: (task: TaskConsoleTask) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const [expanded, setExpanded] = useState(false)
+  const taskListCollapsed = useTaskConsoleStore((state) => state.taskListCollapsed)
+  const toggleTaskListCollapsed = useTaskConsoleStore((state) => state.toggleTaskListCollapsed)
+  const taskListWidth = useTaskConsoleStore((state) => state.taskListWidth)
+  const setTaskListWidth = useTaskConsoleStore((state) => state.setTaskListWidth)
+  const resetTaskListWidth = useTaskConsoleStore((state) => state.resetTaskListWidth)
   const modelSwitchTaskIds = useTaskConsoleStore((state) => state.modelSwitchTaskIds)
   const stalledSessionIds = useTaskConsoleStallWatchdogStore((state) => state.stalledSessionIds)
   const [pendingTaskIds, setPendingTaskIds] = useState<string[]>([])
@@ -278,30 +281,32 @@ export function TaskConsoleTaskList({
   }
 
   const archivedTasks = tasks.filter((task) => task.archived)
+  if (taskListCollapsed) {
+    return null
+  }
   return (
-    <div className="h-full w-80 shrink-0 @max-3xl/master:w-60 @max-xl/master:w-11">
+    <div className="relative h-full shrink-0" style={{ width: taskListWidth }}>
       <aside
         data-testid="task-console-task-list"
-        className={`@container/actions flex h-full min-h-0 flex-col border-r border-border bg-muted/20 ${expanded ? '@max-xl/master:absolute @max-xl/master:inset-y-0 @max-xl/master:left-0 @max-xl/master:z-20 @max-xl/master:w-64 @max-xl/master:bg-background @max-xl/master:shadow-lg' : ''}`}
+        className="flex h-full min-h-0 flex-col border-r border-border bg-muted/20"
       >
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-2.5 py-1.5 @max-[8rem]/actions:justify-center @max-[8rem]/actions:px-0">
+        <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-2.5">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t('settings.taskConsole.subtasks', 'Subtasks')} · {tasks.length - archivedTasks.length}
+          </span>
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
-            className="@xl/master:hidden"
-            title={t('settings.taskConsole.subtasks', 'Subtasks')}
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
+            size="icon-xs"
+            data-testid="task-console-tasklist-collapse-btn"
+            aria-label={t('settings.taskConsole.layout.collapseSubtasks', 'Hide subtasks panel')}
+            title={t('settings.taskConsole.layout.collapseSubtasks', 'Hide subtasks panel')}
+            onClick={toggleTaskListCollapsed}
           >
-            <PanelLeft />
+            <PanelLeftClose className="size-3.5" />
           </Button>
-          <span className="mr-auto text-xs font-medium text-muted-foreground @max-[8rem]/actions:hidden">
-            {t('settings.taskConsole.subtasks', 'Subtasks')} · {tasks.length - archivedTasks.length}
-          </span>
-          {actions}
         </div>
-        <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5 @max-[8rem]/actions:hidden">
+        <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
           {tasks.filter((task) => !task.archived).map(renderTask)}
           {archivedTasks.length > 0 ? (
             <details className="group/archived shrink-0">
@@ -324,6 +329,20 @@ export function TaskConsoleTaskList({
           ) : null}
         </div>
       </aside>
+      <TaskConsoleResizeHandle
+        width={taskListWidth}
+        minWidth={TASK_CONSOLE_TASK_LIST_BOUNDS.minWidth}
+        maxWidth={TASK_CONSOLE_TASK_LIST_BOUNDS.maxWidth}
+        minSiblingWidth={380}
+        ariaLabel={t('settings.taskConsole.layout.resizeSubtasks', 'Resize subtasks panel')}
+        title={t(
+          'settings.taskConsole.layout.resizeHint',
+          'Drag to resize (double-click to reset)'
+        )}
+        dataTestId="task-console-tasklist-resize-handle"
+        onChange={setTaskListWidth}
+        onReset={resetTaskListWidth}
+      />
       <Dialog
         open={Boolean(deleting)}
         onOpenChange={(open) => {

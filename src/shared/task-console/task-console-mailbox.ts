@@ -309,11 +309,40 @@ export function parseTaskConsoleMailboxDirectives(text: string): TaskConsoleMail
   return directives.slice(0, 5)
 }
 
+export type TaskConsolePlannedSibling = {
+  rowId: string
+  handle: string
+  description: string
+  alias?: string | null
+  dependsOn?: readonly string[]
+}
+
+export function matchPendingMailboxMessages(
+  messages: readonly TaskConsoleMailboxMessage[],
+  identifiers: readonly (string | null | undefined)[]
+): TaskConsoleMailboxMessage[] {
+  const keys = new Set(
+    identifiers.map((item) => normalizeAlias(item).toLowerCase()).filter((item) => item.length > 0)
+  )
+  if (keys.size === 0) {
+    return []
+  }
+  return messages.filter(
+    (msg) =>
+      msg.status === 'pending' &&
+      (msg.kind === 'ask' || msg.kind === 'reply') &&
+      keys.has(normalizeAlias(msg.toAlias).toLowerCase())
+  )
+}
+
 export function buildTaskConsoleCollaborationContext(input: {
   currentAlias: string
+  currentPlanRowId?: string | null
   contracts: readonly TaskConsoleSharedContract[]
   decisions: readonly TaskConsoleDecisionItem[]
   siblingTasks: readonly Pick<TaskConsoleTask, 'alias' | 'title' | 'status'>[]
+  plannedSiblings?: readonly TaskConsolePlannedSibling[]
+  pendingMessages?: readonly TaskConsoleMailboxMessage[]
   maxRounds: number
 }): string {
   const sections: string[] = []
@@ -333,15 +362,57 @@ export function buildTaskConsoleCollaborationContext(input: {
         .join('\n')}`
     )
   }
+  const pending = (input.pendingMessages ?? []).slice(0, 8)
+  if (pending.length > 0) {
+    sections.push(
+      `[待处理的跨任务异步信箱消息（请在本轮回复中回应或附带 orca-mailbox reply 块）]\n${pending
+        .map(
+          (msg) =>
+            `- [消息ID:${msg.id} · 第${msg.round}/${msg.maxRounds}轮] 来自 @${msg.fromAlias}（主题：${msg.topic}）：${msg.body}`
+        )
+        .join('\n')}`
+    )
+  }
   const peers = input.siblingTasks.filter((task) => task.alias !== input.currentAlias).slice(0, 12)
-  if (peers.length > 0 || activeContracts.length > 0) {
+  const peerAliasSet = new Set(peers.map((task) => task.alias.toLowerCase()))
+  const plannedPeers = (input.plannedSiblings ?? [])
+    .filter((sibling) => {
+      if (input.currentPlanRowId && sibling.rowId === input.currentPlanRowId) {
+        return false
+      }
+      if (sibling.alias && sibling.alias === input.currentAlias) {
+        return false
+      }
+      if (sibling.alias && peerAliasSet.has(sibling.alias.toLowerCase())) {
+        return false
+      }
+      return true
+    })
+    .slice(0, 12)
+  if (
+    peers.length > 0 ||
+    plannedPeers.length > 0 ||
+    activeContracts.length > 0 ||
+    pending.length > 0
+  ) {
     const peerList = peers.map((p) => `@${p.alias}(${p.title})`).join('、')
+    const plannedList = plannedPeers
+      .map((p) => {
+        const ref = p.alias ? `@${p.alias}/${p.rowId}` : p.rowId
+        const desc = p.description.replace(/\s+/g, ' ').trim().slice(0, 48)
+        const dep = p.dependsOn?.length ? `，依赖 ${p.dependsOn.join(',')}` : ''
+        return `${ref}(@${p.handle} · ${desc}${dep})`
+      })
+      .join('、')
     sections.push(
       [
         `[可选跨任务异步协作协议 · 当前额度档位最多 ${input.maxRounds} 轮自动对齐]`,
         peerList ? `同集合并行子任务：${peerList}` : '',
+        plannedList
+          ? `同编排清单兄弟任务（可直接用行号如 t2 或 @别名 发起 ask，目标启动后自动投递）：${plannedList}`
+          : '',
         '仅在确实需要向同集合其他子任务核对接口/契约、发布共享契约，或遇到需要用户拍板的业务分歧时，可在回复末尾附带 ```orca-mailbox JSON 代码块：',
-        '- 询问同集合任务：{"action":"ask","to":"@目标别名","topic":"简短主题","body":"具体技术问题"}',
+        '- 询问同集合任务：{"action":"ask","to":"@目标别名或清单行号(如t2)","topic":"简短主题","body":"具体技术问题"}',
         '- 回复并沉淀契约：{"action":"reply","to":"@发起别名","replyTo":"原消息ID","topic":"主题","body":"结论","contract":{"key":"slug","category":"api|constraint|schema|decision","title":"契约名","value":"规范内容"}}',
         '- 发布契约通知：{"action":"notify","to":"all","topic":"主题","body":"说明","contract":{...}}',
         '- 遇到业务/产品决策需要用户拍板：{"action":"escalate","topic":"简短标题","question":"需要用户确认的具体问题","reason":"上下文与影响","options":["方案A","方案B"]}'

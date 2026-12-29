@@ -4046,20 +4046,40 @@
       "discussionModel": "Discussion model",
       "discussionReadOnlyHistory": "Previous flagship history (read-only)",
       "discussionResponding": "Model is responding…",
+      "discussionRespondingModel": "{{model}} is responding…",
       "discussionRestore": "Resume a previous model session",
       "discussionSessionCurrent": "Continuing the selected model session",
       "discussionSessionNew": "Next message starts a clean model session",
       "discussionStartClean": "Start clean session",
       "discussionStarter": "Discuss freely. Switch models without carrying over the transcript, or use @distill with a question to review relevant history first.",
+      "layout": {
+        "collapseCollections": "Collapse collections sidebar"
+      },
+      "manage": "Manage presets",
       "masterChat": {
         "working": "Master agent is working…"
       },
+      "overview": {
+        "map": "Task map",
+        "modelSelect": "Select summary model"
+      },
+      "presets": "Task Console Agent presets",
       "taskMode": {
         "check": "Bug check",
         "checkAuto": "Bug check · Auto",
         "label": "Task mode",
         "work": "Edit code"
-      }
+      },
+      "thinking": {
+        "summaryCommand": "ran commands",
+        "summaryEdit": "edited files",
+        "summarySearch": "searched code",
+        "summarySeparator": ", ",
+        "summaryTool": "called tools",
+        "thinkingNext": "Thinking…",
+        "thoughtComplete": "Thought process ({{count}})"
+      },
+      "workspaceSearch": "Search collections…"
     },
     "uninstall": {
       "hookTargets": {

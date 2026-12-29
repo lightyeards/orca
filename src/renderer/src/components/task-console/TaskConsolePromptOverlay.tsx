@@ -80,12 +80,14 @@ export function TaskConsolePromptOverlay({
   groupId,
   sessionId,
   excludeSessionId,
-  compactOnly = false
+  compactOnly = false,
+  inlineExpandable = false
 }: {
   groupId: string
   sessionId?: string
   excludeSessionId?: string
   compactOnly?: boolean
+  inlineExpandable?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const detail = useTaskConsoleStore((s) => s.detail)
@@ -93,6 +95,13 @@ export function TaskConsolePromptOverlay({
   const escalations = useTaskConsoleStore((s) => s.escalations)
   const dismissedErrorVersions = useTaskConsoleStore((s) => s.dismissedErrorVersions)
   const collapsed = useTaskConsoleStore((s) => s.promptDockCollapsed)
+  const overviewDockOpen = useTaskConsoleStore((s) => s.overviewPromptDockOpen)
+  const focusedPromptAlias = useTaskConsoleStore((s) => s.focusedPromptAlias)
+  const openOverviewPromptDock = useTaskConsoleStore((s) => s.openOverviewPromptDock)
+  const closeOverviewPromptDock = useTaskConsoleStore((s) => s.closeOverviewPromptDock)
+  const sidebarCollapsed = useTaskConsoleStore((s) => s.sidebarCollapsed)
+  const taskListCollapsed = useTaskConsoleStore((s) => s.taskListCollapsed)
+  const wideMode = sidebarCollapsed && taskListCollapsed
   const setCollapsed = useTaskConsoleStore((s) => s.setPromptDockCollapsed)
   const removePendingPrompt = useTaskConsoleStore((s) => s.removePendingPrompt)
   const consumePendingRouteContext = useTaskConsoleStore((s) => s.consumePendingRouteContext)
@@ -164,8 +173,23 @@ export function TaskConsolePromptOverlay({
     return null
   }
 
-  const safeIndex = Math.min(index, entries.length - 1)
+  const focusedIdx =
+    inlineExpandable && focusedPromptAlias
+      ? entries.findIndex(
+          (entry) =>
+            entrySummary(entry).sourceAlias.toLowerCase() === focusedPromptAlias.toLowerCase()
+        )
+      : -1
+  const safeIndex = focusedIdx !== -1 ? focusedIdx : Math.min(index, entries.length - 1)
   const active = entries[safeIndex]
+  const isCollapsed = inlineExpandable ? !overviewDockOpen : compactOnly || collapsed
+  const collapseDock = (): void => {
+    if (inlineExpandable) {
+      closeOverviewPromptDock()
+    } else {
+      setCollapsed(true)
+    }
+  }
   const meta = entrySummary(active)
   const linkedTask = meta.taskId
     ? tasks.find((task) => task.id === meta.taskId)
@@ -221,11 +245,25 @@ export function TaskConsolePromptOverlay({
       onOpenChat: openLinkedTaskChat
     })
 
-  if (compactOnly || collapsed) {
+  const cancelPrompt = (prompt: TaskConsolePendingPrompt): void =>
+    void runAction(async () => {
+      if (!consumePendingRouteContext(prompt.id)) {
+        await mutateTaskConsoleSession(prompt.sessionId, 'agentSession.cancel', {
+          prompt: { itemId: prompt.itemId, expectedRevision: prompt.revision }
+        })
+      }
+      removePendingPrompt(prompt.id)
+    })
+
+  if (isCollapsed) {
     return (
       <div
         data-testid="task-console-prompt-dock-collapsed"
-        className="mx-auto mb-2 flex w-full max-w-3xl items-center justify-between gap-2 rounded-lg border border-status-warning-border bg-status-warning-background/70 px-3 py-1.5 text-xs"
+        className={
+          wideMode
+            ? 'mx-auto mb-2 flex w-full max-w-5xl items-center justify-between gap-2 rounded-lg border border-status-warning-border bg-status-warning-background/70 px-3 py-1.5 text-xs'
+            : 'mx-auto mb-2 flex w-full max-w-4xl items-center justify-between gap-2 rounded-lg border border-status-warning-border bg-status-warning-background/70 px-3 py-1.5 text-xs'
+        }
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <MessageSquareWarning
@@ -259,16 +297,22 @@ export function TaskConsolePromptOverlay({
             variant="secondary"
             data-testid="dock-expand-btn"
             onClick={() => {
-              setCollapsed(false)
-              if (compactOnly) {
-                setActiveConsoleTabId(MASTER_TAB_ID)
+              if (inlineExpandable) {
+                openOverviewPromptDock()
+              } else {
+                setCollapsed(false)
+                if (compactOnly) {
+                  setActiveConsoleTabId(MASTER_TAB_ID)
+                }
               }
             }}
           >
             <ChevronUp className="size-3" aria-hidden="true" />
-            {compactOnly
-              ? t('settings.taskConsole.dock.handleInMaster', 'Review in master')
-              : t('settings.taskConsole.dock.expand', 'Expand')}
+            {inlineExpandable
+              ? t('settings.taskConsole.dock.handleInline', 'Handle here')
+              : compactOnly
+                ? t('settings.taskConsole.dock.handleInMaster', 'Review in master')
+                : t('settings.taskConsole.dock.expand', 'Expand')}
           </Button>
         </div>
       </div>
@@ -281,10 +325,14 @@ export function TaskConsolePromptOverlay({
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !submitting) {
           event.stopPropagation()
-          setCollapsed(true)
+          collapseDock()
         }
       }}
-      className="mx-auto mb-2.5 w-full max-w-3xl rounded-xl border border-question-card-border bg-card p-3 shadow-lg"
+      className={
+        wideMode
+          ? 'mx-auto mb-2.5 w-full max-w-5xl rounded-xl border border-question-card-border bg-card p-3 shadow-lg'
+          : 'mx-auto mb-2.5 w-full max-w-4xl rounded-xl border border-question-card-border bg-card p-3 shadow-lg'
+      }
     >
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2 text-xs">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -357,7 +405,7 @@ export function TaskConsolePromptOverlay({
             variant="ghost"
             size="xs"
             data-testid="dock-collapse-btn"
-            onClick={() => setCollapsed(true)}
+            onClick={collapseDock}
           >
             <ChevronDown className="size-3.5" aria-hidden="true" />
             {t('settings.taskConsole.dock.collapse', 'Collapse')}
@@ -376,19 +424,7 @@ export function TaskConsolePromptOverlay({
                 submitMirroredPromptAnswer(active.prompt, { kind: 'option', optionId })
               )
             }
-            onCancel={() =>
-              void runAction(async () => {
-                if (!consumePendingRouteContext(active.prompt.id)) {
-                  await mutateTaskConsoleSession(active.prompt.sessionId, 'agentSession.cancel', {
-                    prompt: {
-                      itemId: active.prompt.itemId,
-                      expectedRevision: active.prompt.revision
-                    }
-                  })
-                }
-                removePendingPrompt(active.prompt.id)
-              })
-            }
+            onCancel={() => cancelPrompt(active.prompt)}
             placement="stacked"
           />
         ) : (
@@ -399,20 +435,8 @@ export function TaskConsolePromptOverlay({
             onAnswer={(response: AgentSessionPromptResponse) =>
               void runAction(() => submitMirroredPromptAnswer(active.prompt, response))
             }
-            onCollapse={() => setCollapsed(true)}
-            onCancel={() =>
-              void runAction(async () => {
-                if (!consumePendingRouteContext(active.prompt.id)) {
-                  await mutateTaskConsoleSession(active.prompt.sessionId, 'agentSession.cancel', {
-                    prompt: {
-                      itemId: active.prompt.itemId,
-                      expectedRevision: active.prompt.revision
-                    }
-                  })
-                }
-                removePendingPrompt(active.prompt.id)
-              })
-            }
+            onCollapse={collapseDock}
+            onCancel={() => cancelPrompt(active.prompt)}
           />
         )
       ) : (

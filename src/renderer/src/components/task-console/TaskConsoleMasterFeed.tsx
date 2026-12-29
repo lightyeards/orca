@@ -36,6 +36,7 @@ export function TaskConsoleMasterFeed({
   visible,
   working,
   thinking,
+  wideMode = false,
   onPreview,
   onJump,
   onDiscussSuggestion
@@ -48,6 +49,7 @@ export function TaskConsoleMasterFeed({
   visible: boolean
   working: boolean
   thinking?: ThinkingProcessData | null
+  wideMode?: boolean
   onPreview: (taskId: string) => void
   onJump: (task: TaskConsoleTask) => void
   onDiscussSuggestion?: (card: Suggestion) => void
@@ -171,7 +173,13 @@ export function TaskConsoleMasterFeed({
             </ul>
           </div>
         ) : (
-          <div className="mx-auto flex max-w-3xl flex-col gap-5">
+          <div
+            className={
+              wideMode
+                ? 'mx-auto flex max-w-5xl flex-col gap-5'
+                : 'mx-auto flex max-w-4xl flex-col gap-5'
+            }
+          >
             {filteredEntries.map(({ message: msg, task: linkedTask, kind }) => {
               const suggestion = suggestions.get(msg.id)
               if (suggestion) {
@@ -284,11 +292,15 @@ export function TaskConsoleMasterFeed({
             {visibleThinking ? (
               <TaskConsoleThinkingProcess
                 process={visibleThinking}
+                modelLabel={group.masterModel || group.masterAgent}
+                agentLabel={group.masterAgent}
                 onStop={stopMaster}
                 stopping={stoppingMaster}
               />
             ) : showWorking ? (
               <TaskConsoleThinkingProcess
+                modelLabel={group.masterModel || group.masterAgent}
+                agentLabel={group.masterAgent}
                 onStop={stopMaster}
                 stopping={stoppingMaster}
                 process={{

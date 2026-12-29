@@ -52,6 +52,7 @@ export function TaskConsoleComposer({
   setAttachments,
   persistImageFiles,
   textareaRef,
+  wideMode = false,
   discussion,
   onPlan,
   envStatus,
@@ -69,6 +70,7 @@ export function TaskConsoleComposer({
   setAttachments: Dispatch<SetStateAction<TaskConsoleAttachment[]>>
   persistImageFiles: (files: FileList | File[]) => Promise<void>
   textareaRef: RefObject<HTMLTextAreaElement | null>
+  wideMode?: boolean
   discussion?: TaskConsoleComposerDiscussion
   onPlan?: SendDiscussion
   envStatus?: TaskConsoleProjectEnvStatus | null
@@ -260,7 +262,7 @@ export function TaskConsoleComposer({
 
   return (
     <div className="border-t border-border bg-background px-4 py-3">
-      <div className="mx-auto max-w-3xl">
+      <div className={wideMode ? 'mx-auto max-w-5xl' : 'mx-auto max-w-4xl'}>
         {!discussion ? (
           <TaskConsoleComposerEnvSection
             preflightPending={preflightPending}
