@@ -15,6 +15,7 @@ const APP_RAIL_ITEM_IDS = [
   'artifacts',
   'skills',
   'plugins',
+  'task-console',
   'mobile',
   'customize',
   'more',

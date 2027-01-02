@@ -1,0 +1,327 @@
+import { useRef, useState, type FormEvent } from 'react'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { useTranslate } from '@/i18n/use-translate'
+import { validateTaskConsoleEnvOverrides } from '../../../../shared/task-console/task-console-env-overrides'
+import type { TaskConsoleAgentProfile } from '../../../../shared/task-console/task-console-types'
+import { TaskConsoleAvatarPicker } from './TaskConsoleAvatarPicker'
+import { TaskConsoleEffortSelect } from './TaskConsoleEffortSelect'
+import { supportedTaskConsoleEffort } from './task-console-effort-catalog'
+import { useTaskConsolePresetEfforts } from './use-task-console-preset-efforts'
+import { taskConsoleAvatarFromFile } from './task-console-avatar-upload'
+import { DEFAULT_CONSOLE_AGENTS } from './task-console-dispatcher'
+import { presetDraft, type PresetDraft } from './TaskConsoleProfileOptions'
+import { useTaskConsoleStore } from './task-console-store'
+import {
+  TaskConsoleCredentialSettings,
+  taskConsoleCredentialOverrides
+} from './TaskConsoleCredentialSettings'
+
+export function TaskConsoleProfileEditor({
+  profile,
+  onClose,
+  onCloseAutoFocus
+}: {
+  profile?: TaskConsoleAgentProfile
+  onClose: () => void
+  onCloseAutoFocus: (event: Event) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const loadProfiles = useTaskConsoleStore((state) => state.loadProfiles)
+  const [draft, setDraft] = useState(() => presetDraft(profile))
+  const initialField = useRef<HTMLInputElement>(null)
+  const avatarReadId = useRef(0)
+  const [readingAvatar, setReadingAvatar] = useState(false)
+  const [avatarError, setAvatarError] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const effortChoices = useTaskConsolePresetEfforts(true, draft)
+
+  const cancelAvatarRead = (): void => {
+    avatarReadId.current += 1
+    setReadingAvatar(false)
+    setAvatarError(false)
+  }
+
+  const patch = (value: Partial<PresetDraft>): void =>
+    setDraft((current) => ({ ...current, ...value }))
+
+  const uploadAvatar = async (file: File): Promise<void> => {
+    const id = ++avatarReadId.current
+    setReadingAvatar(true)
+    setAvatarError(false)
+    try {
+      const avatar = await taskConsoleAvatarFromFile(file)
+      if (avatarReadId.current === id) {
+        patch({ avatar })
+      }
+    } catch {
+      if (avatarReadId.current === id) {
+        setAvatarError(true)
+      }
+    }
+    if (avatarReadId.current === id) {
+      setReadingAvatar(false)
+    }
+  }
+
+  const save = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    const api = window.api?.taskConsole
+    if (!api || saving || readingAvatar) {
+      return
+    }
+    setError(null)
+    const {
+      id,
+      credentialMode,
+      baseUrl,
+      apiKey,
+      authToken,
+      configDir,
+      ccSwitchProvider,
+      promptMdPath,
+      ...fields
+    } = draft
+    if (
+      (fields.baseAgent === 'claude' || fields.baseAgent === 'dsh') &&
+      credentialMode === 'cc-switch' &&
+      !ccSwitchProvider.trim()
+    ) {
+      setError(t('settings.taskConsole.credentialsPickProvider', 'Select a provider'))
+      return
+    }
+    const defaultModel = fields.defaultModel.trim()
+    const envOverrides = taskConsoleCredentialOverrides(fields.baseAgent, defaultModel, {
+      credentialMode,
+      ccSwitchProvider,
+      baseUrl,
+      apiKey,
+      authToken,
+      configDir
+    })
+    const validationError = validateTaskConsoleEnvOverrides(fields.baseAgent, envOverrides)
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+    setSaving(true)
+    try {
+      const input = {
+        ...fields,
+        effort: supportedTaskConsoleEffort(fields.effort, effortChoices),
+        displayName: fields.displayName.trim() || fields.handle,
+        defaultModel,
+        promptMdPath: promptMdPath.trim() || null,
+        envOverrides
+      }
+      const saved = id
+        ? await api.updateProfile({ profileId: id, patch: input })
+        : await api.createProfile(input)
+      if (saved) {
+        await loadProfiles()
+        onClose()
+      } else {
+        setError(t('settings.taskConsole.profileMissing', 'This Agent preset was removed.'))
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    }
+    setSaving(false)
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          cancelAvatarRead()
+          onClose()
+        }
+      }}
+    >
+      <DialogContent
+        data-testid="task-console-profile-editor"
+        scrollable
+        busy={saving}
+        aria-describedby={undefined}
+        className="w-[calc(100%-2rem)] sm:max-w-4xl"
+        onOpenAutoFocus={(event) => {
+          if (initialField.current) {
+            event.preventDefault()
+            initialField.current.focus()
+          }
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {draft.id
+              ? t('settings.taskConsole.editPreset', 'Edit Agent preset')
+              : t('settings.taskConsole.newPreset', 'New Agent preset')}
+          </DialogTitle>
+        </DialogHeader>
+        <form onSubmit={(event) => void save(event)} className="space-y-4">
+          <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <TaskConsoleAvatarPicker
+              value={draft.avatar}
+              readingAvatar={readingAvatar}
+              avatarError={avatarError}
+              disabled={saving}
+              onPick={(avatar) => {
+                cancelAvatarRead()
+                patch({ avatar })
+              }}
+              onUpload={(file) => void uploadAvatar(file)}
+            />
+            <label className="grid gap-1.5 text-sm">
+              {t('settings.taskConsole.handle', 'Agent handle')}
+              <Input
+                ref={draft.id ? undefined : initialField}
+                data-testid="profile-handle-input"
+                required
+                pattern="[A-Za-z][A-Za-z0-9_\-]*"
+                readOnly={Boolean(draft.id)}
+                value={draft.handle}
+                onChange={(e) => patch({ handle: e.target.value })}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              {t('settings.taskConsole.displayName', 'Display name')}
+              <Input
+                ref={draft.id ? initialField : undefined}
+                data-testid="profile-name-input"
+                value={draft.displayName}
+                onChange={(e) => patch({ displayName: e.target.value })}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              {t('settings.taskConsole.agent', 'Base Agent')}
+              <Select
+                value={draft.baseAgent}
+                onValueChange={(baseAgent) =>
+                  patch({
+                    baseAgent,
+                    defaultModel: '',
+                    effort: '',
+                    credentialMode: 'native',
+                    ccSwitchProvider: ''
+                  })
+                }
+              >
+                <SelectTrigger className="w-full min-w-0" data-testid="profile-base-agent-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start" position="popper">
+                  {Array.from(new Set([draft.baseAgent, ...DEFAULT_CONSOLE_AGENTS])).map(
+                    (agent) => (
+                      <SelectItem key={agent} value={agent}>
+                        {agent}
+                      </SelectItem>
+                    )
+                  )}
+                </SelectContent>
+              </Select>
+            </label>
+          </div>
+          <TaskConsoleCredentialSettings
+            agent={draft.baseAgent}
+            draft={draft}
+            change={(change) =>
+              patch({ ...change, ...('defaultModel' in change ? { effort: '' } : {}) })
+            }
+          />
+          <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <TaskConsoleEffortSelect
+              choices={effortChoices}
+              value={draft.effort}
+              onChange={(effort) => patch({ effort })}
+              missingHint
+            />
+            <label className="grid gap-1.5 text-sm">
+              {t('settings.taskConsole.permissions', 'Master session permissions')}
+              <Select
+                value={draft.permissionMode}
+                onValueChange={(permissionMode) =>
+                  patch({
+                    permissionMode:
+                      permissionMode === 'full' || permissionMode === 'auto'
+                        ? permissionMode
+                        : 'default'
+                  })
+                }
+              >
+                <SelectTrigger className="w-full min-w-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start" position="popper">
+                  <SelectItem value="default">
+                    {t('settings.taskConsole.permissionDefault', 'Use Agent settings')}
+                  </SelectItem>
+                  <SelectItem value="auto">
+                    {t('settings.taskConsole.permissionAuto', 'Approve routine actions')}
+                  </SelectItem>
+                  <SelectItem value="full">
+                    {t('settings.taskConsole.permissionFull', 'Full access')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="grid gap-1.5 text-sm sm:col-span-2 lg:col-span-1">
+              {t('settings.taskConsole.instructionsFile', 'Instructions file')}
+              <Input
+                data-testid="profile-prompt-md-path-input"
+                value={draft.promptMdPath}
+                onChange={(e) => patch({ promptMdPath: e.target.value })}
+              />
+            </label>
+          </div>
+          <label className="grid gap-1.5 text-sm">
+            {t('settings.taskConsole.instructions', 'Role instructions')}
+            <Textarea
+              value={draft.systemPrompt}
+              onChange={(e) => patch({ systemPrompt: e.target.value })}
+            />
+          </label>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="ghost" disabled={saving}>
+                {t('common.cancel', 'Cancel')}
+              </Button>
+            </DialogClose>
+            <Button
+              data-testid="profile-save-btn"
+              type="submit"
+              disabled={saving || readingAvatar || !draft.handle.trim()}
+            >
+              {saving
+                ? t('settings.taskConsole.saving', 'Saving…')
+                : t('settings.taskConsole.save', 'Save Agent preset')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

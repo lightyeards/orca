@@ -1,0 +1,169 @@
+import { useTranslate } from '@/i18n/use-translate'
+import { useRef, useEffect, type Ref } from 'react'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem
+} from '@/components/ui/dropdown-menu'
+import { Bot, LayoutDashboard, MessagesSquare, ChevronDown, X } from 'lucide-react'
+import type {
+  TaskConsoleTask,
+  TaskConsoleTaskStatus
+} from '../../../../shared/task-console/task-console-types'
+import { TaskConsoleAgentAvatar } from './TaskConsoleAgentAvatar'
+import { MASTER_TAB_ID, OVERVIEW_TAB_ID, useTaskConsoleStore } from './task-console-store'
+
+function statusDotClass(status: TaskConsoleTaskStatus): string {
+  switch (status) {
+    case 'running':
+      return 'bg-callout-note animate-pulse'
+    case 'waiting_input':
+      return 'bg-status-warning animate-pulse'
+    case 'completed':
+      return 'bg-status-success'
+    case 'error':
+      return 'bg-destructive'
+    default:
+      return 'bg-muted-foreground/50'
+  }
+}
+
+const tabClass =
+  'flex h-full items-center gap-1.5 border-b-2 border-transparent px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground'
+
+export function TaskConsoleTopTabs({
+  tasks,
+  discussionVisible,
+  onDiscussion,
+  onSelect,
+  filterHostRef
+}: {
+  tasks: TaskConsoleTask[]
+  discussionVisible: boolean
+  onDiscussion: () => void
+  onSelect: (id: string) => void
+  filterHostRef: Ref<HTMLDivElement>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const profiles = useTaskConsoleStore((s) => s.profiles)
+  const selected = useTaskConsoleStore((s) => s.activeConsoleTabId)
+  const closeTaskTab = useTaskConsoleStore((s) => s.closeTaskTab)
+  const active = discussionVisible ? null : selected
+  const tabs = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    tabs.current
+      ?.querySelector('[aria-pressed=true]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active, tasks.length])
+  const pinned = [
+    {
+      id: 'discussion',
+      label: t('settings.taskConsole.discussionWorkspace', 'Chat discussion'),
+      Icon: MessagesSquare,
+      pressed: discussionVisible,
+      choose: onDiscussion
+    },
+    {
+      id: 'master',
+      label: t('settings.taskConsole.workspaceMasterTab', 'Master console'),
+      Icon: Bot,
+      pressed: active === MASTER_TAB_ID,
+      choose: () => onSelect(MASTER_TAB_ID)
+    },
+    {
+      id: 'overview',
+      label: t('settings.taskConsole.overview.tab', 'Overview'),
+      Icon: LayoutDashboard,
+      pressed: active === OVERVIEW_TAB_ID,
+      choose: () => onSelect(OVERVIEW_TAB_ID)
+    }
+  ]
+  return (
+    <nav
+      data-testid="task-console-top-tabs"
+      className="@container/nav flex h-10 min-w-0 shrink-0 items-center overflow-x-auto border-b bg-muted/20 px-2"
+      aria-label={t('settings.taskConsole.discussionWorkspaceLabel', 'Project workspaces')}
+    >
+      {pinned.map(({ id, label, Icon, pressed, choose }) => (
+        <button
+          key={id}
+          type="button"
+          data-testid={`task-console-tab-${id}`}
+          className={`${tabClass} shrink-0`}
+          aria-pressed={pressed}
+          title={label}
+          onClick={choose}
+        >
+          <Icon className="size-4" />
+          <span className="@max-2xl/nav:sr-only">{label}</span>
+        </button>
+      ))}
+      <div
+        ref={tabs}
+        className="flex h-full min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]"
+        onWheel={(event) => {
+          if (!event.ctrlKey && !event.shiftKey && !event.deltaX) {
+            event.currentTarget.scrollLeft += event.deltaY
+          }
+        }}
+      >
+        {tasks.map((task) => {
+          const profile = profiles.find((p) => p.id === task.profileId)
+          return (
+            <div
+              key={task.tabId}
+              className="flex h-full max-w-52 shrink-0 items-center first:before:h-4 first:before:border-l"
+            >
+              <button
+                data-testid={`task-console-tab-${task.alias}`}
+                type="button"
+                title={task.title}
+                aria-pressed={active === task.tabId}
+                onClick={() => onSelect(task.tabId)}
+                className={`${tabClass} min-w-0`}
+              >
+                <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
+                <TaskConsoleAgentAvatar avatar={profile?.avatar} className="size-4 shrink-0" />
+                <span className="truncate">{task.title}</span>
+              </button>
+              <button
+                type="button"
+                title={t(
+                  'settings.taskConsole.workspaceCloseTab',
+                  'Close tab. Open the task again from the master console.'
+                )}
+                onClick={() => closeTaskTab(task.tabId)}
+                className="mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      {tasks.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="shrink-0 rounded p-1.5 text-muted-foreground hover:bg-accent"
+              aria-label={t('settings.taskConsole.openTabs', 'Open task tabs')}
+            >
+              <ChevronDown className="size-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-w-80">
+            {tasks.map((task) => (
+              <DropdownMenuItem key={task.tabId} onSelect={() => onSelect(task.tabId)}>
+                <span className={`size-2 shrink-0 rounded-full ${statusDotClass(task.status)}`} />
+                <span className="truncate">{task.title}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <div ref={filterHostRef} className="ml-1 shrink-0 empty:hidden" />
+    </nav>
+  )
+}

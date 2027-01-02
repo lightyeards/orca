@@ -103,6 +103,7 @@ export type UiViewHistory =
   | 'space'
   | 'skills'
   | 'plugins'
+  | 'task-console'
   | 'artifacts'
   | 'mobile'
 
@@ -153,6 +154,7 @@ export type UISliceCore = {
   previousViewBeforeSkills: Exclude<UiViewHistory, 'skills'>
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
+  previousViewBeforeTaskConsole: Exclude<UiViewHistory, 'task-console'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
@@ -234,6 +236,8 @@ export type UISliceCore = {
   closeMobilePage: () => void
   openPluginsPage: () => void
   closePluginsPage: () => void
+  openTaskConsolePage: () => void
+  closeTaskConsolePage: () => void
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   pendingRevealSidebarRow: PendingSidebarRowReveal | null
   revealWorktreeInSidebar: (

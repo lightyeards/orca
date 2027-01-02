@@ -5,10 +5,8 @@ import { museMspLaunchPart } from '../../../muse/msp/msp-launch'
 import { MuseMspSessionAdapter } from '../../../muse/msp/msp-session-adapter'
 import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
-import {
-  composeStructuredLaunch,
-  structuredAgentLaunchSources
-} from '../launch/structured-agent-launch-composition'
+import { composeStructuredLaunch } from '../launch/structured-agent-launch-composition'
+import { structuredAgentLaunchSources } from '../launch/structured-agent-launch-sources'
 import { MUSE_MSP_RUNTIME_METADATA } from './muse-msp-runtime-metadata'
 import type {
   StructuredAgentAdapterContext,

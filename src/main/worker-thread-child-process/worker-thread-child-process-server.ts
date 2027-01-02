@@ -10,10 +10,11 @@ import type {
   WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
+import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
 import {
-  spawnWorkerThreadProviderOwner,
-  toErrorPayload
-} from './worker-thread-provider-owner-server'
+  createWorkerThreadDaemonForkServer,
+  toWorkerThreadErrorPayload
+} from './worker-thread-daemon-fork-server'
 import { discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -35,7 +36,6 @@ function limitChildRunTime(child: ChildProcessWithoutNullStreams, runTimeoutMs: 
   }, runTimeoutMs)
   child.once('exit', () => clearTimeout(timer))
 }
-
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
   const identity =
     process.platform === 'win32' ? import('../windows/windows-process-table.js') : undefined
@@ -82,7 +82,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         selection
       )
     } catch (error) {
-      port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
+      port.postMessage({ type: 'spawn-error', id, error: toWorkerThreadErrorPayload(error) })
       return
     }
     // A failed creation has no pid and reports through 'error'; Node's own 'spawn' event would come a turn later.
@@ -135,7 +135,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       port.postMessage({ type, id, chunk: bytes }, [bytes.buffer])
     }
     const postError = (error: Error): void =>
-      port.postMessage({ type: 'error', id, error: toErrorPayload(error) })
+      port.postMessage({ type: 'error', id, error: toWorkerThreadErrorPayload(error) })
     child.stdout?.on('data', (chunk: Buffer) => postOutput('stdout', chunk))
     child.stderr?.on('data', (chunk: Buffer) => postOutput('stderr', chunk))
     // An unhandled stream error would take the whole worker, and every other child, down.
@@ -201,9 +201,18 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   }
 
   const enqueue = discoveryQueue(port)
+  const daemonFork = createWorkerThreadDaemonForkServer(port)
   const handle = (request: WorkerThreadChildRequest): void => {
     if (request.type === 'discover' || request.type === 'cancel-discover') {
       enqueue(request)
+      return
+    }
+    if (request.type === 'fork-daemon') {
+      daemonFork.forkDaemon(request.id, request.spec)
+      return
+    }
+    if (request.type === 'detach-daemon') {
+      daemonFork.detachDaemon(request.id)
       return
     }
     if (request.type === 'spawn-provider-owner') {

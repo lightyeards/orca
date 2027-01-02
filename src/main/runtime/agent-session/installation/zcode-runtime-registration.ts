@@ -5,10 +5,8 @@ import {
   type ZcodeStructuredResolvedLaunch
 } from '../../../zcode/structured/launch/zcode-structured-launch-resolution'
 import { ZcodeStructuredSessionAdapter } from '../../../zcode/structured/session-lifecycle/zcode-structured-session-adapter'
-import {
-  composeStructuredLaunch,
-  structuredAgentLaunchSources
-} from '../launch/structured-agent-launch-composition'
+import { composeStructuredLaunch } from '../launch/structured-agent-launch-composition'
+import { structuredAgentLaunchSources } from '../launch/structured-agent-launch-sources'
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter,

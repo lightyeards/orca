@@ -23,6 +23,7 @@ import {
   claudeAtRestDiscovery,
   codexAtRestSkillRoots
 } from './structured-agent-at-rest-discovery'
+import { withDshTaskConsoleProvider } from '../../../dsh/dsh-task-console-launch'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
@@ -39,9 +40,9 @@ import {
 } from '../model-catalog/structured-agent-model-catalog-discovery'
 import {
   composeStructuredLaunch,
-  composeStructuredLaunchRead,
-  structuredAgentLaunchSources
+  composeStructuredLaunchRead
 } from '../launch/structured-agent-launch-composition'
+import { structuredAgentLaunchSources } from '../launch/structured-agent-launch-sources'
 import {
   STRUCTURED_AGENT_RUNTIME_CATALOG,
   type StructuredAgentRuntimeCatalogEntry
@@ -214,7 +215,11 @@ function createAcpAdapter(
       logger: deps.logger
     })
     const part =
-      spec.agent === 'cursor' ? withCursorAcpWorkspaceTrust(rawPart, deps.workspaceTrust) : rawPart
+      spec.agent === 'dsh'
+        ? withDshTaskConsoleProvider(rawPart, deps.stateDirectory)
+        : spec.agent === 'cursor'
+          ? withCursorAcpWorkspaceTrust(rawPart, deps.workspaceTrust)
+          : rawPart
     return new AcpStructuredSessionAdapter({
       spec,
       textTaskLaunch: {

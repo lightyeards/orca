@@ -11,6 +11,7 @@ import * as codexAccount from '../../../codex/structured/launch/codex-structured
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { resolveTaskConsoleClaudeAccountHome } from '../../../task-console/task-console-session-env'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
@@ -49,7 +50,8 @@ export class StructuredAgentAccountHomes {
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
     hostLaunchDirectory?: string,
     accountFence?: AgentSessionAccountHome,
-    named?: codexLaunch.NamedPreparation
+    named?: codexLaunch.NamedPreparation,
+    newSessionId?: string
   ) {
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
@@ -62,8 +64,18 @@ export class StructuredAgentAccountHomes {
       }: Pick<StructuredAgentAccountHomeRequest, 'launchEnv'> &
         Partial<Pick<StructuredAgentAccountHomeRequest, 'location'>>,
       permissionMode?: string
-    ) =>
-      registration.resolveAccountHome(
+    ) => {
+      if (newSessionId) {
+        const presetHome = await resolveTaskConsoleClaudeAccountHome(
+          { sessionId: newSessionId, provider: agent },
+          getProfileUserDataPath(),
+          location?.wslDistro ?? null
+        )
+        if (presetHome) {
+          return presetHome
+        }
+      }
+      return registration.resolveAccountHome(
         {
           launchEnv,
           location: location ?? null,
@@ -99,6 +111,7 @@ export class StructuredAgentAccountHomes {
           hostSettings: () => this.host.requireStore().getSettings()
         }
       )
+    }
   }
 
   /** The account home a start of this chat would launch under now, read without side effects; null

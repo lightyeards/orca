@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { watchDetachedWorkerDaemonExit } from '../../worker-thread-child-process/worker-thread-daemon-fork'
 
 const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
 const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000
@@ -39,6 +40,7 @@ export async function terminateLaunchedDaemonChild(
     await new Promise<void>((resolve, reject) => {
       let gracefulTimer: ReturnType<typeof setTimeout>
       let forcedTimer: ReturnType<typeof setTimeout> | undefined
+      let stopDetachedWatch: (() => void) | null = null
       let settled = false
       const finish = (error?: unknown): void => {
         if (settled) {
@@ -49,6 +51,7 @@ export async function terminateLaunchedDaemonChild(
         if (forcedTimer) {
           clearTimeout(forcedTimer)
         }
+        stopDetachedWatch?.()
         child.off('exit', onExit)
         if (error) {
           reject(error)
@@ -61,6 +64,10 @@ export async function terminateLaunchedDaemonChild(
         finish()
       }
       child.on('exit', onExit)
+      stopDetachedWatch = watchDetachedWorkerDaemonExit(child, () => {
+        causedByHostSignal = sentSignals.size > 0
+        finish()
+      })
       gracefulTimer = setTimeout(() => {
         if (child.pid) {
           try {

@@ -99,7 +99,19 @@ export class WorkerThreadChildProcess extends EventEmitter {
   receive(
     event: Exclude<
       WorkerThreadChildEvent,
-      { type: 'ready' | 'provider-owner-spawned' | 'provider-owner-exit' | 'provider-owner-error' }
+      {
+        type:
+          | 'ready'
+          | 'provider-owner-spawned'
+          | 'provider-owner-exit'
+          | 'provider-owner-error'
+          | 'daemon-spawned'
+          | 'daemon-stderr'
+          | 'daemon-message'
+          | 'daemon-error'
+          | 'daemon-exit'
+          | 'daemon-detached'
+      }
     >
   ): void {
     switch (event.type) {

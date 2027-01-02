@@ -45,6 +45,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { taskConsoleReadOnlySessionMode } from '../../../../shared/task-console/task-console-env-overrides'
 import { wslMovedChatCheckpointFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { createHostSidecarPromptSuggestions } from '../../../native-chat/prompt-suggestions/structured-prompt-suggestion-host-factory'
 
@@ -53,6 +54,8 @@ export async function installOnJournal(
   { journalDatabase, store }: OpenedAgentSessionRecordStore,
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
+  const readOnlySession: NonNullable<StructuredAgentSessionRuntimeDeps['readOnlySession']> = (id) =>
+    taskConsoleReadOnlySessionMode(id) ?? deps.readOnlySession?.(id) ?? null
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
@@ -67,7 +70,7 @@ export async function installOnJournal(
     }
   })
   const context: StructuredAgentAdapterContext = {
-    deps,
+    deps: { ...deps, readOnlySession },
     store,
     journalDatabase,
     environment: catalogOwner.environment,
@@ -89,8 +92,7 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const isReadOnly = (sessionId: string): boolean =>
-    (deps.readOnlySession?.(sessionId) ?? null) !== null
+  const isReadOnly = (sessionId: string): boolean => readOnlySession(sessionId) !== null
   const nameProvider = (record: AgentSessionRecord, inheritance = false): void => {
     if (!isReadOnly(record.sessionId)) {
       void providerNaming.push(record, inheritance)

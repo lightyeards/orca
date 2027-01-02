@@ -102,6 +102,8 @@ design-docs/
 
 # Planning docs stay local; allow durable documentation below.
 docs/**
+!docs/task-console/
+!docs/task-console/**
 !docs/
 !docs/site/
 !docs/site/**
@@ -140,9 +142,10 @@ playwright-report/
 # Claude Code settings are machine-local.
 **/.claude/settings.local.json
 
-# Agent skills are installed per machine.
+# Keep machine-local skills private except the shared Orca test runner.
 /.claude/skills/
-/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/orca-background-test/
 /skills-lock.json
 
 # Generated Clawpatch state includes machine-local paths and review records.

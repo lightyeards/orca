@@ -193,6 +193,18 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     closePluginsPage: () =>
       set((state) => ({
         activeView: state.previousViewBeforePlugins
+      })),
+    openTaskConsolePage: () =>
+      set((state) => ({
+        activeView: 'task-console',
+        previousViewBeforeTaskConsole:
+          state.activeView === 'task-console'
+            ? state.previousViewBeforeTaskConsole
+            : state.activeView
+      })),
+    closeTaskConsolePage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeTaskConsole
       }))
   }
 }

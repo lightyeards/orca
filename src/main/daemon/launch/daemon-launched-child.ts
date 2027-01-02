@@ -9,10 +9,12 @@ import {
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
   daemonBunAotRole,
+  forkDaemonChildOnWindowsWorker,
   resolveAotDaemonExecutablePath,
   spawnDaemonChildProcess,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
+import { isAbandonedWorkerChildError } from '../../worker-thread-child-process/worker-thread-child-process'
 import { nodeHostAfter } from '../executable-host/linux/orcad-bun-daemon'
 import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
 import { recordClassifiedDaemonBunAotFallback } from '../../bun-runtime/bun-aot-circuit-breaker'
@@ -177,138 +179,143 @@ async function launchDaemonChildAttempt(
   useDurableScope: boolean,
   signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
-  signal?.throwIfAborted()
-  options.beforeSpawn?.()
-  const { pidPath, launchNonce } = options
-  const bunRole = daemonBunAotRole(options)
-  const healthProbe = startDaemonHealthProbe(options, bunRole)
-  const child = spawnDaemonChildProcess(options, useDurableScope)
+  for (const allowWorker of [true, false]) {
+    signal?.throwIfAborted()
+    options.beforeSpawn?.()
+    const { pidPath, launchNonce } = options
+    const bunRole = daemonBunAotRole(options)
+    const healthProbe = startDaemonHealthProbe(options, bunRole)
+    const workerChild = allowWorker
+      ? forkDaemonChildOnWindowsWorker(options, useDurableScope)
+      : null
+    const child = workerChild ?? spawnDaemonChildProcess(options, useDurableScope)
 
-  // Bound startup stderr while retaining the crash tail.
-  let startupStderr = ''
-  let collectingStderr = true
-  const onStartupStderr = (chunk: Buffer): void => {
-    if (!collectingStderr) {
-      return
+    // Bound startup stderr while retaining the crash tail.
+    let startupStderr = ''
+    let collectingStderr = true
+    const onStartupStderr = (chunk: Buffer): void => {
+      if (collectingStderr) {
+        startupStderr = (startupStderr + chunk.toString('utf8')).slice(-STARTUP_STDERR_MAX_BYTES)
+      }
     }
-    startupStderr += chunk.toString('utf8')
-    if (startupStderr.length > STARTUP_STDERR_MAX_BYTES) {
-      startupStderr = startupStderr.slice(-STARTUP_STDERR_MAX_BYTES)
+    child.stderr?.on('data', onStartupStderr)
+    // A live stderr pipe retains the parent event loop and blocks Electron exit.
+    const releaseStderr = (): void => {
+      collectingStderr = false
+      child.stderr?.off('data', onStartupStderr)
+      child.stderr?.destroy()
     }
-  }
-  child.stderr?.on('data', onStartupStderr)
-  // A live stderr pipe retains the parent event loop and blocks Electron exit.
-  const releaseStderr = (): void => {
-    collectingStderr = false
-    child.stderr?.off('data', onStartupStderr)
-    child.stderr?.destroy()
-  }
 
-  let launchedIdentity: DaemonEndpointIdentity | null = null
-  let endpointUnavailableReason: 'occupied' | 'lost' | 'inconclusive' | null = null
-  const startupSignal = new Promise<void>((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let settled = false
-    function cleanupStartupListeners(): void {
-      if (timer) {
-        clearTimeout(timer)
+    let launchedIdentity: DaemonEndpointIdentity | null = null
+    let endpointUnavailableReason: 'occupied' | 'lost' | 'inconclusive' | null = null
+    const startupSignal = new Promise<void>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let settled = false
+      function cleanupStartupListeners(): void {
+        if (timer) {
+          clearTimeout(timer)
+        }
+        child.off('message', onReadyMessage)
+        child.off('error', onStartupError)
+        child.off('exit', onStartupExit)
       }
-      child.off('message', onReadyMessage)
-      child.off('error', onStartupError)
-      child.off('exit', onStartupExit)
-    }
-    async function fail(error: Error): Promise<void> {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanupStartupListeners()
-      const stderrTail = startupStderr.trim()
-      if (stderrTail) {
-        console.warn(`[daemon] startup failed; captured stderr tail:\n${stderrTail}`)
-      }
-      releaseStderr()
-      const startupError = stderrTail
-        ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`)
-        : error
-      try {
-        await terminateLaunchedDaemonChild(child)
-      } catch (cleanupError) {
-        reject(
-          new DaemonStartupCleanupError(
-            [startupError, cleanupError],
-            'Daemon startup and child cleanup both failed'
-          )
-        )
-        return
-      }
-      // Before self-report, child.pid is all we have; PID and nonce must both match before unlinking.
-      const childPid = child.pid
-      if (childPid !== undefined && childPid > 0) {
-        unlinkOwnedDaemonPidFile(pidPath, childPid, launchNonce)
-      }
-      reject(startupError)
-    }
-    function onReadyMessage(msg: unknown): void {
-      if (!msg || typeof msg !== 'object') {
-        return
-      }
-      const type = 'type' in msg ? msg.type : undefined
-      if (type === 'endpoint-unavailable') {
-        const reason = 'reason' in msg ? parseDaemonEndpointUnavailableReason(msg.reason) : null
-        endpointUnavailableReason = reason ?? 'inconclusive'
-        void fail(new Error(`Daemon could not take the endpoint: ${endpointUnavailableReason}`))
-        return
-      }
-      if (type === 'ready') {
+      async function fail(error: Error): Promise<void> {
         if (settled) {
           return
         }
-        // Match hello against the daemon's own identity; child.pid may still identify a wrapper.
-        const readyIdentity = parseDaemonReadyIdentity(msg)
-        if (!readyIdentity) {
-          void fail(new Error('Daemon readiness identity is incomplete'))
-          return
-        }
-        launchedIdentity = { ...readyIdentity, launchNonce }
         settled = true
         cleanupStartupListeners()
+        const stderrTail = startupStderr.trim()
+        if (stderrTail) {
+          console.warn(`[daemon] startup failed; captured stderr tail:\n${stderrTail}`)
+        }
         releaseStderr()
-        child.disconnect()
-        child.unref()
-        watchLaunchedDaemonExit(child, launchedIdentity)
-        markDaemonReady(healthProbe, launchedIdentity, child)
-        resolve()
+        const startupError = stderrTail
+          ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`)
+          : error
+        try {
+          await terminateLaunchedDaemonChild(child)
+        } catch (cleanupError) {
+          reject(
+            new DaemonStartupCleanupError(
+              [startupError, cleanupError],
+              'Daemon startup and child cleanup both failed'
+            )
+          )
+          return
+        }
+        // Before self-report, child.pid is all we have; PID and nonce must both match before unlinking.
+        const childPid = child.pid
+        if (childPid !== undefined && childPid > 0) {
+          unlinkOwnedDaemonPidFile(pidPath, childPid, launchNonce)
+        }
+        reject(startupError)
       }
-    }
-    const onStartupError = (err: Error): void => void fail(err)
-    function onStartupExit(code: number | null): void {
-      endpointUnavailableReason = daemonEndpointUnavailableReasonForExit(
-        code,
-        endpointUnavailableReason
+      function onReadyMessage(msg: unknown): void {
+        if (!msg || typeof msg !== 'object') {
+          return
+        }
+        const type = 'type' in msg ? msg.type : undefined
+        if (type === 'endpoint-unavailable') {
+          const reason = 'reason' in msg ? parseDaemonEndpointUnavailableReason(msg.reason) : null
+          endpointUnavailableReason = reason ?? 'inconclusive'
+          void fail(new Error(`Daemon could not take the endpoint: ${endpointUnavailableReason}`))
+          return
+        }
+        if (type === 'ready') {
+          if (settled) {
+            return
+          }
+          // Match hello against the daemon's own identity; child.pid may still identify a wrapper.
+          const readyIdentity = parseDaemonReadyIdentity(msg)
+          if (!readyIdentity) {
+            void fail(new Error('Daemon readiness identity is incomplete'))
+            return
+          }
+          launchedIdentity = { ...readyIdentity, launchNonce }
+          settled = true
+          cleanupStartupListeners()
+          releaseStderr()
+          child.disconnect()
+          child.unref()
+          watchLaunchedDaemonExit(child, launchedIdentity)
+          markDaemonReady(healthProbe, launchedIdentity, child)
+          resolve()
+        }
+      }
+      const onStartupError = (err: Error): void => void fail(err)
+      function onStartupExit(code: number | null): void {
+        endpointUnavailableReason = daemonEndpointUnavailableReasonForExit(
+          code,
+          endpointUnavailableReason
+        )
+        void fail(new Error(`Daemon exited during startup with code ${code}`))
+      }
+      timer = setTimeout(
+        () => void fail(new Error('Daemon startup timed out')),
+        resolveDaemonStartupTimeoutMs(options.startupTimeoutMs, bunRole)
       )
-      void fail(new Error(`Daemon exited during startup with code ${code}`))
-    }
-    timer = setTimeout(
-      () => void fail(new Error('Daemon startup timed out')),
-      resolveDaemonStartupTimeoutMs(options.startupTimeoutMs, bunRole)
-    )
 
-    child.on('message', onReadyMessage)
-    child.on('error', onStartupError)
-    child.on('exit', onStartupExit)
-  })
+      child.on('message', onReadyMessage)
+      child.on('error', onStartupError)
+      child.on('exit', onStartupExit)
+    })
 
-  try {
-    await startupSignal
-  } catch (error) {
-    if (endpointUnavailableReason) {
-      throw new DaemonEndpointUnavailableError(endpointUnavailableReason, { cause: error })
+    try {
+      await startupSignal
+    } catch (error) {
+      if (workerChild && child.pid === undefined && isAbandonedWorkerChildError(error)) {
+        continue
+      }
+      if (endpointUnavailableReason) {
+        throw new DaemonEndpointUnavailableError(endpointUnavailableReason, { cause: error })
+      }
+      throw error
     }
-    throw error
+    if (!launchedIdentity) {
+      throw new Error('Daemon readiness identity is incomplete')
+    }
+    return { child, identity: launchedIdentity }
   }
-  if (!launchedIdentity) {
-    throw new Error('Daemon readiness identity is incomplete')
-  }
-  return { child, identity: launchedIdentity }
+  throw new Error('Daemon launch exhausted fallback attempts')
 }

@@ -60,6 +60,7 @@ import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
+import { TaskConsoleAgentSettings } from './TaskConsoleAgentSettings'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -71,6 +72,7 @@ type AgentsPaneProps = AgentSettingProps & {
   hostScope: SettingsHostScope
   /** Settings > Agents only; the New Workspace composer's Agents dialog leaves out this destructive switch. */
   showDeleteAgentHistory?: boolean
+  showTaskConsoleProfiles?: boolean
   wslSupportedPlatform?: boolean
   wslAvailable?: boolean
   wslDistros?: string[]
@@ -82,6 +84,7 @@ export function AgentsPane({
   updateSettings,
   hostScope,
   showDeleteAgentHistory = false,
+  showTaskConsoleProfiles = false,
   wslSupportedPlatform,
   wslAvailable,
   wslDistros,
@@ -90,6 +93,9 @@ export function AgentsPane({
   const t = useTranslate()
   return (
     <div className="space-y-10">
+      {showTaskConsoleProfiles && hostScope.target.kind === 'local' ? (
+        <TaskConsoleAgentSettings />
+      ) : null}
       <AgentLaunchSettingsSection
         settings={settings}
         updateSettings={updateSettings}

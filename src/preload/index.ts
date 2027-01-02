@@ -12,6 +12,7 @@ import { wslMoveApi } from './api/wsl/wsl-move-bridge'
 import { wslDriveProjectApi } from './api/wsl/wsl-drive-project-bridge'
 import { wslDriveUncConversionApi } from './api/wsl/wsl-drive-unc-conversion-bridge'
 import { pluginsApi } from './api/plugins/plugins-bridge'
+import { taskConsoleApi } from './api/task-console/task-console-bridge'
 import { reposApi } from './api/projects/repos-bridge'
 import { projectsApi } from './api/projects/projects-bridge'
 import { projectGroupsApi } from './api/projects/project-groups-bridge'
@@ -202,6 +203,7 @@ const api = {
   ui: uiApi,
   ownership: ownershipApi,
   memory: memoryApi,
+  taskConsole: taskConsoleApi,
   claudeUsage: claudeUsageApi,
   codexUsage: codexUsageApi,
   openCodeUsage: openCodeUsageApi,
